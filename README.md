@@ -48,7 +48,7 @@ A parent (signed in) authors a plan, turns it into a hunt, and starts a game. Ki
 
 ```
 # Author the content (each call replaces the whole document and is validated; errors name the path)
-PUT  /api/blueprints/{id}/scenes/{sceneId}/blocks    [ {id, type, config, visibleWhen?}, ... ]   types: text, image, code-word
+PUT  /api/blueprints/{id}/scenes/{sceneId}/blocks    [ {id, type, config, visibleWhen?}, ... ]   types: text, image, hint-card, morse-lamp (display); code-word, sequence-memory, wire-cut, colour-match (interactive)
 PUT  /api/blueprints/{id}/characters                 [ {id, name, attributes?}, ... ]
 PUT  /api/blueprints/{id}/rules                      { stateDefaults?, interactions }
 

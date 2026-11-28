@@ -44,6 +44,11 @@ public static class PuzzleTypes
         new TextBlock(),
         new ImageBlock(),
         new CodeWordPuzzle(),
+        new HintCard(),
+        new MorseLamp(),
+        new SequenceMemory(),
+        new WireCut(),
+        new ColourMatch(),
     }.ToDictionary(t => t.Id, StringComparer.Ordinal);
 
     public static IReadOnlyCollection<string> Ids => Types.Keys;
@@ -68,6 +73,70 @@ internal static class ConfigChecks
             ? value
             : throw new RuleParseException("rules.invalid-value", $"{o.Path}.{name}", $"At most {maxLength} characters.");
     }
+
+    /// <summary>Only https addresses or paths on our own site: never javascript: or data: addresses.</summary>
+    public static string ImageUrl(Obj o, string name)
+    {
+        var url = Text(o, name, 2000);
+        if (!(url.StartsWith("https://", StringComparison.Ordinal) || (url.StartsWith('/') && !url.StartsWith("//", StringComparison.Ordinal))))
+        {
+            throw new RuleParseException("rules.invalid-value", $"{o.Path}.{name}", "Use an https:// address or a path starting with a single '/'.");
+        }
+
+        return url;
+    }
+
+    public static int ReadInt(JsonElement value, string path, int min, int max) =>
+        value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) && n >= min && n <= max
+            ? n
+            : throw new RuleParseException("rules.invalid-value", path, $"Expected an integer from {min} to {max}.");
+
+    public static int Int(Obj o, string name, int min, int max) => ReadInt(o.Required(name), $"{o.Path}.{name}", min, max);
+
+    public static int OptionalInt(Obj o, string name, int min, int max, int fallback) =>
+        o.Get(name) is { } v ? ReadInt(v, $"{o.Path}.{name}", min, max) : fallback;
+
+    public static IReadOnlyList<int> IntList(Obj o, string name, int minCount, int maxCount, int min, int max)
+    {
+        var path = $"{o.Path}.{name}";
+        var items = Obj.Array(o.Required(name), path);
+        if (items.Count < minCount || items.Count > maxCount)
+        {
+            throw new RuleParseException("rules.invalid-value", path, $"Expected {minCount} to {maxCount} items.");
+        }
+
+        return items.Select((e, i) => ReadInt(e, $"{path}[{i}]", min, max)).ToList();
+    }
+}
+
+/// <summary>Reads what a player sent. Anything malformed is <c>play.attempt.invalid</c>, never a server error.</summary>
+internal static class AttemptInput
+{
+    public static IReadOnlyList<int> Ints(JsonElement input, int maxCount, int min, int max)
+    {
+        if (input.ValueKind == JsonValueKind.Array && input.GetArrayLength() <= maxCount)
+        {
+            var list = new List<int>();
+            foreach (var e in input.EnumerateArray())
+            {
+                if (e.ValueKind != JsonValueKind.Number || !e.TryGetInt32(out var n) || n < min || n > max)
+                {
+                    throw Invalid();
+                }
+
+                list.Add(n);
+            }
+
+            return list;
+        }
+
+        throw Invalid();
+    }
+
+    public static int Int(JsonElement input, int min, int max) =>
+        input.ValueKind == JsonValueKind.Number && input.TryGetInt32(out var n) && n >= min && n <= max ? n : throw Invalid();
+
+    public static DomainException Invalid() => new("play.attempt.invalid", "That answer is not in a valid format.");
 }
 
 /// <summary>Static text. Display type.</summary>
@@ -111,14 +180,7 @@ internal sealed class ImageBlock : IPuzzleType
     public void ValidateConfig(JsonElement config, string path)
     {
         var o = Obj.Of(config, path);
-        var url = ConfigChecks.Text(o, "url", 2000);
-
-        // Only https addresses or paths on our own site: never javascript: or data: addresses.
-        if (!(url.StartsWith("https://", StringComparison.Ordinal) || (url.StartsWith('/') && !url.StartsWith("//", StringComparison.Ordinal))))
-        {
-            throw new RuleParseException("rules.invalid-value", $"{path}.url", "Use an https:// address or a path starting with a single '/'.");
-        }
-
+        ConfigChecks.ImageUrl(o, "url");
         ConfigChecks.Text(o, "alt", 300);
         ConfigChecks.OptionalText(o, "caption", 500);
         o.Finish();

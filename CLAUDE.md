@@ -3,9 +3,6 @@
 Treasure hunts for parents: real-world activity plus small online puzzles. Read `docs/design.md` for the vision,
 the domain model and the phase plan, and `README.md` for the layout, endpoints and commands.
 
-**Status:** phases 1-3 are done (see `docs/design.md` section 11); phase 4 (first real puzzle types) is next.
-Update this line when a phase completes.
-
 ## Working here
 
 - **Edit files with the Edit and Write tools, not shell heredocs, `sed` or Python one-liners.** Use Bash for
