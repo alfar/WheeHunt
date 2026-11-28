@@ -1,0 +1,137 @@
+{
+  "vectors": [
+    {
+      "name": "dateWindow: before the window is blocked",
+      "ruleSet": { "interactions": [ { "id": "door", "on": { "type": "timeEvent", "name": "tick" },
+        "when": { "type": "dateWindow", "notBefore": "2026-12-24T12:00:00+00:00" },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "open" } ] } ] },
+      "event": { "type": "timeEvent", "now": "2026-12-24T11:59:59+00:00", "name": "tick" },
+      "expect": { "fired": [], "blocked": ["door"] }
+    },
+    {
+      "name": "dateWindow: inside the window fires",
+      "ruleSet": { "interactions": [ { "id": "door", "on": { "type": "timeEvent", "name": "tick" },
+        "when": { "type": "dateWindow", "notBefore": "2026-12-24T12:00:00+00:00", "notAfter": "2026-12-24T18:00:00+00:00" },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "open" } ] } ] },
+      "event": { "type": "timeEvent", "now": "2026-12-24T12:00:00+00:00", "name": "tick" },
+      "expect": { "fired": ["door"] }
+    },
+    {
+      "name": "dateWindow: after the window is blocked",
+      "ruleSet": { "interactions": [ { "id": "door", "on": { "type": "timeEvent", "name": "tick" },
+        "when": { "type": "dateWindow", "notAfter": "2026-12-24T18:00:00+00:00" },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "open" } ] } ] },
+      "event": { "type": "timeEvent", "now": "2026-12-24T18:00:01+00:00", "name": "tick" },
+      "expect": { "fired": [], "blocked": ["door"] }
+    },
+    {
+      "name": "secretPresented: holds only for a recorded secret",
+      "ruleSet": { "interactions": [ { "id": "gate", "on": { "type": "timeEvent", "name": "tick" },
+        "when": { "type": "secretPresented", "secret": "qr-hall" },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "ok" } ] } ] },
+      "state": { "presentedSecrets": ["qr-attic"] },
+      "event": { "type": "timeEvent", "now": "2026-12-24T12:00:00+00:00", "name": "tick" },
+      "expect": { "fired": [], "blocked": ["gate"] }
+    },
+    {
+      "name": "state: numeric comparison gte on collected letters",
+      "ruleSet": { "interactions": [ { "id": "word", "on": { "type": "timeEvent", "name": "tick" },
+        "when": { "type": "state", "ref": { "scope": "hunt", "name": "letters" }, "op": "gte", "value": 5 },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "type the word" } ] } ] },
+      "state": { "values": { "hunt/letters": 5.0 } },
+      "event": { "type": "timeEvent", "now": "2026-12-24T12:00:00+00:00", "name": "tick" },
+      "expect": { "fired": ["word"] }
+    },
+    {
+      "name": "state: ordering a non-number fails instead of throwing",
+      "ruleSet": { "interactions": [ { "id": "word", "on": { "type": "timeEvent", "name": "tick" },
+        "when": { "type": "state", "ref": { "scope": "hunt", "name": "letters" }, "op": "gt", "value": 1 },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "x" } ] } ] },
+      "state": { "values": { "hunt/letters": "five" } },
+      "event": { "type": "timeEvent", "now": "2026-12-24T12:00:00+00:00", "name": "tick" },
+      "expect": { "fired": [], "blocked": ["word"] }
+    },
+    {
+      "name": "state: an unset state equals null and 1 equals 1.0",
+      "ruleSet": { "interactions": [
+        { "id": "unset", "on": { "type": "timeEvent", "name": "tick" },
+          "when": { "type": "state", "ref": { "scope": "hunt", "name": "nothing" }, "value": null },
+          "effects": [ { "type": "reveal", "kind": "text", "content": "unset" } ] },
+        { "id": "number", "on": { "type": "timeEvent", "name": "tick" },
+          "when": { "type": "state", "ref": { "scope": "hunt", "name": "n" }, "value": 1.0 },
+          "effects": [ { "type": "reveal", "kind": "text", "content": "number" } ] } ] },
+      "state": { "values": { "hunt/n": 1 } },
+      "event": { "type": "timeEvent", "now": "2026-12-24T12:00:00+00:00", "name": "tick" },
+      "expect": { "fired": ["unset", "number"] }
+    },
+    {
+      "name": "state defaults: a declared default is used until the state is set",
+      "ruleSet": {
+        "stateDefaults": [ { "ref": { "scope": "hunt", "name": "lives" }, "value": 3 } ],
+        "interactions": [ { "id": "alive", "on": { "type": "timeEvent", "name": "tick" },
+          "when": { "type": "state", "ref": { "scope": "hunt", "name": "lives" }, "op": "gte", "value": 3 },
+          "effects": [ { "type": "changeState", "ref": { "scope": "hunt", "name": "lives" }, "by": -1 } ] } ] },
+      "event": { "type": "timeEvent", "now": "2026-12-24T12:00:00+00:00", "name": "tick" },
+      "expect": { "fired": ["alive"], "values": { "hunt/lives": 2 } }
+    },
+    {
+      "name": "state defaults: a per-scope wildcard default applies to the current character",
+      "ruleSet": {
+        "stateDefaults": [ { "ref": { "scope": "character", "name": "hp" }, "value": 10 } ],
+        "interactions": [ { "id": "hit", "on": { "type": "sceneOpened", "scene": "arena" },
+          "effects": [ { "type": "changeState", "ref": { "scope": "character", "name": "hp" }, "by": -4 } ] } ] },
+      "state": { "values": { "character/b/hp": 3 } },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T12:00:00+00:00", "character": "a", "scene": "arena" },
+      "expect": { "fired": ["hit"], "values": { "character/a/hp": 6, "character/b/hp": 3 } }
+    },
+    {
+      "name": "any, all and not combine",
+      "ruleSet": { "interactions": [ { "id": "combo", "on": { "type": "timeEvent", "name": "tick" },
+        "when": { "type": "all", "of": [
+          { "type": "any", "of": [
+            { "type": "hasItem", "item": "key" },
+            { "type": "secretPresented", "secret": "lockpick" } ] },
+          { "type": "not", "of": { "type": "state", "ref": { "scope": "hunt", "name": "alarm" }, "value": true } } ] },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "in" } ] } ] },
+      "state": { "presentedSecrets": ["lockpick"] },
+      "event": { "type": "timeEvent", "now": "2026-12-24T12:00:00+00:00", "name": "tick" },
+      "expect": { "fired": ["combo"] }
+    },
+    {
+      "name": "hasItem: an item lying in the current scene counts when by is currentScene",
+      "ruleSet": { "interactions": [ { "id": "see-key", "on": { "type": "sceneOpened", "scene": "hall" },
+        "when": { "type": "hasItem", "item": "key", "by": "currentScene" },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "a key lies here" } ] } ] },
+      "state": { "holdings": { "scene/hall": { "key": 1 } } },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T12:00:00+00:00", "character": "c1", "scene": "hall" },
+      "expect": { "fired": ["see-key"] }
+    },
+    {
+      "name": "characterAt: a named character must be in the current scene",
+      "ruleSet": { "interactions": [ { "id": "together", "on": { "type": "sceneOpened", "scene": "hall" },
+        "when": { "type": "characterAt", "character": "thief" },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "together" } ] } ] },
+      "state": { "characterScenes": { "thief": "hall" } },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T12:00:00+00:00", "character": "priest", "scene": "hall" },
+      "expect": { "fired": ["together"] }
+    },
+    {
+      "name": "elapsed: a state that is not a timestamp blocks",
+      "ruleSet": { "interactions": [ { "id": "cd", "on": { "type": "timeEvent", "name": "tick" },
+        "when": { "type": "elapsed", "ref": { "scope": "hunt", "name": "last" }, "seconds": 5 },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "x" } ] } ] },
+      "state": { "values": { "hunt/last": "soon" } },
+      "event": { "type": "timeEvent", "now": "2026-12-24T12:00:00+00:00", "name": "tick" },
+      "expect": { "fired": [], "blocked": ["cd"] }
+    },
+    {
+      "name": "a condition needing a character is blocked on a time event",
+      "ruleSet": { "interactions": [ { "id": "needs-char", "on": { "type": "timeEvent", "name": "tick" },
+        "when": { "type": "hasItem", "item": "key" },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "x" } ] } ] },
+      "state": { "holdings": { "character/c1": { "key": 1 } } },
+      "event": { "type": "timeEvent", "now": "2026-12-24T12:00:00+00:00", "name": "tick" },
+      "expect": { "fired": [], "blocked": ["needs-char"] }
+    }
+  ]
+}

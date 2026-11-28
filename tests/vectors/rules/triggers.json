@@ -1,0 +1,75 @@
+{
+  "vectors": [
+    {
+      "name": "a sceneOpened trigger without a scene matches any scene",
+      "ruleSet": { "interactions": [ { "id": "any-scene", "on": { "type": "sceneOpened" },
+        "effects": [ { "type": "changeState", "ref": { "scope": "hunt", "name": "visits" }, "by": 1 } ] } ] },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T12:00:00+00:00", "character": "c1", "scene": "anywhere" },
+      "expect": { "fired": ["any-scene"], "values": { "hunt/visits": 1 } }
+    },
+    {
+      "name": "a sceneOpened trigger for another scene does not match",
+      "ruleSet": { "interactions": [ { "id": "hall-only", "on": { "type": "sceneOpened", "scene": "hall" },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "x" } ] } ] },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T12:00:00+00:00", "character": "c1", "scene": "attic" },
+      "expect": { "fired": [], "blocked": [] }
+    },
+    {
+      "name": "itemUsed on the wrong target does not match",
+      "ruleSet": { "interactions": [ { "id": "key-on-door", "on": { "type": "itemUsed", "item": "key", "on": { "puzzle": "door" } },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "x" } ] } ] },
+      "event": { "type": "itemUsed", "now": "2026-12-24T12:00:00+00:00", "character": "c1", "item": "key", "on": { "scene": "door" } },
+      "expect": { "fired": [], "blocked": [] }
+    },
+    {
+      "name": "itemUsed without a target matches any target",
+      "ruleSet": { "interactions": [ { "id": "key-anywhere", "on": { "type": "itemUsed", "item": "key" },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "click" } ] } ] },
+      "event": { "type": "itemUsed", "now": "2026-12-24T12:00:00+00:00", "character": "c1", "item": "key", "on": { "puzzle": "chest" } },
+      "expect": { "fired": ["key-anywhere"] }
+    },
+    {
+      "name": "codeEntered ignores accents and case",
+      "ruleSet": { "interactions": [ { "id": "cafe", "on": { "type": "codeEntered", "code": "cafe" },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "x" } ] } ] },
+      "event": { "type": "codeEntered", "now": "2026-12-24T12:00:00+00:00", "character": "c1", "code": "CAFÉ" },
+      "expect": { "fired": ["cafe"] }
+    },
+    {
+      "name": "codeEntered keeps the Danish letters distinct from their plain look-alikes",
+      "ruleSet": { "interactions": [ { "id": "baer", "on": { "type": "codeEntered", "code": "bær" },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "x" } ] } ] },
+      "event": { "type": "codeEntered", "now": "2026-12-24T12:00:00+00:00", "character": "c1", "code": "baer" },
+      "expect": { "fired": [], "blocked": [] }
+    },
+    {
+      "name": "codeEntered matches Danish letters regardless of case",
+      "ruleSet": { "interactions": [ { "id": "baer", "on": { "type": "codeEntered", "code": "BÆR" },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "x" } ] } ] },
+      "event": { "type": "codeEntered", "now": "2026-12-24T12:00:00+00:00", "character": "c1", "code": "bær" },
+      "expect": { "fired": ["baer"] }
+    },
+    {
+      "name": "codeEntered for another puzzle does not match",
+      "ruleSet": { "interactions": [ { "id": "p1", "on": { "type": "codeEntered", "puzzle": "p1", "code": "1234" },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "x" } ] } ] },
+      "event": { "type": "codeEntered", "now": "2026-12-24T12:00:00+00:00", "character": "c1", "puzzle": "p2", "code": "1234" },
+      "expect": { "fired": [], "blocked": [] }
+    },
+    {
+      "name": "timeEvent matches by name only",
+      "ruleSet": { "interactions": [
+        { "id": "midnight", "on": { "type": "timeEvent", "name": "midnight" }, "effects": [ { "type": "reveal", "kind": "text", "content": "m" } ] },
+        { "id": "noon", "on": { "type": "timeEvent", "name": "noon" }, "effects": [ { "type": "reveal", "kind": "text", "content": "n" } ] } ] },
+      "event": { "type": "timeEvent", "now": "2026-12-24T12:00:00+00:00", "name": "noon" },
+      "expect": { "fired": ["noon"], "reveals": [ { "kind": "text", "content": "n" } ] }
+    },
+    {
+      "name": "a puzzleSolved event does not trigger a sceneOpened interaction",
+      "ruleSet": { "interactions": [ { "id": "scene", "on": { "type": "sceneOpened", "scene": "hall" },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "x" } ] } ] },
+      "event": { "type": "puzzleSolved", "now": "2026-12-24T12:00:00+00:00", "character": "c1", "puzzle": "hall" },
+      "expect": { "fired": [], "blocked": [] }
+    }
+  ]
+}

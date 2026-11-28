@@ -1,0 +1,75 @@
+{
+  "vectors": [
+    {
+      "name": "inspector lists every failed check, not just the first",
+      "kind": "inspect",
+      "ruleSet": {
+        "interactions": [
+          {
+            "id": "vault",
+            "on": { "type": "sceneOpened", "scene": "vault" },
+            "when": {
+              "type": "all",
+              "of": [
+                { "type": "state", "ref": { "scope": "hunt", "name": "guard_paid" }, "value": true },
+                { "type": "hasItem", "item": "key" },
+                { "type": "not", "of": { "type": "secretPresented", "secret": "alarm" } }
+              ]
+            },
+            "effects": [ { "type": "reveal", "kind": "text", "content": "open" } ]
+          },
+          { "id": "always", "on": { "type": "sceneOpened", "scene": "hall" }, "effects": [] }
+        ]
+      },
+      "state": { "presentedSecrets": ["alarm"] },
+      "character": "c1",
+      "now": "2026-12-24T12:00:00+00:00",
+      "expect": { "interactions": {
+        "vault": { "passed": false, "failed": ["state", "hasItem", "not"] },
+        "always": { "passed": true, "failed": [] } } }
+    },
+    {
+      "name": "inspector reports a partially satisfied condition",
+      "kind": "inspect",
+      "ruleSet": {
+        "interactions": [
+          {
+            "id": "vault",
+            "on": { "type": "sceneOpened", "scene": "vault" },
+            "when": {
+              "type": "all",
+              "of": [
+                { "type": "state", "ref": { "scope": "hunt", "name": "guard_paid" }, "value": true },
+                { "type": "hasItem", "item": "key" }
+              ]
+            },
+            "effects": []
+          }
+        ]
+      },
+      "state": { "values": { "hunt/guard_paid": true } },
+      "character": "c1",
+      "now": "2026-12-24T12:00:00+00:00",
+      "expect": { "interactions": { "vault": { "passed": false, "failed": ["hasItem"] } } }
+    },
+    {
+      "name": "inspector with any lists all branches when none holds",
+      "kind": "inspect",
+      "ruleSet": {
+        "interactions": [
+          {
+            "id": "door",
+            "on": { "type": "sceneOpened", "scene": "door" },
+            "when": { "type": "any", "of": [
+              { "type": "hasItem", "item": "key" },
+              { "type": "secretPresented", "secret": "lockpick" } ] },
+            "effects": []
+          }
+        ]
+      },
+      "character": "c1",
+      "now": "2026-12-24T12:00:00+00:00",
+      "expect": { "interactions": { "door": { "passed": false, "failed": ["hasItem", "secretPresented"] } } }
+    }
+  ]
+}

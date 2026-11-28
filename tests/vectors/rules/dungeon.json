@@ -1,0 +1,157 @@
+{
+  "vectors": [
+    {
+      "name": "A.3 only a thief can throw the rope",
+      "ruleSet": {
+        "characters": { "thief": { "role": "thief" }, "priest": { "role": "priest" } },
+        "interactions": [
+          {
+            "id": "throw-rope",
+            "on": { "type": "itemUsed", "item": "rope", "on": { "scene": "chasm" } },
+            "when": {
+              "type": "all",
+              "of": [
+                { "type": "characterAttribute", "attribute": "role", "value": "thief" },
+                { "type": "hasItem", "item": "rope" }
+              ]
+            },
+            "effects": [
+              { "type": "setState", "ref": { "scope": "scene", "id": "chasm", "name": "crossed" }, "value": true },
+              { "type": "reveal", "kind": "text", "content": "The rope holds" }
+            ],
+            "otherwise": [{ "type": "reveal", "kind": "text", "content": "You do not know how to throw it" }]
+          }
+        ]
+      },
+      "state": { "holdings": { "character/thief": { "rope": 1 }, "character/priest": { "rope": 1 } } },
+      "event": { "type": "itemUsed", "now": "2026-12-24T10:00:00+00:00", "character": "thief", "item": "rope", "on": { "scene": "chasm" } },
+      "expect": {
+        "fired": ["throw-rope"],
+        "values": { "scene/chasm/crossed": true },
+        "holdings": { "character/thief": { "rope": 1 } },
+        "reveals": [{ "kind": "text", "content": "The rope holds" }]
+      }
+    },
+    {
+      "name": "A.3 a priest with the rope is blocked",
+      "ruleSet": {
+        "characters": { "thief": { "role": "thief" }, "priest": { "role": "priest" } },
+        "interactions": [
+          {
+            "id": "throw-rope",
+            "on": { "type": "itemUsed", "item": "rope", "on": { "scene": "chasm" } },
+            "when": {
+              "type": "all",
+              "of": [
+                { "type": "characterAttribute", "attribute": "role", "value": "thief" },
+                { "type": "hasItem", "item": "rope" }
+              ]
+            },
+            "effects": [{ "type": "setState", "ref": { "scope": "scene", "id": "chasm", "name": "crossed" }, "value": true }],
+            "otherwise": [{ "type": "reveal", "kind": "text", "content": "You do not know how to throw it" }]
+          }
+        ]
+      },
+      "state": { "holdings": { "character/priest": { "rope": 1 } } },
+      "event": { "type": "itemUsed", "now": "2026-12-24T10:00:00+00:00", "character": "priest", "item": "rope", "on": { "scene": "chasm" } },
+      "expect": {
+        "fired": [],
+        "blocked": ["throw-rope"],
+        "reveals": [{ "kind": "text", "content": "You do not know how to throw it" }]
+      }
+    },
+    {
+      "name": "A.3 paying the guard needs two coins and spends them",
+      "ruleSet": {
+        "interactions": [
+          {
+            "id": "pay-guard",
+            "on": { "type": "itemUsed", "item": "coin", "on": { "scene": "gate" } },
+            "when": { "type": "hasItem", "item": "coin", "count": 2 },
+            "effects": [
+              { "type": "consumeItem", "item": "coin", "count": 2 },
+              { "type": "setState", "ref": { "scope": "hunt", "name": "guard_paid" }, "value": true }
+            ]
+          }
+        ]
+      },
+      "state": { "holdings": { "character/c1": { "coin": 2 } } },
+      "event": { "type": "itemUsed", "now": "2026-12-24T10:00:00+00:00", "character": "c1", "item": "coin", "on": { "scene": "gate" } },
+      "expect": {
+        "fired": ["pay-guard"],
+        "holdings": { "character/c1": { "coin": 0 } },
+        "values": { "hunt/guard_paid": true }
+      }
+    },
+    {
+      "name": "A.3 the narrow passage is blocked while another character is in it",
+      "ruleSet": {
+        "interactions": [
+          {
+            "id": "passage",
+            "on": { "type": "sceneOpened", "scene": "passage" },
+            "when": {
+              "type": "all",
+              "of": [
+                { "type": "previousScene", "scene": "hall" },
+                { "type": "not", "of": { "type": "characterAt" } }
+              ]
+            },
+            "effects": [{ "type": "reveal", "kind": "text", "content": "You squeeze through" }],
+            "otherwise": [{ "type": "reveal", "kind": "text", "content": "Someone is in the way" }]
+          }
+        ]
+      },
+      "state": { "characterScenes": { "priest": "hall", "berserker": "passage" } },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T10:00:00+00:00", "character": "priest", "scene": "passage" },
+      "expect": {
+        "fired": [],
+        "blocked": ["passage"],
+        "previousScenes": { "priest": "hall" },
+        "reveals": [{ "kind": "text", "content": "Someone is in the way" }]
+      }
+    },
+    {
+      "name": "A.3 the narrow passage is open when it is empty and we came from the hall",
+      "ruleSet": {
+        "interactions": [
+          {
+            "id": "passage",
+            "on": { "type": "sceneOpened", "scene": "passage" },
+            "when": {
+              "type": "all",
+              "of": [
+                { "type": "previousScene", "scene": "hall" },
+                { "type": "not", "of": { "type": "characterAt" } }
+              ]
+            },
+            "effects": [{ "type": "reveal", "kind": "text", "content": "You squeeze through" }],
+            "otherwise": [{ "type": "reveal", "kind": "text", "content": "Someone is in the way" }]
+          }
+        ]
+      },
+      "state": { "characterScenes": { "priest": "hall", "berserker": "hall" } },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T10:00:00+00:00", "character": "priest", "scene": "passage" },
+      "expect": {
+        "fired": ["passage"],
+        "reveals": [{ "kind": "text", "content": "You squeeze through" }]
+      }
+    },
+    {
+      "name": "A.3 arriving from the wrong scene fails the previousScene check",
+      "ruleSet": {
+        "interactions": [
+          {
+            "id": "passage",
+            "on": { "type": "sceneOpened", "scene": "passage" },
+            "when": { "type": "previousScene", "scene": "hall" },
+            "effects": [{ "type": "reveal", "kind": "text", "content": "ok" }]
+          }
+        ]
+      },
+      "state": { "characterScenes": { "priest": "cellar" } },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T10:00:00+00:00", "character": "priest", "scene": "passage" },
+      "expect": { "fired": [], "blocked": ["passage"] }
+    }
+  ]
+}

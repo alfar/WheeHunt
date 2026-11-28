@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using WheeHunts.Api;
 using WheeHunts.Api.Auth;
 using WheeHunts.Api.Endpoints;
+using WheeHunts.Api.Localization;
 using WheeHunts.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -12,6 +13,11 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Ad
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<DomainExceptionHandler>();
 builder.Services.AddSingleton(TimeProvider.System);
+
+// Danish is the default language; the request language comes from the Accept-Language header.
+var messages = MessageCatalogue.LoadEmbedded(typeof(Program).Assembly);
+builder.Services.AddSingleton(messages);
+builder.Services.AddSingleton<IMessageCatalogue>(messages);
 
 // The connection string comes from configuration (user-secrets locally, environment variables elsewhere):
 //   ConnectionStrings:WheeHunts
@@ -29,6 +35,12 @@ builder.Services
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+
+// Before the exception handler, so error responses are localised too.
+app.UseRequestLocalization(new RequestLocalizationOptions()
+    .SetDefaultCulture(MessageCatalogue.DefaultLanguage)
+    .AddSupportedCultures(messages.Languages.ToArray())
+    .AddSupportedUICultures(messages.Languages.ToArray()));
 
 app.UseExceptionHandler();
 

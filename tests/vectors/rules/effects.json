@@ -1,0 +1,112 @@
+{
+  "vectors": [
+    {
+      "name": "changeState adds to an unset state as if it were 0, and supports decimals",
+      "ruleSet": { "interactions": [ { "id": "count", "on": { "type": "timeEvent", "name": "tick" },
+        "effects": [
+          { "type": "changeState", "ref": { "scope": "hunt", "name": "a" }, "by": 2 },
+          { "type": "changeState", "ref": { "scope": "hunt", "name": "b" }, "by": -1.5 } ] } ] },
+      "state": { "values": { "hunt/b": 5 } },
+      "event": { "type": "timeEvent", "now": "2026-12-24T12:00:00+00:00", "name": "tick" },
+      "expect": { "fired": ["count"], "values": { "hunt/a": 2, "hunt/b": 3.5 }, "warnings": 0 }
+    },
+    {
+      "name": "changeState on a non-number is skipped with a warning",
+      "ruleSet": { "interactions": [ { "id": "count", "on": { "type": "timeEvent", "name": "tick" },
+        "effects": [ { "type": "changeState", "ref": { "scope": "hunt", "name": "a" }, "by": 1 } ] } ] },
+      "state": { "values": { "hunt/a": "text" } },
+      "event": { "type": "timeEvent", "now": "2026-12-24T12:00:00+00:00", "name": "tick" },
+      "expect": { "fired": ["count"], "values": { "hunt/a": "text" }, "warnings": 1 }
+    },
+    {
+      "name": "grantItem can target another character and stacks",
+      "ruleSet": { "interactions": [ { "id": "gift", "on": { "type": "timeEvent", "name": "tick" },
+        "effects": [ { "type": "grantItem", "item": "coin", "count": 3, "character": "thief" } ] } ] },
+      "state": { "holdings": { "character/thief": { "coin": 1 } } },
+      "event": { "type": "timeEvent", "now": "2026-12-24T12:00:00+00:00", "name": "tick" },
+      "expect": { "fired": ["gift"], "holdings": { "character/thief": { "coin": 4 } }, "warnings": 0 }
+    },
+    {
+      "name": "grantItem without a current character is skipped with a warning",
+      "ruleSet": { "interactions": [ { "id": "gift", "on": { "type": "timeEvent", "name": "tick" },
+        "effects": [ { "type": "grantItem", "item": "coin" } ] } ] },
+      "event": { "type": "timeEvent", "now": "2026-12-24T12:00:00+00:00", "name": "tick" },
+      "expect": { "fired": ["gift"], "warnings": 1 }
+    },
+    {
+      "name": "consumeItem with too few items takes what is there and warns",
+      "ruleSet": { "interactions": [ { "id": "spend", "on": { "type": "sceneOpened", "scene": "shop" },
+        "effects": [ { "type": "consumeItem", "item": "coin", "count": 5 } ] } ] },
+      "state": { "holdings": { "character/c1": { "coin": 2 } } },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T12:00:00+00:00", "character": "c1", "scene": "shop" },
+      "expect": { "fired": ["spend"], "holdings": { "character/c1": { "coin": 0 } }, "warnings": 1 }
+    },
+    {
+      "name": "moveItem moves from a character to the floor of a named scene",
+      "ruleSet": { "interactions": [ { "id": "drop", "on": { "type": "sceneOpened", "scene": "altar" },
+        "effects": [ { "type": "moveItem", "item": "relic", "from": "currentCharacter", "to": { "scene": "altar" } } ] } ] },
+      "state": { "holdings": { "character/c1": { "relic": 1 } } },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T12:00:00+00:00", "character": "c1", "scene": "altar" },
+      "expect": { "fired": ["drop"], "holdings": { "character/c1": { "relic": 0 }, "scene/altar": { "relic": 1 } }, "warnings": 0 }
+    },
+    {
+      "name": "moveItem of something not held moves nothing and warns",
+      "ruleSet": { "interactions": [ { "id": "drop", "on": { "type": "sceneOpened", "scene": "altar" },
+        "effects": [ { "type": "moveItem", "item": "relic", "from": "currentCharacter", "to": "currentScene" } ] } ] },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T12:00:00+00:00", "character": "c1", "scene": "altar" },
+      "expect": { "fired": ["drop"], "holdings": { "scene/altar": { "relic": 0 } }, "warnings": 1 }
+    },
+    {
+      "name": "createItem puts items in the current scene by default",
+      "ruleSet": { "interactions": [ { "id": "spawn", "on": { "type": "sceneOpened", "scene": "hall" },
+        "effects": [ { "type": "createItem", "item": "key" } ] } ] },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T12:00:00+00:00", "character": "c1", "scene": "hall" },
+      "expect": { "fired": ["spawn"], "holdings": { "scene/hall": { "key": 1 } } }
+    },
+    {
+      "name": "moveCharacter relocates a named character and records where it came from",
+      "ruleSet": { "interactions": [ { "id": "trapdoor", "on": { "type": "sceneOpened", "scene": "trap" },
+        "effects": [ { "type": "moveCharacter", "character": "thief", "scene": "cellar" } ] } ] },
+      "state": { "characterScenes": { "thief": "hall" } },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T12:00:00+00:00", "character": "priest", "scene": "trap" },
+      "expect": { "fired": ["trapdoor"], "characterScenes": { "thief": "cellar", "priest": "trap" }, "previousScenes": { "thief": "hall" } }
+    },
+    {
+      "name": "reveal carries kind, content, duration and target character; kinds all parse",
+      "ruleSet": { "interactions": [ { "id": "show", "on": { "type": "timeEvent", "name": "tick" },
+        "effects": [
+          { "type": "reveal", "kind": "text", "content": "t" },
+          { "type": "reveal", "kind": "image", "content": "img.png", "character": "thief" },
+          { "type": "reveal", "kind": "letter", "content": "K" },
+          { "type": "reveal", "kind": "qr", "content": "token", "seconds": 5 },
+          { "type": "reveal", "kind": "freeText", "content": "Look under the stairs" },
+          { "type": "reveal", "kind": "ciphertext", "content": "uryyb" } ] } ] },
+      "event": { "type": "timeEvent", "now": "2026-12-24T12:00:00+00:00", "name": "tick" },
+      "expect": { "fired": ["show"], "reveals": [
+        { "kind": "text", "content": "t" },
+        { "kind": "image", "content": "img.png", "character": "thief" },
+        { "kind": "letter", "content": "K" },
+        { "kind": "qr", "content": "token", "seconds": 5 },
+        { "kind": "freeText", "content": "Look under the stairs" },
+        { "kind": "ciphertext", "content": "uryyb" } ] }
+    },
+    {
+      "name": "later interactions see the changes of earlier ones, in declaration order",
+      "ruleSet": { "interactions": [
+        { "id": "first", "on": { "type": "timeEvent", "name": "tick" },
+          "effects": [ { "type": "setState", "ref": { "scope": "hunt", "name": "step" }, "value": 1 } ] },
+        { "id": "second", "on": { "type": "timeEvent", "name": "tick" },
+          "when": { "type": "state", "ref": { "scope": "hunt", "name": "step" }, "value": 1 },
+          "effects": [ { "type": "setState", "ref": { "scope": "hunt", "name": "step" }, "value": 2 } ] } ] },
+      "event": { "type": "timeEvent", "now": "2026-12-24T12:00:00+00:00", "name": "tick" },
+      "expect": { "fired": ["first", "second"], "values": { "hunt/step": 2 } }
+    },
+    {
+      "name": "a scene-scoped state without a current scene is skipped with a warning",
+      "ruleSet": { "interactions": [ { "id": "mark", "on": { "type": "timeEvent", "name": "tick" },
+        "effects": [ { "type": "setState", "ref": { "scope": "scene", "name": "seen" }, "value": true } ] } ] },
+      "event": { "type": "timeEvent", "now": "2026-12-24T12:00:00+00:00", "name": "tick" },
+      "expect": { "fired": ["mark"], "warnings": 1 }
+    }
+  ]
+}

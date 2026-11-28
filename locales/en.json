@@ -1,0 +1,20 @@
+{
+  "error.domain.title": "A rule was violated.",
+
+  "blueprint.owner.required": "A blueprint needs an owner.",
+  "blueprint.title.required": "The title is required.",
+  "blueprint.title.too-long": "The title must be at most {max} characters.",
+  "blueprint.description.too-long": "The description must be at most {max} characters.",
+  "blueprint.language.too-long": "The language must be at most {max} characters.",
+
+  "scene.title.required": "The scene title is required.",
+  "scene.title.too-long": "The scene title must be at most {max} characters.",
+  "scene.description.too-long": "The scene description must be at most {max} characters.",
+  "scene.place.too-long": "The place must be at most {max} characters.",
+  "scene.medium.invalid": "Unknown scene medium.",
+  "scene.not-found": "The scene does not exist in this blueprint.",
+
+  "connection.not-found": "The connection does not exist in this blueprint.",
+  "connection.self": "A scene cannot connect to itself.",
+  "connection.duplicate": "These scenes are already connected in that direction."
+}

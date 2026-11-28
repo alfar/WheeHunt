@@ -1,0 +1,20 @@
+{
+  "error.domain.title": "En regel blev brudt.",
+
+  "blueprint.owner.required": "En plan skal have en ejer.",
+  "blueprint.title.required": "Titlen skal udfyldes.",
+  "blueprint.title.too-long": "Titlen må højst være på {max} tegn.",
+  "blueprint.description.too-long": "Beskrivelsen må højst være på {max} tegn.",
+  "blueprint.language.too-long": "Sproget må højst være på {max} tegn.",
+
+  "scene.title.required": "Scenens titel skal udfyldes.",
+  "scene.title.too-long": "Scenens titel må højst være på {max} tegn.",
+  "scene.description.too-long": "Scenens beskrivelse må højst være på {max} tegn.",
+  "scene.place.too-long": "Stedet må højst være på {max} tegn.",
+  "scene.medium.invalid": "Ukendt scenetype.",
+  "scene.not-found": "Scenen findes ikke i denne plan.",
+
+  "connection.not-found": "Forbindelsen findes ikke i denne plan.",
+  "connection.self": "En scene kan ikke forbindes med sig selv.",
+  "connection.duplicate": "Disse scener er allerede forbundet i den retning."
+}

@@ -12,6 +12,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- One flat key-to-message file per language, shared with the React apps (see README, Localisation). -->
+    <EmbeddedResource Include="..\..\locales\*.json" LogicalName="locales.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\WheeHunts.Infrastructure\WheeHunts.Infrastructure.csproj" />
   </ItemGroup>
 

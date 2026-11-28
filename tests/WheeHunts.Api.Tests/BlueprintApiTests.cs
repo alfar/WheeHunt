@@ -92,6 +92,53 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal("blueprint.title.required", problem.RootElement.GetProperty("code").GetString());
     }
 
+    private static async Task<JsonElement> TooLongTitleProblem(HttpClient client, string? acceptLanguage)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/blueprints")
+        {
+            Content = JsonContent.Create(new BlueprintRequest(new string('x', Blueprint.MaxTitleLength + 1), null, null), options: Json),
+        };
+        if (acceptLanguage is not null) request.Headers.Add("Accept-Language", acceptLanguage);
+
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).RootElement.Clone();
+    }
+
+    [Fact]
+    public async Task Domain_errors_are_in_danish_by_default()
+    {
+        using var client = factory.CreateClientFor(NewAuthor());
+
+        var problem = await TooLongTitleProblem(client, acceptLanguage: null);
+
+        Assert.Equal("Titlen må højst være på 200 tegn.", problem.GetProperty("detail").GetString());
+        Assert.Equal("En regel blev brudt.", problem.GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task Domain_errors_follow_the_accept_language_header()
+    {
+        using var client = factory.CreateClientFor(NewAuthor());
+
+        var problem = await TooLongTitleProblem(client, "en-GB,en;q=0.9");
+
+        Assert.Equal("The title must be at most 200 characters.", problem.GetProperty("detail").GetString());
+        Assert.Equal("blueprint.title.too-long", problem.GetProperty("code").GetString());
+        Assert.Equal(200, problem.GetProperty("parameters").GetProperty("max").GetInt32());
+    }
+
+    [Fact]
+    public async Task An_unsupported_accept_language_falls_back_to_danish()
+    {
+        using var client = factory.CreateClientFor(NewAuthor());
+
+        var problem = await TooLongTitleProblem(client, "fr-FR");
+
+        Assert.Equal("Titlen må højst være på 200 tegn.", problem.GetProperty("detail").GetString());
+    }
+
     [Fact]
     public async Task Scenes_and_connections_persist_across_requests()
     {

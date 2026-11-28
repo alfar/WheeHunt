@@ -1,0 +1,113 @@
+{
+  "vectors": [
+    {
+      "name": "A.1 wire-cut solved reveals a QR for 3 seconds and sets wires_done",
+      "ruleSet": {
+        "interactions": [
+          {
+            "id": "wires-solved",
+            "on": { "type": "puzzleSolved", "puzzle": "wire-cut" },
+            "effects": [
+              { "type": "reveal", "kind": "qr", "content": "entry:s4-clue", "seconds": 3 },
+              { "type": "setState", "ref": { "scope": "hunt", "name": "wires_done" }, "value": true }
+            ]
+          }
+        ]
+      },
+      "event": { "type": "puzzleSolved", "now": "2026-12-24T10:00:00+00:00", "character": "c1", "puzzle": "wire-cut" },
+      "expect": {
+        "fired": ["wires-solved"],
+        "values": { "hunt/wires_done": true },
+        "reveals": [{ "kind": "qr", "content": "entry:s4-clue", "seconds": 3 }]
+      }
+    },
+    {
+      "name": "A.1 code word is matched ignoring case and spacing",
+      "ruleSet": {
+        "interactions": [
+          {
+            "id": "board-code",
+            "on": { "type": "codeEntered", "puzzle": "code-gate", "code": "JULEAND" },
+            "effects": [
+              { "type": "setState", "ref": { "scope": "hunt", "name": "board_done" }, "value": true },
+              { "type": "reveal", "kind": "text", "content": "Look in the box under the board" }
+            ]
+          }
+        ]
+      },
+      "event": { "type": "codeEntered", "now": "2026-12-24T10:00:00+00:00", "character": "c1", "puzzle": "code-gate", "code": "  juleand " },
+      "expect": {
+        "fired": ["board-code"],
+        "values": { "hunt/board_done": true },
+        "reveals": [{ "kind": "text", "content": "Look in the box under the board" }]
+      }
+    },
+    {
+      "name": "A.1 a wrong code word triggers nothing",
+      "ruleSet": {
+        "interactions": [
+          {
+            "id": "board-code",
+            "on": { "type": "codeEntered", "puzzle": "code-gate", "code": "JULEAND" },
+            "effects": [{ "type": "setState", "ref": { "scope": "hunt", "name": "board_done" }, "value": true }]
+          }
+        ]
+      },
+      "event": { "type": "codeEntered", "now": "2026-12-24T10:00:00+00:00", "character": "c1", "puzzle": "code-gate", "code": "JULEAND2" },
+      "expect": { "fired": [], "blocked": [], "reveals": [] }
+    },
+    {
+      "name": "A.1 finish scene is blocked until the wires are done and the padlock is opened",
+      "ruleSet": {
+        "interactions": [
+          {
+            "id": "finish",
+            "on": { "type": "sceneOpened", "scene": "s5" },
+            "when": {
+              "type": "all",
+              "of": [
+                { "type": "state", "ref": { "scope": "hunt", "name": "wires_done" }, "value": true },
+                { "type": "secretPresented", "secret": "lock_code" }
+              ]
+            },
+            "effects": [{ "type": "reveal", "kind": "text", "content": "You made it!" }],
+            "otherwise": [{ "type": "reveal", "kind": "text", "content": "Not yet." }]
+          }
+        ]
+      },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T10:00:00+00:00", "character": "c1", "scene": "s5" },
+      "expect": {
+        "fired": [],
+        "blocked": ["finish"],
+        "reveals": [{ "kind": "text", "content": "Not yet." }],
+        "characterScenes": { "c1": "s5" }
+      }
+    },
+    {
+      "name": "A.1 finish scene opens once the wires are done and the padlock secret is presented",
+      "ruleSet": {
+        "interactions": [
+          {
+            "id": "finish",
+            "on": { "type": "sceneOpened", "scene": "s5" },
+            "when": {
+              "type": "all",
+              "of": [
+                { "type": "state", "ref": { "scope": "hunt", "name": "wires_done" }, "value": true },
+                { "type": "secretPresented", "secret": "lock_code" }
+              ]
+            },
+            "effects": [{ "type": "reveal", "kind": "text", "content": "You made it!" }],
+            "otherwise": [{ "type": "reveal", "kind": "text", "content": "Not yet." }]
+          }
+        ]
+      },
+      "state": { "values": { "hunt/wires_done": true }, "presentedSecrets": ["lock_code"] },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T10:00:00+00:00", "character": "c1", "scene": "s5" },
+      "expect": {
+        "fired": ["finish"],
+        "reveals": [{ "kind": "text", "content": "You made it!" }]
+      }
+    }
+  ]
+}

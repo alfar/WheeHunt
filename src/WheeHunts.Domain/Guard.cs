@@ -13,7 +13,10 @@ internal static class Guard
 
         if (trimmed.Length > maxLength)
         {
-            throw new DomainException($"{field}.too-long", $"{field} must be at most {maxLength} characters.");
+            throw new DomainException(
+                $"{field}.too-long",
+                $"{field} must be at most {maxLength} characters.",
+                new Dictionary<string, object?> { ["max"] = maxLength });
         }
 
         return trimmed;
@@ -30,7 +33,10 @@ internal static class Guard
 
         if (trimmed.Length > maxLength)
         {
-            throw new DomainException($"{field}.too-long", $"{field} must be at most {maxLength} characters.");
+            throw new DomainException(
+                $"{field}.too-long",
+                $"{field} must be at most {maxLength} characters.",
+                new Dictionary<string, object?> { ["max"] = maxLength });
         }
 
         return trimmed;

@@ -1,0 +1,142 @@
+{
+  "vectors": [
+    {
+      "name": "A.2 first visit to a resource node grants the item and starts the cooldown",
+      "ruleSet": {
+        "interactions": [
+          {
+            "id": "node-1-visit",
+            "on": { "type": "sceneOpened", "scene": "node-1" },
+            "when": { "type": "elapsed", "ref": { "scope": "scene", "name": "last_seen" }, "seconds": 120 },
+            "effects": [
+              { "type": "grantItem", "item": "log" },
+              { "type": "startCooldown", "ref": { "scope": "scene", "name": "last_seen" } },
+              { "type": "reveal", "kind": "text", "content": "You got 1 log" }
+            ],
+            "otherwise": [{ "type": "reveal", "kind": "text", "content": "Come back in a while" }]
+          }
+        ]
+      },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T10:00:00+00:00", "character": "c1", "scene": "node-1" },
+      "expect": {
+        "fired": ["node-1-visit"],
+        "holdings": { "character/c1": { "log": 1 } },
+        "values": { "scene/node-1/last_seen": "2026-12-24T10:00:00.0000000+00:00" },
+        "reveals": [{ "kind": "text", "content": "You got 1 log" }]
+      }
+    },
+    {
+      "name": "A.2 a visit 87 seconds later is blocked and grants nothing",
+      "ruleSet": {
+        "interactions": [
+          {
+            "id": "node-1-visit",
+            "on": { "type": "sceneOpened", "scene": "node-1" },
+            "when": { "type": "elapsed", "ref": { "scope": "scene", "name": "last_seen" }, "seconds": 120 },
+            "effects": [
+              { "type": "grantItem", "item": "log" },
+              { "type": "startCooldown", "ref": { "scope": "scene", "name": "last_seen" } }
+            ],
+            "otherwise": [{ "type": "reveal", "kind": "text", "content": "Come back in a while" }]
+          }
+        ]
+      },
+      "state": { "values": { "scene/node-1/last_seen": "2026-12-24T09:58:33.0000000+00:00" } },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T10:00:00+00:00", "character": "c1", "scene": "node-1" },
+      "expect": {
+        "fired": [],
+        "blocked": ["node-1-visit"],
+        "holdings": { "character/c1": { "log": 0 } },
+        "values": { "scene/node-1/last_seen": "2026-12-24T09:58:33.0000000+00:00" },
+        "reveals": [{ "kind": "text", "content": "Come back in a while" }]
+      }
+    },
+    {
+      "name": "A.2 a visit 130 seconds later works again and the inventory grows",
+      "ruleSet": {
+        "interactions": [
+          {
+            "id": "node-1-visit",
+            "on": { "type": "sceneOpened", "scene": "node-1" },
+            "when": { "type": "elapsed", "ref": { "scope": "scene", "name": "last_seen" }, "seconds": 120 },
+            "effects": [
+              { "type": "grantItem", "item": "log" },
+              { "type": "startCooldown", "ref": { "scope": "scene", "name": "last_seen" } }
+            ]
+          }
+        ]
+      },
+      "state": {
+        "values": { "scene/node-1/last_seen": "2026-12-24T09:57:50.0000000+00:00" },
+        "holdings": { "character/c1": { "log": 1 } }
+      },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T10:00:00+00:00", "character": "c1", "scene": "node-1" },
+      "expect": {
+        "fired": ["node-1-visit"],
+        "holdings": { "character/c1": { "log": 2 } },
+        "values": { "scene/node-1/last_seen": "2026-12-24T10:00:00.0000000+00:00" }
+      }
+    },
+    {
+      "name": "A.2 crafting consumes ingredients and sets cake_crafted",
+      "ruleSet": {
+        "interactions": [
+          {
+            "id": "craft-cake",
+            "on": { "type": "sceneOpened", "scene": "crafting" },
+            "when": {
+              "type": "all",
+              "of": [
+                { "type": "hasItem", "item": "log", "count": 1 },
+                { "type": "hasItem", "item": "iron", "count": 2 }
+              ]
+            },
+            "effects": [
+              { "type": "consumeItem", "item": "log", "count": 1 },
+              { "type": "consumeItem", "item": "iron", "count": 2 },
+              { "type": "setState", "ref": { "scope": "hunt", "name": "cake_crafted" }, "value": true },
+              { "type": "reveal", "kind": "text", "content": "A cake!" }
+            ]
+          }
+        ]
+      },
+      "state": { "holdings": { "character/c1": { "log": 1, "iron": 2, "apple": 4 } } },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T10:00:00+00:00", "character": "c1", "scene": "crafting" },
+      "expect": {
+        "fired": ["craft-cake"],
+        "holdings": { "character/c1": { "log": 0, "iron": 0, "apple": 4 } },
+        "values": { "hunt/cake_crafted": true },
+        "warnings": 0
+      }
+    },
+    {
+      "name": "A.2 crafting with too little iron is blocked and nothing is consumed",
+      "ruleSet": {
+        "interactions": [
+          {
+            "id": "craft-cake",
+            "on": { "type": "sceneOpened", "scene": "crafting" },
+            "when": {
+              "type": "all",
+              "of": [
+                { "type": "hasItem", "item": "log", "count": 1 },
+                { "type": "hasItem", "item": "iron", "count": 2 }
+              ]
+            },
+            "effects": [
+              { "type": "consumeItem", "item": "log", "count": 1 },
+              { "type": "consumeItem", "item": "iron", "count": 2 }
+            ]
+          }
+        ]
+      },
+      "state": { "holdings": { "character/c1": { "log": 1, "iron": 1 } } },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T10:00:00+00:00", "character": "c1", "scene": "crafting" },
+      "expect": {
+        "fired": [],
+        "blocked": ["craft-cake"],
+        "holdings": { "character/c1": { "log": 1, "iron": 1 } }
+      }
+    }
+  ]
+}
