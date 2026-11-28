@@ -28,6 +28,17 @@ public sealed class Scene
     /// <summary>Optional real-world place label ("the hallway", "behind the piano").</summary>
     public string? Place { get; private set; }
 
+    /// <summary>The layout as JSON (an array of content blocks), already validated. Stored as jsonb.</summary>
+    public string BlocksJson { get; private set; } = "[]";
+
+    /// <summary>
+    /// The scene's layout, top to bottom. Titles and descriptions are for authors; what players see comes
+    /// from these blocks only.
+    /// </summary>
+    public IReadOnlyList<ContentBlock> Blocks => BlockParser.Parse(BlocksJson);
+
+    internal void SetBlocks(string validatedJson) => BlocksJson = validatedJson;
+
     internal void Update(string title, string? description, SceneMedium medium, string? place)
     {
         Title = Guard.Required(title, MaxTitleLength, "scene.title");

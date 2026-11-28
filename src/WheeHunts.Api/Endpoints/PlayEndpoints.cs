@@ -1,0 +1,214 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using WheeHunts.Api.Contracts;
+using WheeHunts.Domain;
+using WheeHunts.Domain.Hunts;
+using WheeHunts.Domain.Play;
+using WheeHunts.Domain.Rules;
+using WheeHunts.Infrastructure;
+
+namespace WheeHunts.Api.Endpoints;
+
+/// <summary>
+/// What a phone does during a game. There is no login: a phone joins with the code the parent reads out and is
+/// handed a random device token, which it sends as <c>Authorization: Device &lt;token&gt;</c>. Only a hash of the
+/// token is stored. Everything the server decides is returned as the phone's fresh view, so the phone never has
+/// to guess what happened.
+/// </summary>
+public static class PlayEndpoints
+{
+    public const string JoinRateLimitPolicy = "play-join";
+
+    private const string Scheme = "Device ";
+    // A loser of a concurrent write retries on the fresh state. With N phones acting at the very same moment the
+    // last one may need N rounds; a family has a handful of phones, so this leaves a comfortable margin.
+    private const int Attempts = 8;
+
+    public static IEndpointRouteBuilder MapPlayEndpoints(this IEndpointRouteBuilder app)
+    {
+        var play = app.MapGroup("/api/play");
+
+        play.MapPost("/join", Join).RequireRateLimiting(JoinRateLimitPolicy);
+        play.MapGet("/session", GetView);
+        play.MapPut("/character", ChooseCharacter);
+        play.MapPost("/open", OpenScene);
+        play.MapPost("/puzzles/{blockId}/attempt", AttemptPuzzle);
+        play.MapPost("/items/take", Take);
+        play.MapPost("/items/drop", Drop);
+        play.MapPost("/items/use", UseItem);
+
+        return app;
+    }
+
+    private static async Task<IResult> Join(JoinRequest request, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct)
+    {
+        var code = JoinCodes.Normalise(request.JoinCode);
+        var session = await db.Sessions.Include(s => s.Devices)
+            .FirstOrDefaultAsync(s => s.JoinCode == code && s.Status == SessionStatus.Active, ct);
+
+        // A wrong code and an ended game look the same, so codes cannot be probed for what they used to be.
+        if (session is null)
+        {
+            throw new DomainException("play.join.invalid", "There is no running game with that code.", kind: DomainErrorKind.NotFound);
+        }
+
+        var token = DeviceTokens.Generate();
+        var now = clock.GetUtcNow();
+        var device = session.Join(DeviceTokens.Hash(token), now);
+        await db.SaveChangesAsync(ct);
+
+        return Results.Ok(new JoinResponse(token, session.View(device, now)));
+    }
+
+    /// <summary>
+    /// The poll. The ETag is a hash of the body itself, so it stays correct for things that change with the
+    /// clock (a cooldown, a date window), not only when the game changes; an unchanged view costs a 304.
+    /// </summary>
+    private static async Task<IResult> GetView(
+        HttpContext http, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct)
+    {
+        if (DeviceHash(http.Request) is not { } hash) return Results.Unauthorized();
+
+        var session = await LoadByDevice(db.Sessions.AsNoTracking(), hash, ct);
+        if (session is null) return Results.Unauthorized();
+
+        var view = session.View(session.Devices.Single(d => d.TokenHash == hash), clock.GetUtcNow());
+
+        var options = http.RequestServices.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
+        var body = JsonSerializer.SerializeToUtf8Bytes(view, options);
+        var etag = $"\"{Convert.ToHexString(SHA256.HashData(body))[..32]}\"";
+
+        http.Response.Headers.ETag = etag;
+        http.Response.Headers.CacheControl = "no-cache"; // always revalidate; the ETag makes that cheap
+
+        var sent = http.Request.Headers.IfNoneMatch.ToString().Split(',').Select(t => t.Trim().Replace("W/", ""));
+        return sent.Contains(etag) ? Results.StatusCode(StatusCodes.Status304NotModified) : Results.Bytes(body, "application/json");
+    }
+
+    private static Task<IResult> ChooseCharacter(
+        ChooseCharacterRequest request, HttpContext http, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct) =>
+        Act(http, db, clock, ct, (session, device, _) =>
+        {
+            session.ChooseCharacter(device, request.CharacterId);
+            return null;
+        });
+
+    /// <summary>A phone scanned a card. The token must belong to this game's Hunt.</summary>
+    private static async Task<IResult> OpenScene(
+        OpenSceneRequest request, HttpContext http, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct)
+    {
+        var token = request.Token ?? "";
+        var entry = token.Length is 0 or > 64
+            ? null
+            : await db.Set<EntryPoint>().AsNoTracking()
+                .Where(e => e.Token == token)
+                .Select(e => new { e.SceneId, HuntId = EF.Property<Guid>(e, "HuntId") })
+                .FirstOrDefaultAsync(ct);
+
+        return await Act(http, db, clock, ct, (session, device, now) =>
+        {
+            // A card from another hunt is the same as no card at all.
+            if (entry is null || entry.HuntId != session.HuntId)
+            {
+                throw new DomainException("play.entry.unknown", "That code does not belong to this game.", kind: DomainErrorKind.NotFound);
+            }
+
+            session.OpenScene(device, entry.SceneId.ToString(), now);
+            return null;
+        });
+    }
+
+    private static Task<IResult> AttemptPuzzle(
+        string blockId, AttemptRequest request, HttpContext http, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct) =>
+        Act(http, db, clock, ct, (session, device, now) =>
+        {
+            var outcome = session.Attempt(device, blockId, request.Input, now);
+            return new AttemptResultDto(outcome.Status.ToString().ToLowerInvariant(), outcome.Feedback);
+        });
+
+    private static Task<IResult> Take(
+        ItemRequest request, HttpContext http, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct) =>
+        Act(http, db, clock, ct, (session, device, _) =>
+        {
+            session.Take(device, request.Item, request.Count ?? 1);
+            return null;
+        });
+
+    private static Task<IResult> Drop(
+        ItemRequest request, HttpContext http, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct) =>
+        Act(http, db, clock, ct, (session, device, _) =>
+        {
+            session.Drop(device, request.Item, request.Count ?? 1);
+            return null;
+        });
+
+    private static Task<IResult> UseItem(
+        UseItemRequest request, HttpContext http, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct) =>
+        Act(http, db, clock, ct, (session, device, now) =>
+        {
+            if ((request.PuzzleId is null) == (request.SceneId is null))
+            {
+                throw new DomainException("play.attempt.invalid", "Say what the item is used on: a puzzleId or a sceneId.");
+            }
+
+            var target = request.PuzzleId is not null
+                ? new UseTarget(UseTargetKind.Puzzle, request.PuzzleId)
+                : new UseTarget(UseTargetKind.Scene, request.SceneId!);
+            session.UseItem(device, request.Item, target, now);
+            return null;
+        });
+
+    // ---- Shared machinery ----
+
+    /// <summary>
+    /// Runs one player action against the latest saved game. If another phone changed the game between our read
+    /// and our write, the database refuses the write (the session version is a concurrency token) and we simply
+    /// start over on the fresh state: the action is decided on the server, so it can be replayed safely.
+    /// </summary>
+    private static async Task<IResult> Act(
+        HttpContext http, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct,
+        Func<Session, Device, DateTimeOffset, AttemptResultDto?> action)
+    {
+        if (DeviceHash(http.Request) is not { } hash) return Results.Unauthorized();
+
+        for (var attempt = 0; attempt < Attempts; attempt++)
+        {
+            var session = await LoadByDevice(db.Sessions, hash, ct);
+            if (session is null) return Results.Unauthorized();
+
+            var device = session.Devices.Single(d => d.TokenHash == hash);
+            var now = clock.GetUtcNow();
+            var result = action(session, device, now);
+
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                db.ChangeTracker.Clear();
+                continue;
+            }
+
+            return Results.Ok(new ActionResponse(session.View(device, now), result));
+        }
+
+        throw new DomainException("play.conflict", "The game was busy. Try again.", kind: DomainErrorKind.Conflict);
+    }
+
+    private static Task<Session?> LoadByDevice(IQueryable<Session> sessions, string hash, CancellationToken ct) =>
+        sessions.Include(s => s.Devices).FirstOrDefaultAsync(s => s.Devices.Any(d => d.TokenHash == hash), ct);
+
+    /// <summary>The hash of the device token in <c>Authorization: Device &lt;token&gt;</c>, or null when there is none.</summary>
+    private static string? DeviceHash(HttpRequest request)
+    {
+        var header = request.Headers.Authorization.ToString();
+        if (!header.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase)) return null;
+
+        var token = header[Scheme.Length..].Trim();
+        return token.Length is >= 16 and <= 200 ? DeviceTokens.Hash(token) : null;
+    }
+}

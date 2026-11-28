@@ -24,6 +24,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
         // Every test registers its own author from the same address; the rate limit has its own test.
         builder.UseSetting("Access:Auth:PermitsPerMinute", "100000");
+        builder.UseSetting("Play:JoinPermitsPerMinute", "100000");
     }
 
     /// <summary>A fresh author: registers a new account and returns a client holding its sign-in cookie.</summary>

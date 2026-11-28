@@ -1,0 +1,364 @@
+using System.Text.Json;
+using WheeHunts.Domain.Blueprints;
+using WheeHunts.Domain.Puzzles;
+using WheeHunts.Domain.Rules;
+
+namespace WheeHunts.Domain.Play;
+
+public enum SessionStatus { Active, Ended }
+
+/// <summary>One phone in a Session. Anonymous: an id, a token hash and the Character it plays.</summary>
+public sealed class Device
+{
+    // Required by EF Core.
+    private Device() { }
+
+    internal Device(Guid id, string tokenHash, string? characterId, DateTimeOffset joinedAt)
+    {
+        Id = id;
+        TokenHash = tokenHash;
+        CharacterId = characterId;
+        JoinedAt = joinedAt;
+    }
+
+    public Guid Id { get; private set; }
+
+    public string TokenHash { get; private set; } = null!;
+
+    public string? CharacterId { get; internal set; }
+
+    public DateTimeOffset JoinedAt { get; private set; }
+}
+
+/// <summary>The result of an attempt on a puzzle block. <see cref="Feedback"/> is a stable code.</summary>
+public sealed record AttemptOutcome(AttemptStatus Status, string? Feedback);
+
+/// <summary>
+/// One play-through of a Hunt, shared by every phone that joined it (design document section 3.1).
+/// It pins a snapshot of the Blueprint, holds the shared State, and applies player actions through the rules
+/// engine. Every change bumps <see cref="Version"/>, which the database uses as an optimistic concurrency
+/// token: two phones acting at once cannot overwrite each other, the loser simply retries.
+/// Methods validate before they change anything, so a rejected action leaves the Session untouched.
+/// </summary>
+public sealed class Session
+{
+    public const int MaxDevices = 20;
+
+    private readonly List<Device> _devices = [];
+    private PlayContent? _content;
+    private SessionState? _state;
+    private Journal? _journal;
+
+    // Required by EF Core.
+    private Session() { }
+
+    public Guid Id { get; private set; }
+
+    public Guid HuntId { get; private set; }
+
+    /// <summary>The parent who started it.</summary>
+    public Guid OwnerId { get; private set; }
+
+    public string JoinCode { get; private set; } = null!;
+
+    public SessionStatus Status { get; private set; }
+
+    /// <summary>Incremented by every change to the shared game. The concurrency token.</summary>
+    public long Version { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public DateTimeOffset? EndedAt { get; private set; }
+
+    /// <summary>The Blueprint as it was when the Session started (see <see cref="PlayContent"/>). Stored as jsonb.</summary>
+    public string SnapshotJson { get; private set; } = null!;
+
+    /// <summary>The shared State (see <see cref="SessionStateJson"/>). Stored as jsonb.</summary>
+    public string StateJson { get; private set; } = null!;
+
+    /// <summary>What has been revealed so far (see <see cref="Journal"/>). Stored as jsonb.</summary>
+    public string JournalJson { get; private set; } = null!;
+
+    public IReadOnlyList<Device> Devices => _devices;
+
+    private PlayContent Content => _content ??= PlayContent.Parse(SnapshotJson);
+
+    private SessionState State => _state ??= ParseState(StateJson);
+
+    private Journal Reveals => _journal ??= Journal.Parse(JournalJson);
+
+    public static Session Start(Guid huntId, Blueprint blueprint, string joinCode, DateTimeOffset now)
+    {
+        if (blueprint.Scenes.Count == 0)
+        {
+            throw new DomainException("hunt.blueprint.empty", "A session needs a blueprint with at least one scene.");
+        }
+
+        return new Session
+        {
+            Id = Guid.CreateVersion7(),
+            HuntId = huntId,
+            OwnerId = blueprint.OwnerId,
+            JoinCode = joinCode,
+            Status = SessionStatus.Active,
+            Version = 1,
+            CreatedAt = now,
+            SnapshotJson = PlayContent.Snapshot(blueprint),
+            StateJson = SessionStateJson.ToJson(new SessionState()).ToJsonString(),
+            JournalJson = Journal.Empty.ToJson(),
+        };
+    }
+
+    // ---- Joining ----
+
+    /// <summary>Adds a phone. When the game has a single Character, the phone starts as that Character.</summary>
+    public Device Join(string tokenHash, DateTimeOffset now)
+    {
+        RequireActive();
+        if (_devices.Count >= MaxDevices)
+        {
+            throw new DomainException("play.session.full", "This session already has the maximum number of phones.", kind: DomainErrorKind.Conflict);
+        }
+
+        var only = Content.Characters.Count == 1 ? Content.Characters[0].Id : null;
+        var device = new Device(Guid.CreateVersion7(), tokenHash, only, now);
+        _devices.Add(device);
+        return device;
+    }
+
+    public void ChooseCharacter(Device device, string characterId)
+    {
+        RequireActive();
+        if (Content.Characters.All(c => c.Id != characterId))
+        {
+            throw new DomainException("play.character.unknown", "There is no such character in this game.");
+        }
+
+        device.CharacterId = characterId;
+    }
+
+    public void End(DateTimeOffset now)
+    {
+        RequireActive();
+        Status = SessionStatus.Ended;
+        EndedAt = now;
+        Version++;
+    }
+
+    // ---- Playing ----
+
+    /// <summary>A phone scanned the entry point of a Scene. Returns the ids of the Interactions that ran.</summary>
+    public IReadOnlyList<string> OpenScene(Device device, string sceneId, DateTimeOffset now)
+    {
+        RequireActive();
+        var character = RequireCharacter(device);
+        if (Content.FindScene(sceneId) is null)
+        {
+            throw new DomainException("play.scene.unknown", "That scene is not part of this game.", kind: DomainErrorKind.NotFound);
+        }
+
+        return Apply(RulesEngine.Handle(Content.Rules, State, new SceneOpenedEvent(now, character, sceneId)), character, now);
+    }
+
+    /// <summary>Tries an answer on a puzzle block in the Character's current Scene.</summary>
+    public AttemptOutcome Attempt(Device device, string blockId, JsonElement input, DateTimeOffset now)
+    {
+        RequireActive();
+        var character = RequireCharacter(device);
+        var block = FindVisibleBlock(character, blockId, now);
+
+        var type = PuzzleTypes.Find(block.Type)!;
+        if (!type.Interactive)
+        {
+            throw new DomainException("play.puzzle.not-interactive", "This block does not take attempts.");
+        }
+
+        var status = StatusOf(block.Id);
+        if (status.Solved)
+        {
+            return new AttemptOutcome(AttemptStatus.Solved, "already-solved"); // idempotent: nothing fires twice
+        }
+
+        var result = type.Attempt(block.Config, input, status);
+
+        if (result.NewState is { } roundState)
+        {
+            State.Values[$"puzzle/{block.Id}/state"] = roundState;
+        }
+
+        if (result.Status == AttemptStatus.Solved)
+        {
+            // Mark it solved first, so the rules it triggers can already see it as solved.
+            var working = State.Clone();
+            working.Values[$"puzzle/{block.Id}/solved"] = JsonSerializer.SerializeToElement(true);
+            Apply(RulesEngine.Handle(Content.Rules, working, new PuzzleSolvedEvent(now, character, block.Id)), character, now);
+        }
+        else if (result.NewState is not null)
+        {
+            Commit();
+        }
+
+        return new AttemptOutcome(result.Status, result.Feedback);
+    }
+
+    /// <summary>Moves items from the floor of the Character's Scene into their inventory.</summary>
+    public void Take(Device device, string item, int count = 1)
+    {
+        RequireActive();
+        var character = RequireCharacter(device);
+        var scene = CurrentScene(character) ?? throw Unavailable(item);
+        Move(item, count, from: $"scene/{scene}", to: $"character/{character}");
+    }
+
+    /// <summary>Puts items from the Character's inventory onto the floor of their Scene.</summary>
+    public void Drop(Device device, string item, int count = 1)
+    {
+        RequireActive();
+        var character = RequireCharacter(device);
+        var scene = CurrentScene(character) ?? throw Unavailable(item);
+        Move(item, count, from: $"character/{character}", to: $"scene/{scene}");
+    }
+
+    /// <summary>Uses a carried item on a puzzle block or on the Scene the Character is in.</summary>
+    public IReadOnlyList<string> UseItem(Device device, string item, UseTarget target, DateTimeOffset now)
+    {
+        RequireActive();
+        var character = RequireCharacter(device);
+        if (State.CountOf($"character/{character}", item) < 1)
+        {
+            throw Unavailable(item);
+        }
+
+        var scene = CurrentScene(character);
+        var here = scene is not null && (target.Kind == UseTargetKind.Scene
+            ? target.Id == scene
+            : Content.FindScene(scene)!.Blocks.Any(b => b.Id == target.Id));
+        if (!here)
+        {
+            throw new DomainException("play.use.not-here", "That can only be used where you are.", kind: DomainErrorKind.Conflict);
+        }
+
+        return Apply(RulesEngine.Handle(Content.Rules, State, new ItemUsedEvent(now, character, item, target)), character, now);
+    }
+
+    // ---- What a phone sees ----
+
+    public PlayerView View(Device device, DateTimeOffset now)
+    {
+        var character = device.CharacterId;
+        var scene = character is null ? null : CurrentScene(character);
+        var context = new EvaluationContext(Content.Rules, State, character, now);
+
+        SceneView? sceneView = null;
+        if (scene is not null && Content.FindScene(scene) is { } playScene)
+        {
+            var blocks = playScene.Blocks
+                .Where(b => b.VisibleWhen is null || ConditionEvaluator.Evaluate(b.VisibleWhen, context).Passed)
+                .Select(b =>
+                {
+                    var type = PuzzleTypes.Find(b.Type)!;
+                    var status = StatusOf(b.Id);
+                    return new BlockView(b.Id, b.Type, type.Interactive, status.Solved, type.View(b.Config, status));
+                })
+                .ToList();
+            sceneView = new SceneView(scene, blocks);
+        }
+
+        return new PlayerView(
+            Id,
+            Status,
+            Version,
+            Content.Title,
+            character is null ? null : Content.Characters.Where(c => c.Id == character).Select(c => new CharacterView(c.Id, c.Name)).FirstOrDefault(),
+            Content.Characters.Select(c => new CharacterView(c.Id, c.Name)).ToList(),
+            sceneView,
+            character is null ? [] : Stacks($"character/{character}"),
+            scene is null ? [] : Stacks($"scene/{scene}"),
+            Reveals.VisibleTo(character));
+    }
+
+    // ---- Internals ----
+
+    private IReadOnlyList<ItemStack> Stacks(string holder) =>
+        State.Holdings.TryGetValue(holder, out var items)
+            ? items.OrderBy(i => i.Key, StringComparer.Ordinal).Select(i => new ItemStack(i.Key, i.Value)).ToList()
+            : [];
+
+    private ContentBlock FindVisibleBlock(string character, string blockId, DateTimeOffset now)
+    {
+        var scene = CurrentScene(character);
+        var block = scene is null ? null : Content.FindScene(scene)?.Blocks.FirstOrDefault(b => b.Id == blockId);
+
+        // A block that is hidden from this Character is answered exactly like one that is not here.
+        if (block is null
+            || (block.VisibleWhen is not null
+                && !ConditionEvaluator.Evaluate(block.VisibleWhen, new EvaluationContext(Content.Rules, State, character, now)).Passed))
+        {
+            throw new DomainException("play.puzzle.not-here", "There is no such puzzle where you are.", kind: DomainErrorKind.Conflict);
+        }
+
+        return block;
+    }
+
+    private PuzzleStatus StatusOf(string blockId) =>
+        new(
+            State.Values.TryGetValue($"puzzle/{blockId}/solved", out var solved) && solved.ValueKind == JsonValueKind.True,
+            State.Values.TryGetValue($"puzzle/{blockId}/state", out var state) ? state : null);
+
+    private string? CurrentScene(string character) =>
+        State.CharacterScenes.TryGetValue(character, out var scene) ? scene : null;
+
+    private string RequireCharacter(Device device) =>
+        device.CharacterId
+        ?? throw new DomainException("play.character.required", "Choose a character first.", kind: DomainErrorKind.Conflict);
+
+    private void RequireActive()
+    {
+        if (Status != SessionStatus.Active)
+        {
+            throw new DomainException("play.session.ended", "This session has ended.", kind: DomainErrorKind.Conflict);
+        }
+    }
+
+    private static DomainException Unavailable(string item) =>
+        new("play.items.unavailable", $"'{item}' is not available.", kind: DomainErrorKind.Conflict);
+
+    private void Move(string item, int count, string from, string to)
+    {
+        if (count < 1 || State.CountOf(from, item) < count)
+        {
+            throw Unavailable(item);
+        }
+
+        State.Remove(from, item, count);
+        State.Add(to, item, count);
+        Commit();
+    }
+
+    /// <summary>Takes over the engine's new state, records what it revealed, and saves the change.</summary>
+    private IReadOnlyList<string> Apply(EvaluationResult result, string character, DateTimeOffset now)
+    {
+        _state = result.State;
+        foreach (var reveal in result.Reveals)
+        {
+            // Whoever caused a reveal sees it, unless the rule names a Character.
+            Reveals.Add(reveal, reveal.Character ?? character, now);
+        }
+
+        Commit();
+        return result.Fired.ToList();
+    }
+
+    private void Commit()
+    {
+        StateJson = SessionStateJson.ToJson(State).ToJsonString();
+        JournalJson = Reveals.ToJson();
+        Version++;
+    }
+
+    private static SessionState ParseState(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return SessionStateJson.Parse(doc.RootElement);
+    }
+}

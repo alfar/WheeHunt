@@ -1,6 +1,8 @@
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using Access.Api;
 using Access.Infrastructure;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using WheeHunts.Api;
 using WheeHunts.Api.Endpoints;
@@ -36,6 +38,17 @@ builder.Services.AddDbContext<WheeHuntsDbContext>((sp, options) => options.UseNp
 builder.Services.AddAccess(ConnectionString, requireSecureCookie: !builder.Environment.IsDevelopment());
 builder.Services.AddAuthorization();
 
+// Joining a game with a six-character code is the one anonymous way in, so it is rate limited per client
+// address. (The limiter itself is registered by AddAccess; policies from several contexts add up.)
+builder.Services.AddOptions<RateLimiterOptions>().Configure<IConfiguration>((limiter, configuration) =>
+{
+    var permits = configuration.GetValue("Play:JoinPermitsPerMinute", 20);
+    limiter.AddPolicy(PlayEndpoints.JoinRateLimitPolicy, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = permits, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+});
+
 var app = builder.Build();
 
 // Before the exception handler, so error responses are localised too.
@@ -64,6 +77,8 @@ app.UseAuthorization();
 
 app.MapAccessEndpoints();
 app.MapBlueprintEndpoints();
+app.MapHuntEndpoints();
+app.MapPlayEndpoints();
 
 app.Run();
 

@@ -1,7 +1,10 @@
 using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using WheeHunts.Api.Auth;
 using WheeHunts.Api.Contracts;
+using WheeHunts.Domain;
 using WheeHunts.Domain.Blueprints;
 using WheeHunts.Infrastructure;
 
@@ -22,6 +25,9 @@ public static class BlueprintEndpoints
 
         group.MapPost("/{id:guid}/scenes", AddScene);
         group.MapPut("/{id:guid}/scenes/{sceneId:guid}", UpdateScene);
+        group.MapPut("/{id:guid}/scenes/{sceneId:guid}/blocks", SetBlocks);
+        group.MapPut("/{id:guid}/characters", SetCharacters);
+        group.MapPut("/{id:guid}/rules", SetRules);
         group.MapDelete("/{id:guid}/scenes/{sceneId:guid}", RemoveScene);
 
         group.MapPost("/{id:guid}/connections", Connect);
@@ -79,6 +85,13 @@ public static class BlueprintEndpoints
         var blueprint = await Load(db, id, user, ct);
         if (blueprint is null) return Results.NotFound();
 
+        // Hunts (and the games played on them) depend on the blueprint; deleting it would orphan them.
+        if (await db.Hunts.AnyAsync(h => h.BlueprintId == id, ct))
+        {
+            throw new DomainException(
+                "blueprint.in-use", "This blueprint has hunts. Delete the hunts first.", kind: DomainErrorKind.Conflict);
+        }
+
         db.Blueprints.Remove(blueprint);
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
@@ -120,6 +133,45 @@ public static class BlueprintEndpoints
             sceneId, request.Title, request.Description, request.Medium, request.Place, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         return Results.Ok(SceneDto.From(blueprint.Scenes.Single(s => s.Id == sceneId)));
+    }
+
+    /// <summary>Replaces a Scene's whole layout (an array of content blocks).</summary>
+    private static async Task<IResult> SetBlocks(
+        Guid id, Guid sceneId, [FromBody] JsonElement blocks, ClaimsPrincipal user, WheeHuntsDbContext db,
+        TimeProvider clock, CancellationToken ct)
+    {
+        var blueprint = await Load(db, id, user, ct);
+        if (blueprint is null) return Results.NotFound();
+
+        blueprint.SetSceneBlocks(sceneId, blocks, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(SceneDto.From(blueprint.Scenes.Single(s => s.Id == sceneId)));
+    }
+
+    /// <summary>Replaces the Characters players can take.</summary>
+    private static async Task<IResult> SetCharacters(
+        Guid id, [FromBody] JsonElement characters, ClaimsPrincipal user, WheeHuntsDbContext db, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var blueprint = await Load(db, id, user, ct);
+        if (blueprint is null) return Results.NotFound();
+
+        blueprint.SetCharacters(characters, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(BlueprintDto.From(blueprint));
+    }
+
+    /// <summary>Replaces the rules (Interactions and State defaults).</summary>
+    private static async Task<IResult> SetRules(
+        Guid id, [FromBody] JsonElement rules, ClaimsPrincipal user, WheeHuntsDbContext db, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var blueprint = await Load(db, id, user, ct);
+        if (blueprint is null) return Results.NotFound();
+
+        blueprint.SetRules(rules, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(BlueprintDto.From(blueprint));
     }
 
     private static async Task<IResult> RemoveScene(

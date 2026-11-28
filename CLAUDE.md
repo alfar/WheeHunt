@@ -1,0 +1,71 @@
+# WheeHunts
+
+Treasure hunts for parents: real-world activity plus small online puzzles. Read `docs/design.md` for the vision,
+the domain model and the phase plan, and `README.md` for the layout, endpoints and commands.
+
+**Status:** phases 1-3 are done (see `docs/design.md` section 11); phase 4 (first real puzzle types) is next.
+Update this line when a phase completes.
+
+## Working here
+
+- **Edit files with the Edit and Write tools, not shell heredocs, `sed` or Python one-liners.** Use Bash for
+  building, running tests and `dotnet ef`. Shell edits bypass the read-before-write check and can fail silently.
+- **Keep output small.** Prefer Grep or a Read with offset/limit over dumping files. Test runs print a lot of EF
+  logging on failure, so filter them: `... 2>&1 | grep -E "^failed |Assert|Expected|Actual|total:|failed:|succeeded:"`.
+- **Do not commit unless asked.**
+
+## Commands
+
+```
+dotnet build                                      # must stay at 0 warnings
+dotnet test --project tests/WheeHunts.Domain.Tests    # rules engine, puzzles, hunts, sessions (no Docker)
+dotnet test --project tests/Access.Domain.Tests       # accounts (no Docker)
+dotnet test --project tests/WheeHunts.Api.Tests       # real PostgreSQL via Testcontainers (needs Docker)
+dotnet ef migrations add <Name> --project src/WheeHunts.Infrastructure --context WheeHuntsDbContext
+dotnet ef migrations add <Name> --project src/Access.Infrastructure --context AccessContext
+```
+
+Run `dotnet ef` against the Infrastructure project itself, not the API project.
+
+## Architecture rules
+
+- **Two bounded contexts in one host.** WheeHunts (`WheeHunts.*`) and Access (`Access.*`, accounts and sign-in).
+  Access depends on nothing from WheeHunts. The only thing they share is the signed-in user's GUID as the
+  name-identifier claim. `WheeHunts.Api` is the host and owns `Program.cs`.
+- **The domain is pure.** No EF or ASP.NET in `*.Domain`. A rejected action must leave the aggregate untouched
+  (validate before mutating).
+- **Rules and puzzles run on the server.** Answers and rules never reach a phone. The player view contains only
+  what a puzzle type chooses to show.
+- **Errors are codes, not strings.** The domain throws `DomainException` (or `AccessException`, `RuleParseException`)
+  with a stable code and parameters. The host turns them into localised problem responses.
+
+## Localisation
+
+Danish (`da`) is the default, English (`en`) the second language. Every new error code needs a message in
+**both** `locales/da.json` and `locales/en.json` (same keys, same `{placeholders}`) **and** an entry in the code
+list in `tests/WheeHunts.Api.Tests/LocalizationTests.cs`. The tests fail otherwise.
+
+Danish terms: Blueprint = **plan**, Hunt = **jagt**, Character = **rolle**, Scene = **scene**.
+
+## Database and migrations
+
+- Review every generated migration. Check that new non-null `jsonb` columns get valid defaults (`"[]"` or `"{}"`,
+  never `""`), and that tightening a column to NOT NULL cannot fail on existing rows.
+- Migrations that change data are tested against a database seeded in the old shape (`MigrationTests`).
+- Declare owning foreign keys as required (`builder.Property<Guid>("...")`), or removing a child from a collection
+  only nulls the key and leaves an orphan row.
+- Ids are generated in the domain (`Guid.CreateVersion7()`), with `ValueGeneratedNever()` in the mapping.
+- Each context keeps its own schema and migration history; Access lives in the `access` schema.
+
+## Security and privacy
+
+- Players are anonymous: no personal data about children, ever. Device tokens are random and only their hash is stored.
+- Author accounts hold an email address (never shown to others), a display name and a password hash.
+- No credentials in the repo. Connection strings come from user-secrets or environment variables.
+- There is no test backdoor in the product. API tests register real authors (`ApiFactory.CreateAuthorClientAsync`).
+
+## Tests
+
+Tests are heavy on purpose. The rules engine has shared JSON test vectors in `tests/vectors/rules/` (documented
+there) that a future TypeScript fake engine must also pass, so keep them valid. New behaviour needs tests for the
+failure paths and the security boundaries (who may see or change what), not only the happy path.

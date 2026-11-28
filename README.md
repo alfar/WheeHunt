@@ -42,6 +42,36 @@ GET  /api/auth/me                                                               
 
 See `src/WheeHunts.Api/WheeHunts.Api.http` for ready-made requests. Sign-in sets an HTTP-only, SameSite=Lax cookie.
 
+### Making and playing a game
+
+A parent (signed in) authors a plan, turns it into a hunt, and starts a game. Kids' phones need no account.
+
+```
+# Author the content (each call replaces the whole document and is validated; errors name the path)
+PUT  /api/blueprints/{id}/scenes/{sceneId}/blocks    [ {id, type, config, visibleWhen?}, ... ]   types: text, image, code-word
+PUT  /api/blueprints/{id}/characters                 [ {id, name, attributes?}, ... ]
+PUT  /api/blueprints/{id}/rules                      { stateDefaults?, interactions }
+
+# Make a hunt, print its cards, start a game
+POST /api/hunts                                      { blueprintId, name? }     -> one card (token) per scene
+POST /api/hunts/{id}/entry-points                    brings the cards up to date after the plan changed
+POST /api/hunts/{id}/sessions                        -> { id, joinCode }         (GET lists them)
+POST /api/sessions/{id}/end
+
+# A kid's phone
+POST /api/play/join                                  { joinCode }  -> { deviceToken, view }
+GET  /api/play/session                               the view; send If-None-Match to poll cheaply (304)
+POST /api/play/open                                  { token }                  scan a card
+POST /api/play/puzzles/{blockId}/attempt             { input }
+POST /api/play/items/take | drop                     { item, count? }
+POST /api/play/items/use                             { item, puzzleId | sceneId }
+PUT  /api/play/character                             { characterId }
+# every call after joining sends:  Authorization: Device <deviceToken>
+```
+
+See [docs/design.md](docs/design.md) section 3.7 for the decisions behind this. Joining is rate limited per client
+address (`Play:JoinPermitsPerMinute`, default 20).
+
 ## Localisation
 
 Danish (`da`) is the default language, English (`en`) is the second. The domain stays English and raises

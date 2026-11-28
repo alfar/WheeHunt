@@ -1,3 +1,6 @@
+using System.Text.Json;
+using WheeHunts.Domain.Rules;
+
 namespace WheeHunts.Domain.Blueprints;
 
 /// <summary>
@@ -10,6 +13,9 @@ public sealed class Blueprint
     public const int MaxTitleLength = 200;
     public const int MaxDescriptionLength = 4000;
     public const int MaxLanguageLength = 35; // BCP 47 tags are short; this is generous.
+    public const int MaxBlocksJsonLength = 200_000;
+    public const int MaxCharactersJsonLength = 50_000;
+    public const int MaxRulesJsonLength = 500_000;
 
     private readonly List<Scene> _scenes = [];
     private readonly List<Connection> _connections = [];
@@ -40,6 +46,16 @@ public sealed class Blueprint
     public Guid? StartSceneId { get; private set; }
 
     public Lineage? Lineage { get; private set; }
+
+    /// <summary>The Characters players can take, as JSON. Stored as jsonb; use <see cref="Characters"/>.</summary>
+    public string CharactersJson { get; private set; } = "[]";
+
+    /// <summary>The Interactions and State defaults, as JSON (see RuleParser). Stored as jsonb.</summary>
+    public string RulesJson { get; private set; } = "{}";
+
+    public IReadOnlyList<CharacterDefinition> Characters => CharacterParser.Parse(CharactersJson);
+
+    public RuleSet Rules => RuleParser.ParseRuleSet(RulesJson);
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -141,6 +157,58 @@ public sealed class Blueprint
     {
         _connections.Remove(GetConnection(connectionId));
         Touch(now);
+    }
+
+    /// <summary>Replaces a Scene's layout. Invalid blocks throw a <see cref="RuleParseException"/> naming the path.</summary>
+    public void SetSceneBlocks(Guid sceneId, JsonElement blocks, DateTimeOffset now)
+    {
+        var scene = GetScene(sceneId);
+        var parsed = BlockParser.Parse(blocks);
+
+        // Block ids double as puzzle ids in rules and in State, so they are unique across the whole Blueprint.
+        var used = _scenes.Where(s => s.Id != sceneId).SelectMany(s => s.Blocks).Select(b => b.Id).ToHashSet();
+        for (var i = 0; i < parsed.Count; i++)
+        {
+            if (used.Contains(parsed[i].Id))
+            {
+                throw new RuleParseException("rules.duplicate-id", $"$[{i}].id", $"Block id '{parsed[i].Id}' is already used in another scene.");
+            }
+        }
+
+        scene.SetBlocks(Compact(blocks, MaxBlocksJsonLength));
+        Touch(now);
+    }
+
+    /// <summary>Replaces the Characters players can take.</summary>
+    public void SetCharacters(JsonElement characters, DateTimeOffset now)
+    {
+        CharacterParser.Parse(characters);
+        CharactersJson = Compact(characters, MaxCharactersJsonLength);
+        Touch(now);
+    }
+
+    /// <summary>
+    /// Replaces the rules (Interactions and State defaults). Characters are defined with
+    /// <see cref="SetCharacters"/>, not inside the rules.
+    /// </summary>
+    public void SetRules(JsonElement rules, DateTimeOffset now)
+    {
+        var parsed = RuleParser.ParseRuleSet(rules);
+        if (parsed.CharacterAttributes.Count > 0)
+        {
+            throw new RuleParseException("rules.not-allowed", "$.characters", "Characters are defined on the Blueprint, not inside the rules.");
+        }
+
+        RulesJson = Compact(rules, MaxRulesJsonLength);
+        Touch(now);
+    }
+
+    private static string Compact(JsonElement element, int maxLength)
+    {
+        var json = JsonSerializer.Serialize(element);
+        return json.Length <= maxLength
+            ? json
+            : throw new RuleParseException("rules.invalid-value", "$", $"The document is too large (at most {maxLength} characters).");
     }
 
     private Scene GetScene(Guid sceneId) =>

@@ -1,0 +1,112 @@
+using System.Buffers.Text;
+using System.Security.Cryptography;
+using WheeHunts.Domain.Blueprints;
+
+namespace WheeHunts.Domain.Hunts;
+
+/// <summary>
+/// A QR code or URL that opens one Scene. The token is unguessable (128 random bits) and belongs to the
+/// Hunt, not to a play-through, so a printed card keeps working after the hunt is reset.
+/// </summary>
+public sealed class EntryPoint
+{
+    // Required by EF Core.
+    private EntryPoint() { }
+
+    internal EntryPoint(Guid id, Guid sceneId, string token)
+    {
+        Id = id;
+        SceneId = sceneId;
+        Token = token;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid SceneId { get; private set; }
+
+    public string Token { get; private set; } = null!;
+}
+
+public static class EntryTokens
+{
+    /// <summary>A new URL-safe random token (22 characters).</summary>
+    public static string Generate() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(16));
+}
+
+/// <summary>
+/// One physical realisation of a Blueprint in a particular home (design document section 3.1). It holds the
+/// entry points to print and hide. Places, photos and Secret values arrive in later phases. Private to the parent.
+/// </summary>
+public sealed class Hunt
+{
+    public const int MaxNameLength = 200;
+
+    private readonly List<EntryPoint> _entryPoints = [];
+
+    // Required by EF Core.
+    private Hunt() { }
+
+    public Guid Id { get; private set; }
+
+    public Guid OwnerId { get; private set; }
+
+    public Guid BlueprintId { get; private set; }
+
+    public string Name { get; private set; } = null!;
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public DateTimeOffset UpdatedAt { get; private set; }
+
+    public IReadOnlyList<EntryPoint> EntryPoints => _entryPoints;
+
+    /// <summary>Creates a Hunt for the Blueprint's owner, with an entry point for every Scene.</summary>
+    public static Hunt Create(Blueprint blueprint, string? name, DateTimeOffset now)
+    {
+        var hunt = new Hunt
+        {
+            Id = Guid.CreateVersion7(),
+            OwnerId = blueprint.OwnerId,
+            BlueprintId = blueprint.Id,
+            Name = Guard.Optional(name, MaxNameLength, "hunt.name") ?? Truncate(blueprint.Title),
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+
+        if (blueprint.Scenes.Count == 0)
+        {
+            throw new DomainException("hunt.blueprint.empty", "A hunt needs a blueprint with at least one scene.");
+        }
+
+        hunt.SyncEntryPoints(blueprint, now);
+        return hunt;
+    }
+
+    /// <summary>
+    /// Adds an entry point for each Scene that lacks one and drops the ones whose Scene is gone. Existing
+    /// tokens never change, so cards already printed stay valid. Returns whether anything changed.
+    /// </summary>
+    public bool SyncEntryPoints(Blueprint blueprint, DateTimeOffset now)
+    {
+        var sceneIds = blueprint.Scenes.Select(s => s.Id).ToHashSet();
+        var removed = _entryPoints.RemoveAll(e => !sceneIds.Contains(e.SceneId));
+
+        var added = 0;
+        foreach (var scene in blueprint.Scenes.Where(s => _entryPoints.All(e => e.SceneId != s.Id)))
+        {
+            _entryPoints.Add(new EntryPoint(Guid.CreateVersion7(), scene.Id, EntryTokens.Generate()));
+            added++;
+        }
+
+        if (removed + added > 0)
+        {
+            UpdatedAt = now;
+        }
+
+        return removed + added > 0;
+    }
+
+    public EntryPoint? FindEntryPoint(string token) => _entryPoints.FirstOrDefault(e => e.Token == token);
+
+    private static string Truncate(string title) => title.Length <= MaxNameLength ? title : title[..MaxNameLength];
+}

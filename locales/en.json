@@ -24,5 +24,35 @@
   "access.displayName.required": "The name is required.",
   "access.displayName.too-long": "The name must be at most {max} characters.",
   "access.password.too-short": "The password must be at least {min} characters.",
-  "access.password.too-long": "The password must be at most {max} characters."
+  "access.password.too-long": "The password must be at most {max} characters.",
+
+  "request.invalid": "The request could not be read.",
+
+  "blueprint.in-use": "The blueprint is used by a hunt. Delete the hunt first.",
+  "hunt.blueprint.empty": "The blueprint needs at least one scene.",
+  "hunt.name.too-long": "The name must be at most {max} characters.",
+
+  "rules.expected-object": "Expected an object at {path}.",
+  "rules.expected-array": "Expected a list at {path}.",
+  "rules.missing-property": "A field is missing at {path}.",
+  "rules.unknown-property": "Unknown field at {path}.",
+  "rules.unknown-type": "Unknown type at {path}.",
+  "rules.invalid-value": "Invalid value at {path}.",
+  "rules.duplicate-interaction": "The same id is used twice at {path}.",
+  "rules.duplicate-id": "The same id is used twice at {path}.",
+  "rules.not-allowed": "This is not allowed at {path}.",
+
+  "play.join.invalid": "There is no running game with that code.",
+  "play.session.full": "This game has no room for more phones.",
+  "play.session.ended": "The game has ended.",
+  "play.conflict": "The game was busy. Try again.",
+  "play.entry.unknown": "That code does not belong to this game.",
+  "play.character.required": "Choose a character first.",
+  "play.character.unknown": "There is no such character in this game.",
+  "play.scene.unknown": "That scene is not part of this game.",
+  "play.puzzle.not-here": "There is no such puzzle where you are.",
+  "play.puzzle.not-interactive": "You cannot answer this one.",
+  "play.items.unavailable": "That item is not available.",
+  "play.use.not-here": "That can only be used where you are.",
+  "play.attempt.invalid": "The answer is not in a valid format."
 }

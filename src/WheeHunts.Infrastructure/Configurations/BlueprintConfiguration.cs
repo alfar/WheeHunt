@@ -23,6 +23,13 @@ internal sealed class BlueprintConfiguration : IEntityTypeConfiguration<Blueprin
         builder.Property(b => b.UpdatedAt).IsRequired();
         builder.HasIndex(b => b.OwnerId);
 
+        // Characters and rules are validated documents. jsonb keeps them queryable and compact; the
+        // parsed views (Characters, Rules) are computed from the JSON and are not columns.
+        builder.Property(b => b.CharactersJson).HasColumnType("jsonb").IsRequired();
+        builder.Property(b => b.RulesJson).HasColumnType("jsonb").IsRequired();
+        builder.Ignore(b => b.Characters);
+        builder.Ignore(b => b.Rules);
+
         builder.OwnsOne(b => b.Lineage, lineage =>
         {
             lineage.Property(l => l.SourceBlueprintId).HasColumnName("lineage_source_blueprint_id");
@@ -52,9 +59,16 @@ internal sealed class SceneConfiguration : IEntityTypeConfiguration<Scene>
         builder.ToTable("scenes");
         builder.HasKey(s => s.Id);
         builder.Property(s => s.Id).ValueGeneratedNever();
+
+        // The owning key is declared required. Left to convention it is nullable, and removing a Scene from the
+        // Blueprint's collection would then only null the key and leave an orphaned row instead of deleting it.
+        builder.Property<Guid>("BlueprintId");
         builder.Property(s => s.Title).HasMaxLength(Scene.MaxTitleLength).IsRequired();
         builder.Property(s => s.Description).HasMaxLength(Scene.MaxDescriptionLength);
         builder.Property(s => s.Place).HasMaxLength(Scene.MaxPlaceLength);
+
+        builder.Property(s => s.BlocksJson).HasColumnType("jsonb").IsRequired();
+        builder.Ignore(s => s.Blocks);
 
         // Stored as text so the database stays readable and reordering the enum cannot corrupt data.
         builder.Property(s => s.Medium).HasConversion<string>().HasMaxLength(20).IsRequired();
@@ -68,6 +82,7 @@ internal sealed class ConnectionConfiguration : IEntityTypeConfiguration<Connect
         builder.ToTable("connections");
         builder.HasKey(c => c.Id);
         builder.Property(c => c.Id).ValueGeneratedNever();
+        builder.Property<Guid>("BlueprintId"); // required, for the same reason as on scenes
         builder.Property(c => c.Enforced).IsRequired();
 
         // NoAction (checked at the end of the statement) so deleting a whole blueprint can cascade to

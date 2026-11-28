@@ -27,6 +27,10 @@ namespace WheeHunts.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CharactersJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -40,6 +44,10 @@ namespace WheeHunts.Infrastructure.Migrations
 
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("RulesJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
 
                     b.Property<Guid?>("StartSceneId")
                         .HasColumnType("uuid");
@@ -64,7 +72,7 @@ namespace WheeHunts.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid?>("BlueprintId")
+                    b.Property<Guid>("BlueprintId")
                         .HasColumnType("uuid");
 
                     b.Property<bool>("Enforced")
@@ -93,7 +101,11 @@ namespace WheeHunts.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid?>("BlueprintId")
+                    b.Property<string>("BlocksJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid>("BlueprintId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Description")
@@ -119,6 +131,150 @@ namespace WheeHunts.Infrastructure.Migrations
                     b.HasIndex("BlueprintId");
 
                     b.ToTable("scenes", (string)null);
+                });
+
+            modelBuilder.Entity("WheeHunts.Domain.Hunts.EntryPoint", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("HuntId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SceneId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HuntId");
+
+                    b.HasIndex("SceneId");
+
+                    b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.ToTable("entry_points", (string)null);
+                });
+
+            modelBuilder.Entity("WheeHunts.Domain.Hunts.Hunt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BlueprintId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BlueprintId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("hunts", (string)null);
+                });
+
+            modelBuilder.Entity("WheeHunts.Domain.Play.Device", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CharacterId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("JoinedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("session_devices", (string)null);
+                });
+
+            modelBuilder.Entity("WheeHunts.Domain.Play.Session", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("HuntId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("JoinCode")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<string>("JournalJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("StateJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HuntId");
+
+                    b.HasIndex("JoinCode")
+                        .IsUnique();
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("sessions", (string)null);
                 });
 
             modelBuilder.Entity("WheeHunts.Domain.Blueprints.Blueprint", b =>
@@ -157,7 +313,8 @@ namespace WheeHunts.Infrastructure.Migrations
                     b.HasOne("WheeHunts.Domain.Blueprints.Blueprint", null)
                         .WithMany("Connections")
                         .HasForeignKey("BlueprintId")
-                        .OnDelete(DeleteBehavior.Cascade);
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.HasOne("WheeHunts.Domain.Blueprints.Scene", null)
                         .WithMany()
@@ -177,7 +334,50 @@ namespace WheeHunts.Infrastructure.Migrations
                     b.HasOne("WheeHunts.Domain.Blueprints.Blueprint", null)
                         .WithMany("Scenes")
                         .HasForeignKey("BlueprintId")
-                        .OnDelete(DeleteBehavior.Cascade);
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("WheeHunts.Domain.Hunts.EntryPoint", b =>
+                {
+                    b.HasOne("WheeHunts.Domain.Hunts.Hunt", null)
+                        .WithMany("EntryPoints")
+                        .HasForeignKey("HuntId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("WheeHunts.Domain.Blueprints.Scene", null)
+                        .WithMany()
+                        .HasForeignKey("SceneId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("WheeHunts.Domain.Hunts.Hunt", b =>
+                {
+                    b.HasOne("WheeHunts.Domain.Blueprints.Blueprint", null)
+                        .WithMany()
+                        .HasForeignKey("BlueprintId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("WheeHunts.Domain.Play.Device", b =>
+                {
+                    b.HasOne("WheeHunts.Domain.Play.Session", null)
+                        .WithMany("Devices")
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("WheeHunts.Domain.Play.Session", b =>
+                {
+                    b.HasOne("WheeHunts.Domain.Hunts.Hunt", null)
+                        .WithMany()
+                        .HasForeignKey("HuntId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("WheeHunts.Domain.Blueprints.Blueprint", b =>
@@ -185,6 +385,16 @@ namespace WheeHunts.Infrastructure.Migrations
                     b.Navigation("Connections");
 
                     b.Navigation("Scenes");
+                });
+
+            modelBuilder.Entity("WheeHunts.Domain.Hunts.Hunt", b =>
+                {
+                    b.Navigation("EntryPoints");
+                });
+
+            modelBuilder.Entity("WheeHunts.Domain.Play.Session", b =>
+                {
+                    b.Navigation("Devices");
                 });
 #pragma warning restore 612, 618
         }

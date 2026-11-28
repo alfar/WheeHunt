@@ -30,6 +30,14 @@ public class LocalizationTests
         "access.email.invalid", "access.email.too-long", "access.email.taken",
         "access.displayName.required", "access.displayName.too-long",
         "access.password.too-short", "access.password.too-long",
+        "request.invalid",
+        "blueprint.in-use", "hunt.blueprint.empty", "hunt.name.too-long",
+        "rules.expected-object", "rules.expected-array", "rules.missing-property", "rules.unknown-property",
+        "rules.unknown-type", "rules.invalid-value", "rules.duplicate-interaction", "rules.duplicate-id", "rules.not-allowed",
+        "play.join.invalid", "play.session.full", "play.session.ended", "play.conflict", "play.entry.unknown",
+        "play.character.required", "play.character.unknown", "play.scene.unknown",
+        "play.puzzle.not-here", "play.puzzle.not-interactive", "play.items.unavailable", "play.use.not-here",
+        "play.attempt.invalid",
     ];
 
     [Fact]

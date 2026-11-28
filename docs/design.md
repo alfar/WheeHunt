@@ -126,6 +126,17 @@ Clues can be delivered by something physical: print, an audio recording on a CD,
 - **Hunt validator:** every Secret has a value; every Entry point printed and verified; every placement has its photo (or an explicit "no photo"); the setup manual is fully ticked.
 - **"Why is this locked?" inspector:** an author/debug view that shows which Conditions failed in a given Session state. Also available in Storybook.
 
+### 3.7 Play: Hunts, Sessions and what a phone sees (decided in phase 3)
+
+- **A Scene's layout is an ordered list of content blocks, and a block is a puzzle-type instance.** `text` and `image` are display types (section 5), `code-word` is an interactive one. There is no separate "static content" concept: a text block is a display puzzle that shows its text. A block may carry a `visibleWhen` condition (the same conditions as rules). Block ids are unique across the Blueprint and double as puzzle ids in rules and State (`puzzle/<id>/solved`). Scene titles, descriptions and places are for authors only; players see blocks.
+- **Items live in Holders.** An inventory belongs to a Character or to a Scene (items lying on its floor), and the engine already treats both the same. Players *take* and *drop* items between the two and *use* them on a Scene or puzzle (which fires `itemUsed` rules). A Blueprint that wants a shared inventory declares a single Character such as "the team". A Blueprint with no Characters gets that implicit team Character automatically.
+- **Hunt** = a Blueprint realised at home. It holds one entry point (a 128-bit random token) per Scene. Tokens belong to the Hunt, not to a play-through, so printed cards survive a reset. Syncing adds cards for new Scenes and never changes an existing token.
+- **Session** = one play-through. The parent starts it and reads out a six-character join code. It pins a snapshot of the Blueprint when it starts, so editing the plan never changes a game in progress. Everything players do runs on the server through the rules engine against the shared State.
+- **Phones** join with the code and receive a random device token (sent as `Authorization: Device <token>`); only its hash is stored. A phone plays a Character; phones playing the same Character share an inventory. Nothing personal is stored.
+- **Reveals are kept in a journal in the Session**, so every phone can see them and a collected letter is still there later. A reveal is seen by the Character who caused it unless the rule names another.
+- **Sync:** a phone polls `GET /api/play/session`. The ETag is a hash of the response body, so it stays correct for things that change with the clock (cooldowns, date windows). Writes use the Session `version` as an optimistic concurrency token; the server replays a losing action on the fresh state, so phones never see a conflict unless the game is genuinely contended.
+- **Not done yet:** enforcing Connections (the "wrong way" lock), a scheduler for time events, throttling of repeated wrong answers on one phone, and clean-up of old Sessions.
+
 ## 4. Architecture
 
 - **Backend:** .NET 10, ASP.NET Core Web API, EF Core. Database: PostgreSQL (Npgsql). `jsonb` for Blueprint content (rules, puzzle config) and Session State. Blob/file storage for images and audio (local disk, then object storage).

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using WheeHunts.Domain.Blueprints;
 
 namespace WheeHunts.Api.Contracts;
@@ -12,10 +13,17 @@ public sealed record ConnectionEnforcedRequest(bool Enforced);
 
 public sealed record StartSceneRequest(Guid SceneId);
 
-public sealed record SceneDto(Guid Id, string Title, string? Description, SceneMedium Medium, string? Place)
+/// <summary>A Scene. <see cref="Blocks"/> is the layout: an array of content blocks (see the block types).</summary>
+public sealed record SceneDto(Guid Id, string Title, string? Description, SceneMedium Medium, string? Place, JsonElement Blocks)
 {
     public static SceneDto From(Scene scene) =>
-        new(scene.Id, scene.Title, scene.Description, scene.Medium, scene.Place);
+        new(scene.Id, scene.Title, scene.Description, scene.Medium, scene.Place, Raw(scene.BlocksJson));
+
+    internal static JsonElement Raw(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.Clone();
+    }
 }
 
 public sealed record ConnectionDto(Guid Id, Guid FromSceneId, Guid ToSceneId, bool Enforced)
@@ -35,6 +43,8 @@ public sealed record BlueprintDto(
     Guid? StartSceneId,
     IReadOnlyList<SceneDto> Scenes,
     IReadOnlyList<ConnectionDto> Connections,
+    JsonElement Characters,
+    JsonElement Rules,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt)
 {
@@ -47,6 +57,8 @@ public sealed record BlueprintDto(
             blueprint.StartSceneId,
             blueprint.Scenes.Select(SceneDto.From).ToList(),
             blueprint.Connections.Select(ConnectionDto.From).ToList(),
+            SceneDto.Raw(blueprint.CharactersJson),
+            SceneDto.Raw(blueprint.RulesJson),
             blueprint.CreatedAt,
             blueprint.UpdatedAt);
 }
