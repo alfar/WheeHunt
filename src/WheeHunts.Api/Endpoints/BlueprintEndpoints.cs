@@ -1,0 +1,184 @@
+using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using WheeHunts.Api.Auth;
+using WheeHunts.Api.Contracts;
+using WheeHunts.Domain.Blueprints;
+using WheeHunts.Infrastructure;
+
+namespace WheeHunts.Api.Endpoints;
+
+public static class BlueprintEndpoints
+{
+    public static IEndpointRouteBuilder MapBlueprintEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/blueprints").RequireAuthorization();
+
+        group.MapGet("/", List);
+        group.MapPost("/", Create);
+        group.MapGet("/{id:guid}", Get);
+        group.MapPut("/{id:guid}", Update);
+        group.MapDelete("/{id:guid}", Delete);
+        group.MapPut("/{id:guid}/start-scene", SetStartScene);
+
+        group.MapPost("/{id:guid}/scenes", AddScene);
+        group.MapPut("/{id:guid}/scenes/{sceneId:guid}", UpdateScene);
+        group.MapDelete("/{id:guid}/scenes/{sceneId:guid}", RemoveScene);
+
+        group.MapPost("/{id:guid}/connections", Connect);
+        group.MapPut("/{id:guid}/connections/{connectionId:guid}", SetConnectionEnforced);
+        group.MapDelete("/{id:guid}/connections/{connectionId:guid}", Disconnect);
+
+        return app;
+    }
+
+    private static async Task<IResult> List(ClaimsPrincipal user, WheeHuntsDbContext db, CancellationToken ct)
+    {
+        var owner = user.GetAuthorId();
+        var items = await db.Blueprints
+            .AsNoTracking()
+            .Where(b => b.OwnerId == owner)
+            .OrderByDescending(b => b.UpdatedAt)
+            .Select(b => new BlueprintSummaryDto(
+                b.Id, b.Title, b.Description, b.Language, b.Scenes.Count, b.UpdatedAt))
+            .ToListAsync(ct);
+        return Results.Ok(items);
+    }
+
+    private static async Task<IResult> Create(
+        BlueprintRequest request, ClaimsPrincipal user, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct)
+    {
+        var blueprint = Blueprint.Create(
+            user.GetAuthorId(), request.Title, request.Description, request.Language, clock.GetUtcNow());
+        db.Blueprints.Add(blueprint);
+        await db.SaveChangesAsync(ct);
+        return Results.Created($"/api/blueprints/{blueprint.Id}", BlueprintDto.From(blueprint));
+    }
+
+    private static async Task<IResult> Get(
+        Guid id, ClaimsPrincipal user, WheeHuntsDbContext db, CancellationToken ct)
+    {
+        var blueprint = await Load(db, id, user, ct);
+        return blueprint is null ? Results.NotFound() : Results.Ok(BlueprintDto.From(blueprint));
+    }
+
+    private static async Task<IResult> Update(
+        Guid id, BlueprintRequest request, ClaimsPrincipal user, WheeHuntsDbContext db, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var blueprint = await Load(db, id, user, ct);
+        if (blueprint is null) return Results.NotFound();
+
+        blueprint.UpdateDetails(request.Title, request.Description, request.Language, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(BlueprintDto.From(blueprint));
+    }
+
+    private static async Task<IResult> Delete(
+        Guid id, ClaimsPrincipal user, WheeHuntsDbContext db, CancellationToken ct)
+    {
+        var blueprint = await Load(db, id, user, ct);
+        if (blueprint is null) return Results.NotFound();
+
+        db.Blueprints.Remove(blueprint);
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> SetStartScene(
+        Guid id, StartSceneRequest request, ClaimsPrincipal user, WheeHuntsDbContext db, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var blueprint = await Load(db, id, user, ct);
+        if (blueprint is null) return Results.NotFound();
+
+        blueprint.SetStartScene(request.SceneId, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(BlueprintDto.From(blueprint));
+    }
+
+    private static async Task<IResult> AddScene(
+        Guid id, SceneRequest request, ClaimsPrincipal user, WheeHuntsDbContext db, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var blueprint = await Load(db, id, user, ct);
+        if (blueprint is null) return Results.NotFound();
+
+        var scene = blueprint.AddScene(
+            request.Title, request.Description, request.Medium, request.Place, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return Results.Created($"/api/blueprints/{id}/scenes/{scene.Id}", SceneDto.From(scene));
+    }
+
+    private static async Task<IResult> UpdateScene(
+        Guid id, Guid sceneId, SceneRequest request, ClaimsPrincipal user, WheeHuntsDbContext db, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var blueprint = await Load(db, id, user, ct);
+        if (blueprint is null) return Results.NotFound();
+
+        blueprint.UpdateScene(
+            sceneId, request.Title, request.Description, request.Medium, request.Place, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(SceneDto.From(blueprint.Scenes.Single(s => s.Id == sceneId)));
+    }
+
+    private static async Task<IResult> RemoveScene(
+        Guid id, Guid sceneId, ClaimsPrincipal user, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct)
+    {
+        var blueprint = await Load(db, id, user, ct);
+        if (blueprint is null) return Results.NotFound();
+
+        blueprint.RemoveScene(sceneId, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> Connect(
+        Guid id, ConnectionRequest request, ClaimsPrincipal user, WheeHuntsDbContext db, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var blueprint = await Load(db, id, user, ct);
+        if (blueprint is null) return Results.NotFound();
+
+        var connection = blueprint.Connect(request.FromSceneId, request.ToSceneId, request.Enforced, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return Results.Created($"/api/blueprints/{id}/connections/{connection.Id}", ConnectionDto.From(connection));
+    }
+
+    private static async Task<IResult> SetConnectionEnforced(
+        Guid id, Guid connectionId, ConnectionEnforcedRequest request, ClaimsPrincipal user, WheeHuntsDbContext db,
+        TimeProvider clock, CancellationToken ct)
+    {
+        var blueprint = await Load(db, id, user, ct);
+        if (blueprint is null) return Results.NotFound();
+
+        blueprint.SetConnectionEnforced(connectionId, request.Enforced, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(ConnectionDto.From(blueprint.Connections.Single(c => c.Id == connectionId)));
+    }
+
+    private static async Task<IResult> Disconnect(
+        Guid id, Guid connectionId, ClaimsPrincipal user, WheeHuntsDbContext db, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var blueprint = await Load(db, id, user, ct);
+        if (blueprint is null) return Results.NotFound();
+
+        blueprint.Disconnect(connectionId, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    /// <summary>
+    /// Loads a blueprint only if it belongs to the signed-in author. Someone else's blueprint looks exactly
+    /// like a missing one (404), so ids do not reveal what exists.
+    /// </summary>
+    private static Task<Blueprint?> Load(WheeHuntsDbContext db, Guid id, ClaimsPrincipal user, CancellationToken ct)
+    {
+        var owner = user.GetAuthorId();
+        return db.Blueprints
+            .Include(b => b.Scenes)
+            .Include(b => b.Connections)
+            .FirstOrDefaultAsync(b => b.Id == id && b.OwnerId == owner, ct);
+    }
+}

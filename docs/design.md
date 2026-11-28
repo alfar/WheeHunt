@@ -1,0 +1,359 @@
+# WheeHunts - Design Document
+
+Status: draft v0.2 (2026-11-28). Supersedes v0.1, which modelled a hunt as a linear graph of steps with unlock keys. Three years of existing hunts (2021-2024) showed that was too narrow; see section 3 and the worked examples in Appendix A.
+
+## 1. Vision
+
+WheeHunts helps parents create treasure hunts that mix **real-world physical activity** with small **online puzzles**. It is a digital coordinator and physical-activity designer, **not another phone game**. The phone is a key, a clue holder and a validator. The fun is in finding, unlocking, assembling and exploring: small padlocks beat typing four digits into a box.
+
+Primary audience: parents. Event organisers and professional creators are out of scope for now; the data model should not mention them.
+
+Guiding principles:
+
+- The physical experience is central. Padlocks, hidden objects, printed inlays, chessboards, shadows and jigsaw pieces are first-class concepts, not decoration.
+- Work with things parents already own. Selling kits is not a priority.
+- Support all ambition levels without intimidating the basic user: ready-made hunt, combine templates, design your own, and (eventually) build your own mechanics. A simple hunt must stay simple.
+- Adults play alongside children and act as the referee. There is no live parent dashboard or remote control. Help for the parent comes as a **run book** (section 7.5).
+- AI is optional assistance. Its output is ordinary editable content, and the core never depends on it.
+- A useful product matters more than maximum commercial potential.
+- Players are anonymous. No personal data about children is collected.
+
+## 2. Scope
+
+### In scope for v1
+- Author accounts (email only), private blueprints, copy-as-template.
+- The core model of section 3: Scenes, Connections, Items, Characters, Puzzles, State, and Interactions as declarative JSON rules, evaluated on the server.
+- Shared Sessions: several phones join one play-through and see the same State. Characters are plain labels with content variants (no abilities system yet).
+- Secrets: QR entry, code word, fragmented QR.
+- Puzzle type registry (built in).
+- Material catalogue and physical recipes (file-based).
+- Generated documents: printable QR cards and fragment sheets, **setup manual**, **run book**, reset checklist.
+- Danish UI first, i18n from day one.
+
+### Deferred
+- Visual rule editor (rules are written as JSON/YAML at first; templates and the linear editor generate them).
+- Character abilities and a full world simulation like the 2024 dungeon (the model allows it; the first release need not expose it).
+- Real-time push (start with polling; see section 4).
+- Difficulty and duration estimator (reserve fields only).
+- AI assistance.
+- Public gallery, publishing, licensing, remix permissions.
+- Third-party puzzle types (design the contract for it now, do not expose it).
+- Billing and plans. Until then, at most an external "pay what you think it's worth" link; the app handles no payments.
+- GPS verification (opt-in, not stored, if ever).
+
+## 3. Core domain model
+
+### 3.1 Three levels: Blueprint, Hunt, Session
+
+| Level | What it is | Holds | Shareable? |
+|---|---|---|---|
+| **Blueprint** | The definition: the story, scenes, puzzles, rules, physical recipes. | Everything in 3.2. Slots for things that vary per home (places, codes). | Yes. Contains no personal photos or places. |
+| **Hunt** | One **physical realisation** of a Blueprint in a particular home. | Place names, photos, the chosen values of Secrets (such as the padlock code), setup progress, verified QR codes. | No. Private to the parent. |
+| **Session** | One play-through of a Hunt. | Shared State, device tokens, progress. No personal data. | No. |
+
+Consequences:
+- Copying someone's Blueprint gives you an empty Hunt to set up. Photos and places never leak.
+- Several Sessions can run on one Hunt, with a reset between them. The reset checklist belongs to the Hunt.
+- Secrets get their values on the Hunt, so a parent can randomise codes per Hunt.
+- Validation happens on two levels: the Blueprint validator checks logic; the Hunt validator checks that every QR is verified, every photo exists and every Secret has a value.
+
+### 3.2 Blueprint entities
+
+| Concept | Description |
+|---|---|
+| **Scene** | A location or situation in the story. Has a `medium`: `virtual` (a page on the phone), `physical` (a real-world setup, unobserved by the system) or `hybrid`. May have a real-world place. A scene can be tiny (a resource node that says "you got 2 logs" or "come back in 87 seconds"). |
+| **Connection** | A traversable link between Scenes. In the real world it means "scanning B's QR right after A is allowed". Enforcement is optional per Connection (the 2024 "wrong way" lock). A physical Scene's outgoing Connections are guarded by a Secret. |
+| **Item** | Something a Character can possess. May have a physical twin (a real key or card). |
+| **Character** | A role a player can take. Has State (including an inventory of Items). Characters can have content variants per Scene. Switching Character needs no login. |
+| **Puzzle** | A challenge with an outcome (a list of Effects). An instance of a puzzle type from the registry (section 5). A Puzzle can have preconditions, so what the old model called a prop (a locked door, an altar that needs an item) is just a Puzzle. |
+| **State** | A named, typed piece of state, attachable to Hunt-level, Scene, Item, Character or Puzzle. Declared in the Blueprint (name, type, default); its values live in the Session. |
+| **Interaction** | An action that changes the world: Trigger + Conditions + Effects (3.3). |
+| **Entry point** | A QR code or URL that targets a **Scene** (a unique, unguessable token, never a sequential ID). One Scene can have several; a QR on a physical object still targets a Scene. |
+| **Secret** | A value players get from the physical world and present to the system. See 3.4. |
+| **Clue** | Content that points the players onward. Has a **delivery channel** (screen, printed, audio, object) and **assets** (image, PDF, audio file). |
+| **Physical thing** | The spec of something the parent prepares: material, instructions, start state, the Secret it yields, printables, tools, prep time, reset steps. No State, Triggers or Effects: the system cannot observe it. See section 7. |
+| **Slot / Template** | A Blueprint fragment with open fields. A Template is a Blueprint (or part of one) with open Slots. See section 6. |
+| **Lineage** | Provenance on every copy: `sourceBlueprintId`, `sourceAuthorId`, copy chain, nullable `license`. |
+
+Reserved metadata on Scenes and Puzzles (all optional): `assumedKnowledge` ("must recognise this melody", "can read chess notation"), difficulty knobs, time estimates. The piano/"Never Gonna Give You Up" miscalculation is the motivating case.
+
+### 3.3 Interactions: triggers, conditions, effects
+
+An Interaction is declarative JSON stored as `jsonb` and **evaluated on the server**. The player app only ever receives the resolved view of a Scene (what is visible and what actions are available), never the rules or the answers.
+
+**Triggers:** scene opened; puzzle solved; item used on a Puzzle or Scene; code entered; a time event.
+
+**Conditions** (combinable with and/or/not):
+- a State has a value; an Item is held (by the current Character, or lying at this Scene)
+- a Character attribute matches
+- the previous Scene was X (arrival via a Connection)
+- another Character is at this Scene
+- a date window (`not-before`, `not-after`), or time since an earlier event (cooldown)
+- a Secret has been presented
+
+**Effects:**
+- set or change State
+- grant, consume, move or create an Item
+- move a Character
+- reveal content (text, image, letter fragment, a QR shown on screen for N seconds, free text for the outside world, ciphertext for the next puzzle)
+- start a cooldown
+
+Simple hunts never see this. A linear hunt is a chain of Scenes and Connections, and the editor generates one State flag per step and the matching Interactions. Templates generate rules the same way.
+
+### 3.4 Secrets: how the physical world talks to the system
+
+The system only learns something when players present a Secret. All the 2021-2024 "technical confirmations" fit these forms:
+
+| Form | What the players do | Notes |
+|---|---|---|
+| **QR entry** | Scan a QR that is the Entry point of the next Scene | The QR *is* the proof. The most common form. |
+| **Code word / number** | Type it into a Puzzle | Normalised for case, whitespace and diacritics; Danish letters handled explicitly. Padlock combinations and derived passwords (for example from a micro-computer) are code words. |
+| **QR fragments** | Assemble printed jigsaw pieces (one per location) into a QR and scan it | The platform splits one QR into N error-tolerant parts and generates the sheets. Always offer a typed fallback code. |
+| **Combination** | Scan a QR, then enter a code word in that Scene; or hold several parts | "Has all N parts" is a State condition. |
+| **Collected letters** | Gather one letter per Scene, then type the word they form | Generalises "collect N parts" (the calendar's 24 letters, the SNACK step). |
+
+A Secret is defined once. The physical side produces it, the virtual side consumes it, and its value is set on the Hunt. Changing a lock code in one place updates the answer and the manuals.
+
+### 3.5 Physical Scenes are unobserved
+
+A physical Scene (the piano, the padlocked CD cover, the Lego shadows) cannot report anything. The flow is therefore one continuous path: virtual Scene -> clue -> physical Scene -> Secret -> next virtual Scene, and the only observation points are the Secret presentations. The same path becomes the order of the run book.
+
+Clues can be delivered by something physical: print, an audio recording on a CD, a hint on the side of a cover. The author attaches the assets and chooses the channel; the manuals list what has to be produced.
+
+### 3.6 Validation
+
+- **Blueprint validator:** for the linear and template-generated subset, check every Scene reachable, no dead ends, every Secret has a producer and a consumer, every merge satisfiable. For free-form rules the validator can only warn: reachability in general needs a state-space search. Do a bounded search where the state space is small.
+- **Hunt validator:** every Secret has a value; every Entry point printed and verified; every placement has its photo (or an explicit "no photo"); the setup manual is fully ticked.
+- **"Why is this locked?" inspector:** an author/debug view that shows which Conditions failed in a given Session state. Also available in Storybook.
+
+## 4. Architecture
+
+- **Backend:** .NET 10, ASP.NET Core Web API, EF Core. Database: PostgreSQL (Npgsql). `jsonb` for Blueprint content (rules, puzzle config) and Session State. Blob/file storage for images and audio (local disk, then object storage).
+- **Session state and sync:** Session State is server-side. Phones poll with an ETag/last-modified header (the approach the 2024 game used) and write with optimistic concurrency (a version number per Session). SignalR push can come later without changing the model.
+- **Frontend (React + TypeScript), two apps in one repo:**
+  - **Author app:** simple mode (slots + checklist) and advanced mode (scene graph canvas, puzzle forms, rule JSON editor).
+  - **Player app:** minimal mobile page, small bundle, no login.
+  - A small **parent view** (setup manual and run book) built on the same API.
+- **Printables and documents:** server-side PDF generation (QR cards, fragment sheets, setup manual, run book, reset checklist).
+- **Catalogue:** YAML/JSON files in the repo (`/catalogue/materials`, `/catalogue/recipes`, `/catalogue/alphabets`, `/catalogue/templates`), loaded and validated at startup. No admin UI until the catalogue is large.
+- **Hosting:** one small VM or App Service, cheap and simple, on a subdomain of whee.dk (for example hunts.whee.dk). MonsterASP with MSSQL was considered; Postgres is the decision, and the domain code stays provider-neutral so this can change.
+- **i18n:** all UI strings and catalogue text keyed; Danish (`da`) is the default locale, English added later. Blueprint content is free text in any language. Internal model names are English; the Danish UI can use its own words.
+- **Privacy:** players get an anonymous device token and a Session code only. Author accounts hold email only. Aggregate anonymous events may be added later for estimation. No IPs tied to sessions in long-term logs.
+
+### Repository layout (target)
+The repo already has `WheeHunts.sln` and `WheeHunts.Domain`. The structure below is a target; folders can be moved as we scaffold.
+```
+/docs
+/src
+  /WheeHunts.Api          ASP.NET Core API
+  /WheeHunts.Domain       Blueprint model, rules engine, Secret logic, validation
+  /WheeHunts.Printing     QR + PDF generation
+  /web/author             React author app
+  /web/player             React player app
+  /web/puzzles            puzzle type packages (TS/JS)
+/catalogue
+  /materials  /recipes  /alphabets  /templates
+/tests
+/reference                your 2021-2024 hunts, kept out of the build
+```
+
+### 4.1 Tooling and testing (decided)
+
+| Area | Choice |
+|---|---|
+| Backend | .NET 10, ASP.NET Core, EF Core with PostgreSQL |
+| Backend tests | xUnit; domain and puzzle logic as plain unit tests; API and EF tests against a real Postgres (Testcontainers or a CI service container) |
+| Frontend | React + TypeScript, Vite |
+| Frontend tests | Storybook (primary), Vitest for logic, Storybook interaction tests (`play` functions) |
+| Source control / CI | GitHub, GitHub Actions: `dotnet test`, TypeScript typecheck, Vitest, Storybook build |
+| Local dev | local PostgreSQL (already running) or `docker compose`; connection strings and secrets via user-secrets or environment variables, never committed |
+
+**Every puzzle must be playable in Storybook.** This shapes the puzzle type design:
+
+- A puzzle's player component is a **pure view**: it receives `view` and an `onAttempt(input)` callback and holds no knowledge of the server.
+- Each puzzle type ships a small **fake engine** (TypeScript) that implements `begin`/`attempt` for Storybook, so a story can run the whole puzzle with no backend: solve it, fail it, jump to round N, see the outcome appear.
+- Stories expose the **difficulty knobs as controls**.
+- The real engine is C# (server-side). To stop the two drifting apart, each puzzle type has **shared test vectors** (JSON: config, attempts, expected status/feedback/effects). xUnit runs them against the C# engine and Vitest runs them against the TypeScript fake engine.
+- The same goes for rules: Interaction test vectors run in both worlds so Storybook can show a Scene resolving against a given Session state.
+- The author editor form and the printable companion (booklet/manual preview) also get stories.
+- A "playground" story for each puzzle type can show the physical companion next to the online puzzle.
+
+## 5. Puzzle types (the module registry)
+
+Existing JavaScript puzzles should fit into this contract with minimal rewrites. A puzzle type is a package declaring:
+
+- `id`, `version`, `name` (localised), `description`.
+- `configSchema` (JSON Schema): what the author sets.
+- `editor`: a React form (optional; a schema-generated form is the default).
+- `player`: a component that renders the puzzle and reports attempts.
+- `begin(config, state) -> view` and `attempt(input, state) -> { status: wrong | progress | solved, feedback, view?, state, effects? }`, run on the **server**. Multi-round puzzles (wheel, Simon, minefield) keep their state in the Session.
+- `companion(config) -> printable spec`: the booklet or manual generated from the same solution as the online part. Author and puzzle can never get out of sync.
+- `needs`: materials it needs, plus `assumedKnowledge`, difficulty knobs (config fields tagged with a range) and optional time/age metadata.
+
+Kinds: `display` types show something and report nothing (morse lamp, hint card, QR tile); `interaction` types accept attempts. The decoded result of a display puzzle becomes a Secret for the next Scene.
+
+On `solved` the server returns the Puzzle's outcome Effects (reveal text/image/QR/letter, set State, grant Item). Nothing is leaked before that.
+
+Design decision: puzzle types that must not leak answers (nearly all) use server validation. Purely cosmetic or non-secret ones may validate client-side; the type declares which. **Offline option (later):** for exact-answer puzzles the outcome can be sealed (encrypted with a key derived from the normalised answer), allowing a client-side check without exposing the answer. This does not work for tolerant checks such as colour distance.
+
+**Third-party readiness:** keep the player component's inputs and outputs to JSON messages (`init(config)`, `result(attempt)`), so a later version can host a puzzle in a sandboxed iframe via `postMessage` or call a remote validation API. Do not build this now.
+
+**Theme:** the 2021 pages share a grey "machine" with a slit from which the reward slides out. That becomes an opt-in Blueprint theme, not something each puzzle re-implements.
+
+### 5.1 Inventory from the existing hunts (2021-2024)
+
+| Source | Proposed puzzle type | What the player does | Knobs | Physical companion |
+|---|---|---|---|---|
+| 2021 helper1 | `morse-lamp` (display) | Decodes blinks, types the word elsewhere | message length, unit speed | morse chart |
+| 2021 helper2 | `wheel-dial` | Rotates a dial to angles from a booklet; several rounds | rounds, angle step | booklet pages of number wheels |
+| 2021 helper3 | `sequence-memory` | Repeats a growing sequence | length, pad count, speed | none |
+| 2021 mette/first | `colour-match` | Mixes RGB to a target | tolerance, target | physical swatch or object |
+| 2021 mette/second | `letter-grid` | Taps cells in order to spell a word | grid, word | chessboard state |
+| 2021 mette/secret | `hint-card` | Reads a text hint | none | physical chessboard |
+| 2021 mette/third | `qr-display` + `path-grid` | Taps to show a QR briefly; walks a safe path | grid size, path length | printed path |
+| 2021 rune/first | `matching` | Connects items on the left to items on the right | pairs | pattern sheet |
+| 2021 rune/second | `wire-cut` | Cuts wires per a manual | wires, manual version | **manual generated from the solution** |
+| 2021 jul_gl | template `advent-calendar` | One small task per day, a letter each, a final word | tasks | none |
+| 2021 jul_gl tasks | `cipher` family | Decodes morse, rot-n, index, binary, kanji numerals, runes, "Minecraft maths" | encoding, word | alphabet chart |
+| 2022 folder 1/3 | `shuffle-buttons`, `drag-match`, `touch-path`, `slider-targets`, `latch-and-key` | Mini-games; randomised per load | lengths, counts | none |
+| 2022 folder 1/3 (6a/6b) | `handover` (two Scenes) | "Download" on one device, "upload" on another | none | none (State is shared in the Session, fixing the single-browser limit) |
+| 2022 folder 2 | Scenes `resource-node` + `crafting` | Scan nodes with cooldown; craft from collected items | recipes, cooldown | QR cards at locations |
+| 2022 folder 4 | `hint-card` + `print-me` | Riddles that lead to places; a page that only prints | none | printout |
+| 2023 | `glyph-cipher` over braille, Cistercian numerals, ars notaria, morse, lettermap | Decodes by eye, often on paper | alphabet, word | printed legend and booklet |
+| 2023 | `cistercian-sum`, `colour-cube`, `colour-swap` | Compute, set or swap states to a target | size, target | booklet page |
+| 2023 | `url-door` (later) | Builds a code in the address bar via the 404 page | code length | none |
+| 2024 | World Scenes + Items + Interactions | Moves between locations, picks up, uses items | locations, items | QR cards at rooms |
+
+What this means for the contract:
+
+1. **Display vs interaction kinds** (above).
+2. **Attempt protocol** with Session-held state.
+3. **Every answer in the old pages was readable in the page source** (Simon sequence, target colour, wire pattern, the whole calendar answer list). That confirms the server-validation decision.
+4. **Difficulty knobs** are config fields with a range; they feed the later estimator and give authors "easier / harder" controls.
+5. **Companion generation** keeps physical and online parts in sync.
+6. **Characters and per-Character content.** Several tasks give each child a different clue; two-track hunts (2023) have clues in each other's tracks.
+7. **Locale-aware alphabets** as catalogue assets (`/catalogue/alphabets`): a table per locale (Danish has æ, ø, å; the original cipher code omitted w) plus a **glyph set** per script (braille, Cistercian, ars notaria, runes, morse) as images per character.
+8. **Tolerant attempts** exist (colour distance), so sealed checks cannot cover everything.
+9. **No-check pages** exist (braille, image maps): pure content, decoded on paper.
+
+Porting notes: the pages are small, self-contained HTML with inline JS, so each can become a puzzle type with modest effort. Known bugs in the originals (a mistyped `Input` call in 2021 mette/second, a syntax error in the 2023 Cistercian page, silent failure in the 2023 Rubik page) are an argument for a shared, tested set. When catalogue templates are made from these hunts, replace the children's names, the real shop and the personal Minecraft coordinates with sample data.
+
+## 6. Templates
+
+- A **Template** is a Blueprint (or part of one) with open **Slots** and named **entry/exit Scenes**.
+- Composition: wire one Template's exit to another's entry. The result is an ordinary Blueprint; Templates leave no runtime dependency behind.
+- Starting points that must all work: a complete ready-made Blueprint, building blocks, a blank Blueprint.
+- Slot types: text, image, place label, material choice, number/code, Secret value, puzzle config override.
+- Instantiating a Template produces editable content, with Slots filled and lineage recorded.
+- Simple mode shows only Slots and a checklist. The scene graph canvas is the advanced view.
+- A parent's **Hunt** (physical realisation) is a separate step: Slots such as "where is this hidden" are filled when setting up the Hunt, not when authoring the Blueprint.
+
+## 7. Physical layer
+
+### 7.1 Material catalogue
+Each material has: id, localised name, tags, affordances (`holds-code`, `locks-container`, `can-be-arranged`, `encodes-word`, `printable-surface`, ...), common variants (3-digit vs 4-digit padlock), and notes.
+
+### 7.2 Physical recipes
+A recipe is a reusable physical puzzle idea with slots, for example "shadow letters: the word to spell". Physical things are free-form on purpose: the CD cover with a drilled hole and a padlock, Lego vehicles casting shadows onto letters, a USB stick and micro-computer that yields a password. The platform does not understand them; it holds:
+
+- age range, required and optional materials (with quantities), required **tools** (printer, drill, glue), skills, prep time
+- instructions and media (text, images, a diagram)
+- **attachments** the parent downloads (print files, a micro-computer program)
+- a **start state** ("locked with code {code}", "chessboard in this position")
+- the **Secret** it produces (QR entry, code word, fragment, letter)
+- consumed or reusable, and safety notes (drilling, small parts)
+- reset steps and printables
+
+### 7.3 Inventory-driven discovery
+Query: "I have a chessboard, three padlocks, a deck of cards and a printer". Result: recipes whose required materials and tools are a subset of the inventory, ranked by how many of the user's items they use. Plain filtering to start. AI is not required.
+
+### 7.4 Setup manual
+Used before the hunt, possibly over several evenings. Ordered by the **physical work**, not the game flow: print everything at once, do the drilling and gluing, then hide things along a sensible walking route.
+
+- Tasks are **derived** from the model, not authored separately: a physical thing gives "build and place" tasks, an Entry point gives "print the QR and verify it", a Clue that needs a photo gives "photograph the hiding place".
+- Each task lists materials, tools, prep time, printables and attachments.
+- **Photo capture:** "place the QR card, take a photo, attach it as the hint for step N". Setup creates content for earlier Scenes. The photo belongs to the Hunt.
+- A verification list: "scan each QR once to check it resolves", in a mode that does not advance a real Session.
+- It is a checklist with progress (ticked, photo uploaded), stored on the Hunt.
+
+### 7.5 Run book
+Used during the hunt, glanced at on a phone or paper. Ordered by the **game flow** (the same path as 3.5). Read-only and a lookup, not a tracker: "they are stuck at the piano, what do I say?"
+
+For each Scene:
+- what the kids should see and do, and the expected answer or Secret
+- the **rescue ladder**: escalating hints (with the Hunt's photos), then the solution, then "what to hand over if they give up" (the card, the code, the QR)
+- assumed knowledge, expected time, and the parent's cue for when to step in
+
+Missing photos are flagged, and the hint stays as text until the photo exists. The run book can include a simple spoiler flow diagram so the parent sees how the online parts fit between the physical ones.
+
+### 7.6 Reset
+Between Sessions on the same Hunt: how to return every physical thing to its start state, and what to restock. Belongs to the Hunt, and is the last section of the run book and a printable checklist.
+
+## 8. AI (later, optional)
+
+- Brainstorming, clue writing, puzzle suggestions given the user's materials, and difficulty critique.
+- Output is written into normal editable fields. Provenance flag optional.
+- Core features must work with the AI layer removed.
+- Use only an approved provider; author content may be sent to it, so keep personal data out of prompts and tell the user what is sent.
+
+## 9. Sharing and lineage
+
+Phase 1: private Blueprints and copy-as-template. From day one store lineage (`sourceBlueprintId`, `sourceAuthorId`, copy chain) and a nullable `license`. Hunts are never shared, which keeps photos and places private. Later: sharing with named users, publishing, a public gallery with moderation, remix and commercial-use permissions (Creative Commons is one candidate). Legal and commercial questions are deferred until they become relevant.
+
+## 10. Estimator (reserved, deferred)
+
+Reserve nullable fields: puzzle `typicalMinutes`, `ageRange`, `difficulty`, `assumedKnowledge`; Scene `authorMinutes`; Connection `travelMinutes`. No logic in v1. Later options: author-rated values summed along the longest path, refined by anonymous play timings, optionally critiqued by AI.
+
+## 11. Development phases
+
+1. **Foundation:** solution skeleton (build on the existing `WheeHunts.Domain`), Blueprint model, author auth (email), Blueprint/Scene/Connection CRUD, i18n scaffolding (da default).
+2. **Rules engine:** State, Conditions, Effects, Interactions, evaluation on the server, shared test vectors, the "why is this locked?" inspector. Heavy on tests.
+3. **Session and player core:** Hunt and Session entities, Entry point tokens, device tokens, scene rendering, shared State with polling and optimistic concurrency.
+4. **First puzzle types:** code word, hint card with image, then port `morse-lamp`, `sequence-memory`, `wire-cut` (with generated manual) and `colour-match`. Add `not-before` and cooldown conditions and the letter-fragment effect.
+5. **Catalogue:** material and recipe file formats, loader and validator, first ~10 recipes from your own hunts.
+6. **Documents:** QR cards, fragmented QR, setup manual (with photo capture), run book, reset checklist.
+7. **Scene graph editor:** simple mode first, then advanced canvas; Blueprint and Hunt validation.
+8. **Dogfood:** run one of your own hunts with your children. Record what hurt.
+9. **Templates:** slots, composition, first complete ready-made Blueprints.
+10. **Discovery:** inventory-based recipe search.
+11. **AI assist** (optional).
+12. **Sharing and lineage UI, then SaaS and billing.**
+
+Benchmark for v1: it should be able to reproduce one of your own earlier hunts end to end (suggested: 2023 for the two-track structure and the physical booklet, then the 2022 crafting world as a stress test of the rules engine).
+
+## 12. Risks and open questions
+
+- **Rules engine scope creep.** A general engine could swallow the project before the first simple hunt works. Mitigation: ship the small condition/effect set in 3.3, build the linear generator first, and keep the 2024-style world as a stretch benchmark.
+- **Complexity for ordinary parents.** Rules are hidden behind templates and the linear editor. Every simple feature must be buildable without seeing rules.
+- **Debuggability.** Free-form rules can be mysterious; the "why is this locked?" inspector is part of phase 2, not an extra.
+- **Unsolvable hunts.** The validator can only check the simple subset reliably; free-form rules produce warnings.
+- **Physical steps are unobserved.** Difficulty miscalculation (the piano melody) is caught by the run book's rescue ladder and assumed-knowledge notes, not by the system.
+- **Fragmented QR robustness:** lost or misplaced pieces break the hunt. Always offer a typed fallback code, and make fragments error-tolerant so partial scans fail clearly.
+- **Answer leakage:** keep all answers server-side; audit each puzzle type's validation mode.
+- **Outdoor connectivity:** the player app needs a signal. Decide later whether to add offline support (PWA), possibly just for cached current-Scene content.
+- **Print accuracy:** QR size and contrast must hold up on home printers. Provide print-size guidance and a test page.
+- **Catalogue effort:** the quality of the product depends on the recipe catalogue. Start small, grow from real hunts.
+- **Minors' data:** the "collect nothing" rule must be enforced in logging too.
+- **Decided:** PostgreSQL; declarative JSON rules (visual editor later); shared Sessions with minimal Characters in v1; monetisation ignored, at most an external pay-what-you-want link; the name WheeHunts is kept; host on a whee.dk subdomain.
+- **Open, deferred:** hosting region, and who legally operates the service (you as a private person or a registered business). That decides who is responsible for the terms, the privacy policy and any payments, so check it with the responsible adviser before real money or other people's accounts are involved.
+
+## Appendix A. Worked examples
+
+### A.1 A 2021-style linear hunt (the simple case)
+Scenes: S1 (virtual, the start page), S2 (physical: the chessboard in the hall), S3 (virtual: the wire-cut page), S4 (physical: padlocked box), S5 (virtual: finish).
+- S1 -> clue (printed riddle) -> S2. S2 yields the Secret *code word* "JULEAND" (from the board state).
+- S3 is entered via a **QR entry** found in the box under the board; the `wire-cut` Puzzle has a printed manual (companion). Solved -> Effect: reveal a QR on screen for 3 seconds (Entry point of S4's clue) and set State `wires_done`.
+- S4: a padlock whose code is the Secret `lock_code` (Hunt value 4817). Opening it yields the Entry point of S5.
+- The editor generated one State flag per step and the Interactions between them; the author only filled Slots. Setup manual: print 3 QR cards, drill nothing, hide 2 cards, set the lock to 4817, photograph the hall for step 1. Run book: S2 rescue ladder = "look at the white king", then the move list, then hand over the card.
+
+### A.2 The 2022 crafting world (open, no required order)
+Scenes: 17 tiny virtual `resource-node` Scenes, each with an Entry point on a QR card at a real place, plus a `crafting` Scene.
+- Each node: Trigger scene opened; Condition `now - lastSeen > 120s`; Effect grant Item (`log`, `iron`, ...); Effect set `lastSeen`. Otherwise show the "come back in N seconds" view.
+- Crafting is a Puzzle type with a recipe table in config; its outcome Effects set `cake_crafted`. No Connections are enforced.
+- State is in the Session, so a team of several phones shares one inventory (the 2022 version kept it in one browser).
+
+### A.3 The 2024 dungeon (stretch benchmark)
+Scenes are rooms with real places and Entry points. Connections encode adjacency; enforcement is on ("wrong way"). Characters (priest, thief, berserker) each have attributes. Interactions: pay the guard (spend coin, set flag), throw rope (thief only), bless water (priest only), attack the dragon (needs the shaman smoke flag), and a passage that blocks if another Character is in it. All fit Conditions and Effects in 3.3; the abilities and cross-Character conditions are the parts deferred from v1.
+
+### A.4 A physical Scene: the padlocked CD cover
+Scene `cd_cover` (physical). Recipe: printed inlay with hints on the sides and the back track list, a drilled hole through the case, a padlock. Needs: printer, drill, padlock, CD case. Start state: locked with `{lock_code}`. The Secret it yields: the padlock opens the case, which holds a CD with an audio recording telling where the next QR is (Clue, delivery channel `audio`, asset `recording.mp3`). Setup manual: print the inlay, drill (safety note), burn the CD, set the lock, hide, photograph. Run book: ladder = hint on the side, the track-list clue, the lock code; assumed knowledge: none. Reset: relock, put the CD back.

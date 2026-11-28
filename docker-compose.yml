@@ -1,0 +1,17 @@
+# Optional: a throwaway local PostgreSQL, if you would rather not use the one already installed.
+# The password is read from your environment (or an untracked .env file); nothing secret lives in this file.
+#   Windows PowerShell:  $env:POSTGRES_PASSWORD = "<choose one>"; docker compose up -d
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: wheehunts
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your environment}
+      POSTGRES_DB: wheehunts
+    ports:
+      - "127.0.0.1:5433:5432"   # 5433 so it does not clash with a Postgres already on 5432
+    volumes:
+      - wheehunts-pgdata:/var/lib/postgresql/data
+
+volumes:
+  wheehunts-pgdata:

@@ -1,0 +1,162 @@
+namespace WheeHunts.Domain.Blueprints;
+
+/// <summary>
+/// The shareable definition of a hunt: scenes and the connections between them. It holds no personal
+/// photos or places (those belong to a Hunt, a later concept). All changes go through this aggregate
+/// so its invariants hold.
+/// </summary>
+public sealed class Blueprint
+{
+    public const int MaxTitleLength = 200;
+    public const int MaxDescriptionLength = 4000;
+    public const int MaxLanguageLength = 35; // BCP 47 tags are short; this is generous.
+
+    private readonly List<Scene> _scenes = [];
+    private readonly List<Connection> _connections = [];
+
+    // Required by EF Core.
+    private Blueprint() { }
+
+    private Blueprint(Guid id, Guid ownerId, DateTimeOffset now)
+    {
+        Id = id;
+        OwnerId = ownerId;
+        CreatedAt = now;
+        UpdatedAt = now;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid OwnerId { get; private set; }
+
+    public string Title { get; private set; } = null!;
+
+    public string? Description { get; private set; }
+
+    /// <summary>Language of the free-text content (BCP 47, for example "da"). Optional.</summary>
+    public string? Language { get; private set; }
+
+    /// <summary>The Scene a new Session starts in. Optional while the Blueprint is being drafted.</summary>
+    public Guid? StartSceneId { get; private set; }
+
+    public Lineage? Lineage { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public DateTimeOffset UpdatedAt { get; private set; }
+
+    public IReadOnlyList<Scene> Scenes => _scenes;
+
+    public IReadOnlyList<Connection> Connections => _connections;
+
+    public static Blueprint Create(
+        Guid ownerId, string title, string? description, string? language, DateTimeOffset now)
+    {
+        if (ownerId == Guid.Empty)
+        {
+            throw new DomainException("blueprint.owner.required", "A blueprint needs an owner.");
+        }
+
+        var blueprint = new Blueprint(Guid.CreateVersion7(), ownerId, now);
+        blueprint.SetDetails(title, description, language);
+        return blueprint;
+    }
+
+    public void UpdateDetails(string title, string? description, string? language, DateTimeOffset now)
+    {
+        SetDetails(title, description, language);
+        Touch(now);
+    }
+
+    public Scene AddScene(
+        string title, string? description, SceneMedium medium, string? place, DateTimeOffset now)
+    {
+        var scene = new Scene(Guid.CreateVersion7(), title, description, medium, place);
+        _scenes.Add(scene);
+
+        // The first Scene is the natural start; the author can change it.
+        StartSceneId ??= scene.Id;
+
+        Touch(now);
+        return scene;
+    }
+
+    public void UpdateScene(
+        Guid sceneId, string title, string? description, SceneMedium medium, string? place, DateTimeOffset now)
+    {
+        GetScene(sceneId).Update(title, description, medium, place);
+        Touch(now);
+    }
+
+    /// <summary>Removes a Scene together with every Connection that touches it.</summary>
+    public void RemoveScene(Guid sceneId, DateTimeOffset now)
+    {
+        var scene = GetScene(sceneId);
+        _connections.RemoveAll(c => c.FromSceneId == sceneId || c.ToSceneId == sceneId);
+        _scenes.Remove(scene);
+
+        if (StartSceneId == sceneId)
+        {
+            StartSceneId = _scenes.Count > 0 ? _scenes[0].Id : null;
+        }
+
+        Touch(now);
+    }
+
+    public void SetStartScene(Guid sceneId, DateTimeOffset now)
+    {
+        GetScene(sceneId);
+        StartSceneId = sceneId;
+        Touch(now);
+    }
+
+    public Connection Connect(Guid fromSceneId, Guid toSceneId, bool enforced, DateTimeOffset now)
+    {
+        GetScene(fromSceneId);
+        GetScene(toSceneId);
+
+        if (fromSceneId == toSceneId)
+        {
+            throw new DomainException("connection.self", "A scene cannot connect to itself.");
+        }
+
+        if (_connections.Any(c => c.FromSceneId == fromSceneId && c.ToSceneId == toSceneId))
+        {
+            throw new DomainException("connection.duplicate", "These scenes are already connected in that direction.");
+        }
+
+        var connection = new Connection(Guid.CreateVersion7(), fromSceneId, toSceneId, enforced);
+        _connections.Add(connection);
+        Touch(now);
+        return connection;
+    }
+
+    public void SetConnectionEnforced(Guid connectionId, bool enforced, DateTimeOffset now)
+    {
+        GetConnection(connectionId).Enforced = enforced;
+        Touch(now);
+    }
+
+    public void Disconnect(Guid connectionId, DateTimeOffset now)
+    {
+        _connections.Remove(GetConnection(connectionId));
+        Touch(now);
+    }
+
+    private Scene GetScene(Guid sceneId) =>
+        _scenes.FirstOrDefault(s => s.Id == sceneId)
+        ?? throw new DomainException("scene.not-found", "Scene not found in this blueprint.");
+
+    private Connection GetConnection(Guid connectionId) =>
+        _connections.FirstOrDefault(c => c.Id == connectionId)
+        ?? throw new DomainException("connection.not-found", "Connection not found in this blueprint.");
+
+    private void SetDetails(string title, string? description, string? language)
+    {
+        Title = Guard.Required(title, MaxTitleLength, "blueprint.title");
+        Description = Guard.Optional(description, MaxDescriptionLength, "blueprint.description");
+        Language = Guard.Optional(language, MaxLanguageLength, "blueprint.language");
+    }
+
+    private void Touch(DateTimeOffset now) => UpdatedAt = now;
+}
