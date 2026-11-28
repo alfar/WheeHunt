@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\WheeHunts.Infrastructure\WheeHunts.Infrastructure.csproj" />
+    <ProjectReference Include="..\Access.Api\Access.Api.csproj" />
   </ItemGroup>
 
 </Project>

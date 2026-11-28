@@ -1,6 +1,30 @@
-@WheeHunts.Api_HostAddress = http://localhost:5142
+@host = http://localhost:5142
+@json = application/json
 
-GET {{WheeHunts.Api_HostAddress}}/weatherforecast/
-Accept: application/json
+### Register a new author (signs you in; the cookie is kept by the HTTP client)
+POST {{host}}/api/auth/register
+Content-Type: {{json}}
 
-###
+{ "email": "you@example.com", "displayName": "Your Name", "password": "choose-a-long-password" }
+
+### Sign in
+POST {{host}}/api/auth/login
+Content-Type: {{json}}
+
+{ "email": "you@example.com", "password": "choose-a-long-password" }
+
+### Who am I?
+GET {{host}}/api/auth/me
+
+### Sign out
+POST {{host}}/api/auth/logout
+
+### List my blueprints (needs to be signed in)
+GET {{host}}/api/blueprints
+Accept-Language: da
+
+### Create a blueprint
+POST {{host}}/api/blueprints
+Content-Type: {{json}}
+
+{ "title": "Julejagt", "description": null, "language": "da" }

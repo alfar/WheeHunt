@@ -1,7 +1,8 @@
 using System.Text.Json.Serialization;
+using Access.Api;
+using Access.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using WheeHunts.Api;
-using WheeHunts.Api.Auth;
 using WheeHunts.Api.Endpoints;
 using WheeHunts.Api.Localization;
 using WheeHunts.Infrastructure;
@@ -19,19 +20,20 @@ var messages = MessageCatalogue.LoadEmbedded(typeof(Program).Assembly);
 builder.Services.AddSingleton(messages);
 builder.Services.AddSingleton<IMessageCatalogue>(messages);
 
+// One PostgreSQL database; each bounded context keeps its own tables, schema and migrations.
 // The connection string comes from configuration (user-secrets locally, environment variables elsewhere):
 //   ConnectionStrings:WheeHunts
 // It is resolved lazily so tests can override it after the host is built.
-builder.Services.AddDbContext<WheeHuntsDbContext>((sp, options) =>
-    options.UseNpgsql(
-        sp.GetRequiredService<IConfiguration>().GetConnectionString("WheeHunts")
-        ?? throw new InvalidOperationException(
-            "ConnectionStrings:WheeHunts is not configured. Set it with user-secrets or an environment variable.")));
+static string ConnectionString(IServiceProvider sp) =>
+    sp.GetRequiredService<IConfiguration>().GetConnectionString("WheeHunts")
+    ?? throw new InvalidOperationException(
+        "ConnectionStrings:WheeHunts is not configured. Set it with user-secrets or an environment variable.");
 
-builder.Services
-    .AddAuthentication(DevAuthorHandler.Scheme)
-    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, DevAuthorHandler>(
-        DevAuthorHandler.Scheme, null);
+builder.Services.AddDbContext<WheeHuntsDbContext>((sp, options) => options.UseNpgsql(ConnectionString(sp)));
+
+// Access bounded context: author accounts, sign-in and the auth cookie.
+// The cookie must be Secure everywhere except plain-http local development.
+builder.Services.AddAccess(ConnectionString, requireSecureCookie: !builder.Environment.IsDevelopment());
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
@@ -52,12 +54,15 @@ if (app.Environment.IsDevelopment())
     // Production migrations must be applied deliberately (generate a script, review it, then apply it).
     using var scope = app.Services.CreateScope();
     await scope.ServiceProvider.GetRequiredService<WheeHuntsDbContext>().Database.MigrateAsync();
+    await scope.ServiceProvider.GetRequiredService<AccessContext>().Database.MigrateAsync();
 }
 
 app.UseHttpsRedirection();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapAccessEndpoints();
 app.MapBlueprintEndpoints();
 
 app.Run();

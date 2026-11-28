@@ -21,7 +21,7 @@ Guiding principles:
 ## 2. Scope
 
 ### In scope for v1
-- Author accounts (email only), private blueprints, copy-as-template.
+- Author accounts (email, display name and password; see section 4), private blueprints, copy-as-template.
 - The core model of section 3: Scenes, Connections, Items, Characters, Puzzles, State, and Interactions as declarative JSON rules, evaluated on the server.
 - Shared Sessions: several phones join one play-through and see the same State. Characters are plain labels with content variants (no abilities system yet).
 - Secrets: QR entry, code word, fragmented QR.
@@ -129,6 +129,7 @@ Clues can be delivered by something physical: print, an audio recording on a CD,
 ## 4. Architecture
 
 - **Backend:** .NET 10, ASP.NET Core Web API, EF Core. Database: PostgreSQL (Npgsql). `jsonb` for Blueprint content (rules, puzzle config) and Session State. Blob/file storage for images and audio (local disk, then object storage).
+- **Bounded contexts:** author accounts and sign-in live in a separate **Access** context (`Access.Domain`, `Access.Infrastructure`, `Access.Api`) with its own database schema and migrations, mounted into the single `WheeHunts.Api` host. The contexts share nothing but the signed-in user's id (a GUID claim). A separate host project is not needed while there are only two contexts; if a third appears, moving `Program.cs` into a `Host.Api` project is a small change. Sign-in is email + password with a cookie; email verification and password reset need an email sender and are not built yet.
 - **Session state and sync:** Session State is server-side. Phones poll with an ETag/last-modified header (the approach the 2024 game used) and write with optimistic concurrency (a version number per Session). SignalR push can come later without changing the model.
 - **Frontend (React + TypeScript), two apps in one repo:**
   - **Author app:** simple mode (slots + checklist) and advanced mode (scene graph canvas, puzzle forms, rule JSON editor).
@@ -138,7 +139,7 @@ Clues can be delivered by something physical: print, an audio recording on a CD,
 - **Catalogue:** YAML/JSON files in the repo (`/catalogue/materials`, `/catalogue/recipes`, `/catalogue/alphabets`, `/catalogue/templates`), loaded and validated at startup. No admin UI until the catalogue is large.
 - **Hosting:** one small VM or App Service, cheap and simple, on a subdomain of whee.dk (for example hunts.whee.dk). MonsterASP with MSSQL was considered; Postgres is the decision, and the domain code stays provider-neutral so this can change.
 - **i18n:** all UI strings and catalogue text keyed; Danish (`da`) is the default locale, English added later. Blueprint content is free text in any language. Internal model names are English; the Danish UI can use its own words.
-- **Privacy:** players get an anonymous device token and a Session code only. Author accounts hold email only. Aggregate anonymous events may be added later for estimation. No IPs tied to sessions in long-term logs.
+- **Privacy:** players get an anonymous device token and a Session code only. Author accounts hold an email address (never shown to others), a display name (shown next to an author's blueprints) and a password hash. Aggregate anonymous events may be added later for estimation. No IPs tied to sessions in long-term logs.
 
 ### Repository layout (target)
 The repo already has `WheeHunts.sln` and `WheeHunts.Domain`. The structure below is a target; folders can be moved as we scaffold.

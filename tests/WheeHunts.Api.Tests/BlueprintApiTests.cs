@@ -13,8 +13,6 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
     };
 
-    private static Guid NewAuthor() => Guid.NewGuid();
-
     private static async Task<T> Read<T>(HttpResponseMessage response)
     {
         var value = await response.Content.ReadFromJsonAsync<T>(Json, TestContext.Current.CancellationToken);
@@ -50,7 +48,7 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Created_blueprint_can_be_read_back_and_listed()
     {
-        using var client = factory.CreateClientFor(NewAuthor());
+        using var client = await factory.CreateAuthorClientAsync();
 
         var created = await CreateBlueprint(client, "  Julejagt 2026  ");
 
@@ -65,8 +63,8 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task An_author_cannot_see_or_change_someone_elses_blueprint()
     {
-        using var owner = factory.CreateClientFor(NewAuthor());
-        using var other = factory.CreateClientFor(NewAuthor());
+        using var owner = await factory.CreateAuthorClientAsync();
+        using var other = await factory.CreateAuthorClientAsync();
         var blueprint = await CreateBlueprint(owner);
 
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/blueprints/{blueprint.Id}", TestContext.Current.CancellationToken)).StatusCode);
@@ -83,7 +81,7 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task A_violated_domain_rule_returns_400_with_a_stable_code()
     {
-        using var client = factory.CreateClientFor(NewAuthor());
+        using var client = await factory.CreateAuthorClientAsync();
 
         var response = await client.PostAsJsonAsync("/api/blueprints", new BlueprintRequest("   ", null, null), Json, TestContext.Current.CancellationToken);
 
@@ -109,7 +107,7 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Domain_errors_are_in_danish_by_default()
     {
-        using var client = factory.CreateClientFor(NewAuthor());
+        using var client = await factory.CreateAuthorClientAsync();
 
         var problem = await TooLongTitleProblem(client, acceptLanguage: null);
 
@@ -120,7 +118,7 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Domain_errors_follow_the_accept_language_header()
     {
-        using var client = factory.CreateClientFor(NewAuthor());
+        using var client = await factory.CreateAuthorClientAsync();
 
         var problem = await TooLongTitleProblem(client, "en-GB,en;q=0.9");
 
@@ -132,7 +130,7 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task An_unsupported_accept_language_falls_back_to_danish()
     {
-        using var client = factory.CreateClientFor(NewAuthor());
+        using var client = await factory.CreateAuthorClientAsync();
 
         var problem = await TooLongTitleProblem(client, "fr-FR");
 
@@ -142,7 +140,7 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Scenes_and_connections_persist_across_requests()
     {
-        using var client = factory.CreateClientFor(NewAuthor());
+        using var client = await factory.CreateAuthorClientAsync();
         var blueprint = await CreateBlueprint(client);
         var hall = await AddScene(client, blueprint.Id, "Hallen");
         var piano = await AddScene(client, blueprint.Id, "Klaveret", SceneMedium.Physical);
@@ -164,7 +162,7 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Scene_medium_is_serialised_as_text()
     {
-        using var client = factory.CreateClientFor(NewAuthor());
+        using var client = await factory.CreateAuthorClientAsync();
         var blueprint = await CreateBlueprint(client);
         await AddScene(client, blueprint.Id, "Klaveret", SceneMedium.Physical);
 
@@ -176,7 +174,7 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Updating_a_scene_and_a_connection_persists()
     {
-        using var client = factory.CreateClientFor(NewAuthor());
+        using var client = await factory.CreateAuthorClientAsync();
         var blueprint = await CreateBlueprint(client);
         var a = await AddScene(client, blueprint.Id, "A");
         var b = await AddScene(client, blueprint.Id, "B");
@@ -209,7 +207,7 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Removing_a_scene_removes_its_connections()
     {
-        using var client = factory.CreateClientFor(NewAuthor());
+        using var client = await factory.CreateAuthorClientAsync();
         var blueprint = await CreateBlueprint(client);
         var a = await AddScene(client, blueprint.Id, "A");
         var b = await AddScene(client, blueprint.Id, "B");
@@ -228,7 +226,7 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Duplicate_and_self_connections_are_rejected()
     {
-        using var client = factory.CreateClientFor(NewAuthor());
+        using var client = await factory.CreateAuthorClientAsync();
         var blueprint = await CreateBlueprint(client);
         var a = await AddScene(client, blueprint.Id, "A");
         var b = await AddScene(client, blueprint.Id, "B");
@@ -245,7 +243,7 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Deleting_a_blueprint_removes_it_with_its_scenes_and_connections()
     {
-        using var client = factory.CreateClientFor(NewAuthor());
+        using var client = await factory.CreateAuthorClientAsync();
         var blueprint = await CreateBlueprint(client);
         var a = await AddScene(client, blueprint.Id, "A");
         var b = await AddScene(client, blueprint.Id, "B");

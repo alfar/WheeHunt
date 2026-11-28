@@ -10,8 +10,10 @@ See [docs/design.md](docs/design.md) for the vision, the domain model and the de
 | `src/WheeHunts.Domain` | Domain model (Blueprint, Scene, Connection) and its rules. No dependencies. `Rules/` holds the rules engine (conditions, effects, interactions, the "why is this locked?" inspector). |
 | `tests/vectors` | JSON test vectors shared by the C# engine and, later, the TypeScript fake engine. See `tests/vectors/rules/README.md`. |
 | `src/WheeHunts.Infrastructure` | EF Core mapping and migrations for PostgreSQL. |
-| `src/WheeHunts.Api` | ASP.NET Core API. |
+| `src/WheeHunts.Api` | The ASP.NET Core host. It mounts the bounded contexts and owns `Program.cs`. |
+| `src/Access.Domain`, `Access.Infrastructure`, `Access.Api` | The Access bounded context: author accounts and sign-in. `Access.Api` is a library the host mounts with `AddAccess` / `MapAccessEndpoints`. Own schema (`access`) and migrations; depends on nothing from WheeHunts. |
 | `tests/WheeHunts.Domain.Tests` | xUnit unit tests for the domain. |
+| `tests/Access.Domain.Tests` | xUnit unit tests for the Access domain (email, password policy, user). |
 | `tests/WheeHunts.Api.Tests` | xUnit API tests against a real PostgreSQL in a Testcontainers container (needs Docker). |
 | `docs` | Design documents. |
 | `reference` | Your earlier hunts. Git-ignored: it contains personal data. |
@@ -27,11 +29,18 @@ See [docs/design.md](docs/design.md) for the vision, the domain model and the de
 3. Run the API: `dotnet run --project src/WheeHunts.Api`. In the Development environment it applies the
    migrations to that database on startup.
 
-### Temporary sign-in (development only)
+### Signing in
 
-Real author accounts are not built yet. In the Development environment, send an `X-Dev-Author: <any GUID>`
-header to act as that author. In every other environment the author endpoints answer 401. Replace this
-before any deployment.
+Authors are real accounts (see "Access" below). Register and sign in through the API:
+
+```
+POST /api/auth/register   { "email": "...", "displayName": "...", "password": "..." }   -> 201, signed in
+POST /api/auth/login      { "email": "...", "password": "..." }                         -> 200, or 401
+POST /api/auth/logout                                                                   -> 204
+GET  /api/auth/me                                                                       -> 200, or 401
+```
+
+See `src/WheeHunts.Api/WheeHunts.Api.http` for ready-made requests. Sign-in sets an HTTP-only, SameSite=Lax cookie.
 
 ## Localisation
 
@@ -53,13 +62,31 @@ errors with a stable code (for example `blueprint.title.too-long`) plus paramete
 
 ```
 dotnet test --project tests/WheeHunts.Domain.Tests
+dotnet test --project tests/Access.Domain.Tests
 dotnet test --project tests/WheeHunts.Api.Tests      # needs Docker
 ```
 
+## Access (accounts and sign-in)
+
+A separate bounded context, so it could later become its own service. The only contract with the rest of
+the application is the claim: a signed-in request carries the user's GUID as the name identifier claim.
+
+- Email plus a display name and a password. Passwords are hashed with ASP.NET Core Identity's hasher; the
+  only rule is a length of 10 to 128 characters. The email is never shown to other people, the display name is.
+- Login and register are rate limited per client address (`Access:Auth:PermitsPerMinute`, default 10).
+  Behind a reverse proxy, configure forwarded headers first, or every client shares one address.
+- The cookie is `Secure` in every environment except Development.
+- Not built yet: email verification and password reset (both need an email sender), so a forgotten password
+  currently means a lost account.
+
 ## Migrations
 
+Each context has its own migrations and its own history table. Run `dotnet ef` against the infrastructure
+project itself (it holds the design-time factory; the API project does not reference EF Design):
+
 ```
-dotnet ef migrations add <Name> --project src/WheeHunts.Infrastructure --startup-project src/WheeHunts.Api
+dotnet ef migrations add <Name> --project src/WheeHunts.Infrastructure --context WheeHuntsDbContext
+dotnet ef migrations add <Name> --project src/Access.Infrastructure --context AccessContext
 ```
 Migrations are applied automatically only in Development. For anything else, generate a script
-(`dotnet ef migrations script`), review it, and apply it deliberately.
+(`dotnet ef migrations script --context AccessContext` or `--context WheeHuntsDbContext`), review it, and apply it deliberately.

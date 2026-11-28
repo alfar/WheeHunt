@@ -16,5 +16,13 @@
 
   "connection.not-found": "Forbindelsen findes ikke i denne plan.",
   "connection.self": "En scene kan ikke forbindes med sig selv.",
-  "connection.duplicate": "Disse scener er allerede forbundet i den retning."
+  "connection.duplicate": "Disse scener er allerede forbundet i den retning.",
+
+  "access.email.invalid": "E-mailadressen er ikke gyldig.",
+  "access.email.too-long": "E-mailadressen må højst være på {max} tegn.",
+  "access.email.taken": "Der findes allerede en bruger med den e-mailadresse.",
+  "access.displayName.required": "Navnet skal udfyldes.",
+  "access.displayName.too-long": "Navnet må højst være på {max} tegn.",
+  "access.password.too-short": "Adgangskoden skal være på mindst {min} tegn.",
+  "access.password.too-long": "Adgangskoden må højst være på {max} tegn."
 }

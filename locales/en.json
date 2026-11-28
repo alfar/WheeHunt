@@ -16,5 +16,13 @@
 
   "connection.not-found": "The connection does not exist in this blueprint.",
   "connection.self": "A scene cannot connect to itself.",
-  "connection.duplicate": "These scenes are already connected in that direction."
+  "connection.duplicate": "These scenes are already connected in that direction.",
+
+  "access.email.invalid": "The email address is not valid.",
+  "access.email.too-long": "The email address must be at most {max} characters.",
+  "access.email.taken": "An account with that email address already exists.",
+  "access.displayName.required": "The name is required.",
+  "access.displayName.too-long": "The name must be at most {max} characters.",
+  "access.password.too-short": "The password must be at least {min} characters.",
+  "access.password.too-long": "The password must be at most {max} characters."
 }

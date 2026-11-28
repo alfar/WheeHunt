@@ -27,6 +27,9 @@ public class LocalizationTests
         "scene.medium.invalid",
         "scene.not-found",
         "connection.not-found", "connection.self", "connection.duplicate",
+        "access.email.invalid", "access.email.too-long", "access.email.taken",
+        "access.displayName.required", "access.displayName.too-long",
+        "access.password.too-short", "access.password.too-long",
     ];
 
     [Fact]
