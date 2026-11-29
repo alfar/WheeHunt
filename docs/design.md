@@ -71,7 +71,7 @@ Consequences:
 | **Entry point** | A QR code or URL that targets a **Scene** (a unique, unguessable token, never a sequential ID). One Scene can have several; a QR on a physical object still targets a Scene. |
 | **Secret** | A value players get from the physical world and present to the system. See 3.4. |
 | **Clue** | Content that points the players onward. Has a **delivery channel** (screen, printed, audio, object) and **assets** (image, PDF, audio file). |
-| **Physical thing** | The spec of something the parent prepares: material, instructions, start state, the Secret it yields, printables, tools, prep time, reset steps. No State, Triggers or Effects: the system cannot observe it. See section 7. |
+| **Physical thing** | The spec of something the parent prepares: material, instructions, start state, the Secret it yields, printables, tools, prep time, reset steps. No State, Triggers or Effects: the system cannot observe it. In the model it is a Scene's **setup blocks** (7.2). See section 7. |
 | **Slot / Template** | A Blueprint fragment with open fields. A Template is a Blueprint (or part of one) with open Slots. See section 6. |
 | **Lineage** | Provenance on every copy: `sourceBlueprintId`, `sourceAuthorId`, copy chain, nullable `license`. |
 
@@ -147,7 +147,7 @@ Clues can be delivered by something physical: print, an audio recording on a CD,
   - **Player app:** minimal mobile page, small bundle, no login.
   - A small **parent view** (setup manual and run book) built on the same API.
 - **Printables and documents:** server-side PDF generation (QR cards, fragment sheets, setup manual, run book, reset checklist).
-- **Catalogue:** YAML/JSON files in the repo (`/catalogue/materials`, `/catalogue/recipes`, `/catalogue/alphabets`, `/catalogue/templates`), loaded and validated at startup. No admin UI until the catalogue is large.
+- **Catalogue:** JSON files in the repo (`/catalogue/materials`, `/catalogue/recipes`, later `/catalogue/alphabets` and `/catalogue/templates`), loaded and validated at startup. A materials file is an array of materials; a recipe is one file named after its id (`padlocked-box.json`). No admin UI until the catalogue is large.
 - **Hosting:** one small VM or App Service, cheap and simple, on a subdomain of whee.dk (for example hunts.whee.dk). MonsterASP with MSSQL was considered; Postgres is the decision, and the domain code stays provider-neutral so this can change.
 - **i18n:** all UI strings and catalogue text keyed; Danish (`da`) is the default locale, English added later. Blueprint content is free text in any language. Internal model names are English; the Danish UI can use its own words.
 - **Privacy:** players get an anonymous device token and a Session code only. Author accounts hold an email address (never shown to others), a display name (shown next to an author's blueprints) and a password hash. Aggregate anonymous events may be added later for estimation. No IPs tied to sessions in long-term logs.
@@ -263,7 +263,7 @@ Porting notes: the pages are small, self-contained HTML with inline JS, so each 
 ## 7. Physical layer
 
 ### 7.1 Material catalogue
-Each material has: id, localised name, tags, affordances (`holds-code`, `locks-container`, `can-be-arranged`, `encodes-word`, `printable-surface`, ...), common variants (3-digit vs 4-digit padlock), and notes.
+Each material has: id, `kind` (`material`, which is used up or placed, or `tool`, which the parent needs and keeps), localised name, tags, affordances (`holds-code`, `locks-container`, `can-be-arranged`, `encodes-word`, `printable-surface`, ...) and optional notes. Variants such as a 3-digit versus a 4-digit padlock are separate materials sharing a tag (`padlock`). A material is vocabulary, not content: recipes point at it by id, and discovery (7.3) matches on it.
 
 ### 7.2 Physical recipes
 A recipe is a reusable physical puzzle idea with slots, for example "shadow letters: the word to spell". Physical things are free-form on purpose: the CD cover with a drilled hole and a padlock, Lego vehicles casting shadows onto letters, a USB stick and micro-computer that yields a password. The platform does not understand them; it holds:
@@ -275,6 +275,18 @@ A recipe is a reusable physical puzzle idea with slots, for example "shadow lett
 - the **Secret** it produces (QR entry, code word, fragment, letter)
 - consumed or reusable, and safety notes (drilling, small parts)
 - reset steps and printables
+
+**Recipes live in a Scene as copied content.** A recipe file holds its metadata (age range, materials, tools, prep time, what it yields, whether it is reusable) and its content as setup blocks in each language (Danish required, every language with the same block ids, sections and types). Adding a recipe to a Scene copies those blocks into the Scene's `SetupBlocks`, after any that are there, with ids prefixed by the recipe id and made unique, so a recipe can be added twice. From then on the copy is the author's: it is edited, reordered or deleted like any other block, and nothing links it back to the recipe.
+
+**Setup blocks are for the parent only.** A Scene has two separate lists: `Blocks`, which players see, and `SetupBlocks`, which only feed the parent's documents. They are never mixed, so there is no per-block audience flag to forget; the player view is built from `Blocks` alone. A physical Scene normally has no `Blocks` at all, since players never see it (3.5); a hybrid Scene has both. Each setup block has a **section tag**:
+
+| Section | Feeds | Typical content |
+|---|---|---|
+| `setup` | the setup manual (7.4) | build, print, drill, hide, photograph; safety notes |
+| `runbook` | the run book (7.5) | what the kids do, the rescue ladder, when to step in |
+| `reset` | the reset checklist (7.6) | how to put things back, what to restock |
+
+Setup blocks are text and images only, with no `visibleWhen` (there is no State to evaluate it against). Their ids need only be unique within the Scene, because they are not puzzles and never appear in rules or State. The documents themselves are built in phase 6.
 
 ### 7.3 Inventory-driven discovery
 Query: "I have a chessboard, three padlocks, a deck of cards and a printer". Result: recipes whose required materials and tools are a subset of the inventory, ranked by how many of the user's items they use. Plain filtering to start. AI is not required.
@@ -324,6 +336,7 @@ Reserve nullable fields: puzzle `typicalMinutes`, `ageRange`, `difficulty`, `ass
 4. **First puzzle types:** code word, hint card with image, then port `morse-lamp`, `sequence-memory`, `wire-cut` (with generated manual) and `colour-match`. Add `not-before` and cooldown conditions and the letter-fragment effect.
    *Done, with these decisions:* the conditions and the letter effect already existed from phase 2. All puzzle instances are **author-fixed** (the sequence, wire order and target colour are config); a "randomise for me" button belongs to the editor later. The **wire-cut manual (`companion`) is deferred** to phase 6 (Documents), so `wire-cut` has no companion yet. Multi-round state (`sequence-memory` round, `wire-cut` cuts) lives in the Session under `puzzle/<id>/state` and a mistake resets it. `morse-lamp` sends only blink timings, never the message; `colour-match` answers only "wrong" on a miss, so the colour cannot be found by trial.
 5. **Catalogue:** material and recipe file formats, loader and validator, first ~10 recipes from your own hunts.
+   *Done, with these decisions:* the catalogue is **only about the physical side**; online puzzles stay puzzle types. **A recipe is copied, not referenced:** adding one to a Scene copies its content into that Scene's **`SetupBlocks`** (7.2), so the author edits it like any other content, later recipe changes never reach existing Blueprints, and no versioning is needed. `SetupBlocks` is a second block list on the Scene, separate from the player-facing `Blocks`, so parent content can never reach a phone (the player view reads `Blocks` only). Each setup block carries a **section tag** (`setup`, `runbook` or `reset`) saying which parent document it feeds. Setup blocks are text and images only, with no `visibleWhen`, and their ids only need to be unique within the Scene. **Materials are not recipes:** they are the vocabulary a recipe points at (`kind` is `material` or `tool`), kept for the shopping list and for inventory discovery in phase 10. Files are JSON, validated at startup (an invalid file stops the host). The first ten recipes are **drafts written from the examples in this document, not ported from the author's own hunts**, and need a pass by someone who has run them. **Not in this phase:** the structured physical part on a Scene (materials, tools, prep minutes, the Secret a Scene yields) beyond what the copied blocks say, recipe slots (`{lock_code}`) and templates (phase 9), copying images (there is no asset storage yet, so image blocks hold a URL), `alphabets` (a printable table is just an image or text block in a recipe; the data for online ciphers belongs to those puzzle types), and the documents themselves (phase 6).
 6. **Documents:** QR cards, fragmented QR, setup manual (with photo capture), run book, reset checklist.
 7. **Scene graph editor:** simple mode first, then advanced canvas; Blueprint and Hunt validation.
 8. **Dogfood:** run one of your own hunts with your children. Record what hurt.

@@ -1,0 +1,29 @@
+{
+  "id": "padlocked-box",
+  "name": { "da": "Aflåst kasse", "en": "Padlocked box" },
+  "summary": { "da": "En kasse med en kodelås. Koden fra et tidligere trin åbner den.", "en": "A box with a combination lock. The code from an earlier step opens it." },
+  "ageMin": 5,
+  "ageMax": 14,
+  "prepMinutes": 10,
+  "materials": [
+    { "id": "small-box", "quantity": 1 },
+    { "id": "padlock-3-digit", "quantity": 1 },
+    { "id": "paper", "quantity": 1, "optional": true }
+  ],
+  "yields": "code-word",
+  "reusable": true,
+  "content": {
+    "da": [
+      { "id": "build", "section": "setup", "type": "text", "config": { "text": "Læg skatten eller næste ledetråd i kassen. Sæt låsen på, og stil koden. Skriv koden ned et sted, du kan finde den igen." } },
+      { "id": "place", "section": "setup", "type": "text", "config": { "text": "Skjul kassen på stedet. Læg den ikke så højt, at børnene ikke kan nå den." } },
+      { "id": "run", "section": "runbook", "type": "text", "config": { "text": "Børnene finder kassen og skal skrive koden ind i appen. Koden fås fra det forrige trin. Hvis de går i stå: 1) mind dem om, hvor koden kom fra, 2) sig, hvor mange cifre den har, 3) giv dem koden." } },
+      { "id": "reset", "section": "reset", "type": "text", "config": { "text": "Læg skatten tilbage, luk kassen og stil låsen på 000, eller på den kode du har valgt." } }
+    ],
+    "en": [
+      { "id": "build", "section": "setup", "type": "text", "config": { "text": "Put the treasure or the next clue in the box. Fit the lock and set the code. Write the code down somewhere you can find it again." } },
+      { "id": "place", "section": "setup", "type": "text", "config": { "text": "Hide the box at the place. Do not put it so high that the children cannot reach it." } },
+      { "id": "run", "section": "runbook", "type": "text", "config": { "text": "The children find the box and enter the code in the app. The code comes from the previous step. If they are stuck: 1) remind them where the code came from, 2) tell them how many digits it has, 3) give them the code." } },
+      { "id": "reset", "section": "reset", "type": "text", "config": { "text": "Put the treasure back, close the box and set the lock to 000, or to the code you chose." } }
+    ]
+  }
+}

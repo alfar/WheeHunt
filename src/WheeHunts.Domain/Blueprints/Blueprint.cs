@@ -1,4 +1,5 @@
 using System.Text.Json;
+using WheeHunts.Domain.Catalogue;
 using WheeHunts.Domain.Rules;
 
 namespace WheeHunts.Domain.Blueprints;
@@ -14,6 +15,7 @@ public sealed class Blueprint
     public const int MaxDescriptionLength = 4000;
     public const int MaxLanguageLength = 35; // BCP 47 tags are short; this is generous.
     public const int MaxBlocksJsonLength = 200_000;
+    public const int MaxSetupBlocksJsonLength = 200_000;
     public const int MaxCharactersJsonLength = 50_000;
     public const int MaxRulesJsonLength = 500_000;
 
@@ -176,6 +178,47 @@ public sealed class Blueprint
         }
 
         scene.SetBlocks(Compact(blocks, MaxBlocksJsonLength));
+        Touch(now);
+    }
+
+    /// <summary>
+    /// Replaces a Scene's content for the parent (setup manual, run book, reset checklist). Setup block ids only
+    /// need to be unique within the Scene: they are not puzzles and never take part in rules or State.
+    /// </summary>
+    public void SetSceneSetupBlocks(Guid sceneId, JsonElement blocks, DateTimeOffset now)
+    {
+        var scene = GetScene(sceneId);
+        SetupBlockParser.Parse(blocks);
+        scene.SetSetupBlocks(Compact(blocks, MaxSetupBlocksJsonLength));
+        Touch(now);
+    }
+
+    /// <summary>
+    /// Copies a catalogue recipe's content into a Scene's setup blocks, after the ones already there. The copy
+    /// belongs to the Blueprint from then on and is edited like any other content; later changes to the recipe
+    /// do not reach it.
+    /// </summary>
+    public void AddRecipeToScene(Guid sceneId, Recipe recipe, string? language, DateTimeOffset now)
+    {
+        var scene = GetScene(sceneId);
+        var existing = scene.SetupBlocks;
+        var added = recipe.Instantiate(language, existing.Select(b => b.Id).ToHashSet(StringComparer.Ordinal));
+
+        if (existing.Count + added.Count > SetupBlockParser.MaxBlocksPerScene)
+        {
+            throw new DomainException(
+                "scene.setup-blocks.too-many",
+                $"A scene can hold at most {SetupBlockParser.MaxBlocksPerScene} setup blocks.",
+                new Dictionary<string, object?> { ["max"] = SetupBlockParser.MaxBlocksPerScene });
+        }
+
+        var json = SetupBlockParser.ToJson(existing.Concat(added));
+        if (json.Length > MaxSetupBlocksJsonLength)
+        {
+            throw new RuleParseException("rules.invalid-value", "$", $"The document is too large (at most {MaxSetupBlocksJsonLength} characters).");
+        }
+
+        scene.SetSetupBlocks(json);
         Touch(now);
     }
 

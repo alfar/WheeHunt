@@ -17,6 +17,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The material and recipe catalogue (/catalogue), copied next to the application and loaded at startup. -->
+    <Content Include="..\..\catalogue\**\*.json" Link="catalogue\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\WheeHunts.Infrastructure\WheeHunts.Infrastructure.csproj" />
     <ProjectReference Include="..\Access.Api\Access.Api.csproj" />
   </ItemGroup>

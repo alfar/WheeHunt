@@ -39,6 +39,16 @@ public sealed class Scene
 
     internal void SetBlocks(string validatedJson) => BlocksJson = validatedJson;
 
+    /// <summary>
+    /// Content for the parent only (setup manual, run book, reset checklist), as JSON, already validated.
+    /// Stored as jsonb. It is never part of what a player is shown.
+    /// </summary>
+    public string SetupBlocksJson { get; private set; } = "[]";
+
+    public IReadOnlyList<SetupBlock> SetupBlocks => SetupBlockParser.Parse(SetupBlocksJson);
+
+    internal void SetSetupBlocks(string validatedJson) => SetupBlocksJson = validatedJson;
+
     internal void Update(string title, string? description, SceneMedium medium, string? place)
     {
         Title = Guard.Required(title, MaxTitleLength, "scene.title");

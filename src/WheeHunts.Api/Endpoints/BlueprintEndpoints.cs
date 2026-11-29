@@ -6,6 +6,7 @@ using WheeHunts.Api.Auth;
 using WheeHunts.Api.Contracts;
 using WheeHunts.Domain;
 using WheeHunts.Domain.Blueprints;
+using WheeHunts.Domain.Catalogue;
 using WheeHunts.Infrastructure;
 
 namespace WheeHunts.Api.Endpoints;
@@ -26,6 +27,8 @@ public static class BlueprintEndpoints
         group.MapPost("/{id:guid}/scenes", AddScene);
         group.MapPut("/{id:guid}/scenes/{sceneId:guid}", UpdateScene);
         group.MapPut("/{id:guid}/scenes/{sceneId:guid}/blocks", SetBlocks);
+        group.MapPut("/{id:guid}/scenes/{sceneId:guid}/setup-blocks", SetSetupBlocks);
+        group.MapPost("/{id:guid}/scenes/{sceneId:guid}/recipes", AddRecipe);
         group.MapPut("/{id:guid}/characters", SetCharacters);
         group.MapPut("/{id:guid}/rules", SetRules);
         group.MapDelete("/{id:guid}/scenes/{sceneId:guid}", RemoveScene);
@@ -144,6 +147,33 @@ public static class BlueprintEndpoints
         if (blueprint is null) return Results.NotFound();
 
         blueprint.SetSceneBlocks(sceneId, blocks, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(SceneDto.From(blueprint.Scenes.Single(s => s.Id == sceneId)));
+    }
+
+    /// <summary>Replaces a Scene's content for the parent: an array of setup blocks, each tagged with its section.</summary>
+    private static async Task<IResult> SetSetupBlocks(
+        Guid id, Guid sceneId, [FromBody] JsonElement blocks, ClaimsPrincipal user, WheeHuntsDbContext db,
+        TimeProvider clock, CancellationToken ct)
+    {
+        var blueprint = await Load(db, id, user, ct);
+        if (blueprint is null) return Results.NotFound();
+
+        blueprint.SetSceneSetupBlocks(sceneId, blocks, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(SceneDto.From(blueprint.Scenes.Single(s => s.Id == sceneId)));
+    }
+
+    /// <summary>Copies a catalogue recipe's content into a Scene's setup blocks.</summary>
+    private static async Task<IResult> AddRecipe(
+        Guid id, Guid sceneId, AddRecipeRequest request, ClaimsPrincipal user, WheeHuntsDbContext db,
+        MaterialCatalogue catalogue, TimeProvider clock, CancellationToken ct)
+    {
+        var blueprint = await Load(db, id, user, ct);
+        if (blueprint is null) return Results.NotFound();
+
+        var recipe = catalogue.FindRecipe(request.RecipeId ?? "") ?? throw CatalogueEndpoints.RecipeNotFound(request.RecipeId ?? "");
+        blueprint.AddRecipeToScene(sceneId, recipe, request.Language ?? CatalogueEndpoints.RequestLanguage(), clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         return Results.Ok(SceneDto.From(blueprint.Scenes.Single(s => s.Id == sceneId)));
     }

@@ -1,0 +1,29 @@
+{
+  "id": "hidden-qr-card",
+  "name": { "da": "Skjult QR-kort", "en": "Hidden QR card" },
+  "summary": { "da": "Et printet QR-kort gemt på et sted. At scanne det er beviset for, at børnene er nået frem.", "en": "A printed QR card hidden at a place. Scanning it is the proof that the children have arrived." },
+  "ageMin": 4,
+  "ageMax": 14,
+  "prepMinutes": 15,
+  "materials": [
+    { "id": "card-stock", "quantity": 1 },
+    { "id": "adhesive-tape", "quantity": 1, "optional": true }
+  ],
+  "tools": ["printer", "scissors", "smartphone"],
+  "yields": "qr-entry",
+  "reusable": true,
+  "content": {
+    "da": [
+      { "id": "print", "section": "setup", "type": "text", "config": { "text": "Print kortet i den anbefalede størrelse, uden at skalere det, og klip det ud. Test, at telefonen scanner det, før du gemmer det." } },
+      { "id": "place", "section": "setup", "type": "text", "config": { "text": "Gem kortet på stedet. Tape det fast, hvis det kan blæse væk, og tag et billede af gemmestedet til hjælpetrinnet." } },
+      { "id": "run", "section": "runbook", "type": "text", "config": { "text": "Børnene scanner kortet med telefonen. Hjælp i trin: 1) sig, hvilket rum eller område kortet er i, 2) vis dem billedet af gemmestedet, 3) hent kortet til dem." } },
+      { "id": "reset", "section": "reset", "type": "text", "config": { "text": "Læg kortet tilbage på gemmestedet og tjek, at det stadig kan scannes." } }
+    ],
+    "en": [
+      { "id": "print", "section": "setup", "type": "text", "config": { "text": "Print the card at the recommended size, without scaling it, and cut it out. Check that a phone scans it before you hide it." } },
+      { "id": "place", "section": "setup", "type": "text", "config": { "text": "Hide the card at the place. Tape it down if it could blow away, and take a photo of the hiding place for the hint." } },
+      { "id": "run", "section": "runbook", "type": "text", "config": { "text": "The children scan the card with the phone. Help in steps: 1) tell them which room or area the card is in, 2) show them the photo of the hiding place, 3) fetch the card for them." } },
+      { "id": "reset", "section": "reset", "type": "text", "config": { "text": "Put the card back at the hiding place and check that it still scans." } }
+    ]
+  }
+}

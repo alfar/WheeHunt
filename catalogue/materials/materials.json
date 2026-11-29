@@ -1,0 +1,115 @@
+[
+  {
+    "id": "padlock-3-digit",
+    "kind": "material",
+    "name": { "da": "Hængelås med 3 cifre", "en": "3-digit combination padlock" },
+    "tags": ["padlock", "lock"],
+    "affordances": ["holds-code", "locks-container"],
+    "notes": { "da": "Tre cifre giver 1000 kombinationer: nemt at gætte for store børn, så brug det til de mindre.", "en": "Three digits give 1000 combinations: easy to guess for older children, so use it for the younger ones." }
+  },
+  {
+    "id": "padlock-4-digit",
+    "kind": "material",
+    "name": { "da": "Hængelås med 4 cifre", "en": "4-digit combination padlock" },
+    "tags": ["padlock", "lock"],
+    "affordances": ["holds-code", "locks-container"]
+  },
+  {
+    "id": "padlock-key",
+    "kind": "material",
+    "name": { "da": "Hængelås med nøgle", "en": "Padlock with key" },
+    "tags": ["padlock", "lock"],
+    "affordances": ["locks-container"]
+  },
+  {
+    "id": "small-box",
+    "kind": "material",
+    "name": { "da": "Lille kasse med hasp", "en": "Small box with a hasp" },
+    "tags": ["container"],
+    "affordances": ["locks-container", "hides-things"]
+  },
+  {
+    "id": "cd-case",
+    "kind": "material",
+    "name": { "da": "CD-cover", "en": "CD case" },
+    "tags": ["container", "media"],
+    "affordances": ["locks-container", "printable-surface"]
+  },
+  {
+    "id": "blank-cd",
+    "kind": "material",
+    "name": { "da": "Tom CD", "en": "Blank CD" },
+    "tags": ["media"],
+    "affordances": ["carries-audio"]
+  },
+  {
+    "id": "paper",
+    "kind": "material",
+    "name": { "da": "Papir", "en": "Paper" },
+    "tags": ["print"],
+    "affordances": ["printable-surface"]
+  },
+  {
+    "id": "card-stock",
+    "kind": "material",
+    "name": { "da": "Karton", "en": "Card stock" },
+    "tags": ["print"],
+    "affordances": ["printable-surface"]
+  },
+  {
+    "id": "envelope",
+    "kind": "material",
+    "name": { "da": "Konvolut", "en": "Envelope" },
+    "tags": ["container", "print"],
+    "affordances": ["hides-things"]
+  },
+  {
+    "id": "lego-bricks",
+    "kind": "material",
+    "name": { "da": "Lego-klodser", "en": "Lego bricks" },
+    "tags": ["toy", "building"],
+    "affordances": ["can-be-arranged", "casts-shadows"]
+  },
+  {
+    "id": "torch",
+    "kind": "material",
+    "name": { "da": "Lommelygte", "en": "Torch" },
+    "tags": ["light"],
+    "affordances": ["casts-shadows"]
+  },
+  {
+    "id": "chessboard",
+    "kind": "material",
+    "name": { "da": "Skakbræt med brikker", "en": "Chessboard with pieces" },
+    "tags": ["game"],
+    "affordances": ["can-be-arranged", "encodes-word"]
+  },
+  {
+    "id": "usb-stick",
+    "kind": "material",
+    "name": { "da": "USB-stik", "en": "USB stick" },
+    "tags": ["electronics", "media"],
+    "affordances": ["carries-data"]
+  },
+  {
+    "id": "microcomputer",
+    "kind": "material",
+    "name": { "da": "Mikrocomputer (for eksempel micro:bit)", "en": "Micro-computer (for example a micro:bit)" },
+    "tags": ["electronics"],
+    "affordances": ["holds-code", "runs-program"]
+  },
+  {
+    "id": "adhesive-tape",
+    "kind": "material",
+    "name": { "da": "Tape", "en": "Adhesive tape" },
+    "tags": ["supplies"],
+    "affordances": []
+  },
+  {
+    "id": "marker-pen",
+    "kind": "material",
+    "name": { "da": "Tusch", "en": "Marker pen" },
+    "tags": ["supplies"],
+    "affordances": []
+  }
+]

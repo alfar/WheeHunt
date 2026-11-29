@@ -15,6 +15,7 @@ See [docs/design.md](docs/design.md) for the vision, the domain model and the de
 | `tests/WheeHunts.Domain.Tests` | xUnit unit tests for the domain. |
 | `tests/Access.Domain.Tests` | xUnit unit tests for the Access domain (email, password policy, user). |
 | `tests/WheeHunts.Api.Tests` | xUnit API tests against a real PostgreSQL in a Testcontainers container (needs Docker). |
+| `catalogue` | The material and recipe catalogue (JSON). Copied next to the API and validated at startup; an invalid file stops the host. See "Catalogue" below. |
 | `docs` | Design documents. |
 | `reference` | Your earlier hunts. Git-ignored: it contains personal data. |
 
@@ -49,6 +50,8 @@ A parent (signed in) authors a plan, turns it into a hunt, and starts a game. Ki
 ```
 # Author the content (each call replaces the whole document and is validated; errors name the path)
 PUT  /api/blueprints/{id}/scenes/{sceneId}/blocks    [ {id, type, config, visibleWhen?}, ... ]   types: text, image, hint-card, morse-lamp (display); code-word, sequence-memory, wire-cut, colour-match (interactive)
+PUT  /api/blueprints/{id}/scenes/{sceneId}/setup-blocks   [ {id, section, type, config}, ... ]   for the parent only; section: setup | runbook | reset; types: text, image
+POST /api/blueprints/{id}/scenes/{sceneId}/recipes   { recipeId, language? }      copies a catalogue recipe into the scene's setup blocks
 PUT  /api/blueprints/{id}/characters                 [ {id, name, attributes?}, ... ]
 PUT  /api/blueprints/{id}/rules                      { stateDefaults?, interactions }
 
@@ -71,6 +74,25 @@ PUT  /api/play/character                             { characterId }
 
 See [docs/design.md](docs/design.md) section 3.7 for the decisions behind this. Joining is rate limited per client
 address (`Play:JoinPermitsPerMinute`, default 20).
+
+## Catalogue
+
+Physical puzzle ideas, as files in `catalogue/`. Read-only for authors, signed in:
+
+```
+GET /api/catalogue/materials          materials and tools, named in the request language
+GET /api/catalogue/recipes            recipe summaries (age, prep time, materials, tools, what it yields)
+GET /api/catalogue/recipes/{id}       one recipe with its content blocks in the request language
+```
+
+- `catalogue/materials/*.json`: each file is an array of `{ id, kind: "material" | "tool", name, tags, affordances, notes? }`.
+- `catalogue/recipes/<id>.json`: one recipe per file, named after its id. Its `content` holds setup blocks per language
+  (`da` required; every language must have the same block ids, sections and types).
+- Text is `{ "da": "...", "en": "..." }`. Danish is the default and the fallback.
+- A recipe is **copied** into a scene by the `recipes` endpoint above; the copy is edited like any other content.
+- Setup blocks never reach players: they are a separate list from the scene's `blocks`.
+- To add a recipe, add the file; `CatalogueTests` validates the shipped catalogue (both languages, all three sections).
+  The path can be overridden with the `Catalogue:Path` setting.
 
 ## Localisation
 

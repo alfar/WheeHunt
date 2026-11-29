@@ -1,0 +1,28 @@
+{
+  "id": "printed-cipher-table",
+  "name": { "da": "Kodetabel på papir", "en": "Printed cipher table" },
+  "summary": { "da": "En trykt tabel med alfabetet og en kode, som børnene bruger til at tyde en besked.", "en": "A printed table with the alphabet and a code that the children use to decode a message." },
+  "ageMin": 7,
+  "ageMax": 14,
+  "prepMinutes": 20,
+  "materials": [
+    { "id": "paper", "quantity": 2 }
+  ],
+  "tools": ["printer", "scissors"],
+  "yields": "code-word",
+  "reusable": true,
+  "content": {
+    "da": [
+      { "id": "print", "section": "setup", "type": "text", "config": { "text": "Print tabellen med det danske alfabet (æ, ø og å er med) og den kodede besked. Tjek, at tabellen dækker alle bogstaverne i beskeden, også w, hvis den bruger det." } },
+      { "id": "place", "section": "setup", "type": "text", "config": { "text": "Lad tabellen ligge sammen med beskeden, eller gem dem hver for sig, hvis det er en del af opgaven." } },
+      { "id": "run", "section": "runbook", "type": "text", "config": { "text": "Børnene tyder beskeden og skriver ordet i appen. Hjælp i trin: 1) forklar, hvordan tabellen læses, 2) tyd det første bogstav sammen med dem, 3) sig ordet." } },
+      { "id": "reset", "section": "reset", "type": "text", "config": { "text": "Saml arkene, og print nye, hvis der er skrevet på dem." } }
+    ],
+    "en": [
+      { "id": "print", "section": "setup", "type": "text", "config": { "text": "Print the table with the Danish alphabet (æ, ø and å included) and the coded message. Check that the table covers every letter in the message, w too if it uses one." } },
+      { "id": "place", "section": "setup", "type": "text", "config": { "text": "Leave the table with the message, or hide them separately if that is part of the task." } },
+      { "id": "run", "section": "runbook", "type": "text", "config": { "text": "The children decode the message and enter the word in the app. Help in steps: 1) explain how the table is read, 2) decode the first letter with them, 3) tell them the word." } },
+      { "id": "reset", "section": "reset", "type": "text", "config": { "text": "Collect the sheets and print new ones if they have been written on." } }
+    ]
+  }
+}

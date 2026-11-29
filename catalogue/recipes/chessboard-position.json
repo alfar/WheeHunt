@@ -1,0 +1,26 @@
+{
+  "id": "chessboard-position",
+  "name": { "da": "Skakbræt med en stilling", "en": "Chessboard position" },
+  "summary": { "da": "En stilling på et skakbræt, hvor markerede felter eller brikker danner et ord eller en kode.", "en": "A position on a chessboard where marked squares or pieces give a word or a code." },
+  "ageMin": 8,
+  "ageMax": 14,
+  "prepMinutes": 15,
+  "materials": [
+    { "id": "chessboard", "quantity": 1 },
+    { "id": "paper", "quantity": 1, "optional": true }
+  ],
+  "yields": "code-word",
+  "reusable": true,
+  "content": {
+    "da": [
+      { "id": "build", "section": "setup", "type": "text", "config": { "text": "Stil brikkerne, så stillingen giver ordet (for eksempel et bogstav pr. markeret felt), og tag et billede af den. Skriv ned, hvordan stillingen læses." } },
+      { "id": "run", "section": "runbook", "type": "text", "config": { "text": "Børnene aflæser stillingen. Antag ikke, at de kan skaknotation. Hjælp i trin: 1) fortæl, hvad der skal læses, 2) vis læseretningen, 3) sig ordet." } },
+      { "id": "reset", "section": "reset", "type": "text", "config": { "text": "Stil stillingen op igen efter billedet, og tæl brikkerne." } }
+    ],
+    "en": [
+      { "id": "build", "section": "setup", "type": "text", "config": { "text": "Set up the pieces so the position gives the word (for example one letter per marked square) and take a photo of it. Write down how to read the position." } },
+      { "id": "run", "section": "runbook", "type": "text", "config": { "text": "The children read the position. Do not assume they know chess notation. Help in steps: 1) tell them what to read, 2) show the reading direction, 3) tell them the word." } },
+      { "id": "reset", "section": "reset", "type": "text", "config": { "text": "Set the position up again from the photo and count the pieces." } }
+    ]
+  }
+}

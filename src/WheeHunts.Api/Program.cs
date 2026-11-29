@@ -5,6 +5,7 @@ using Access.Infrastructure;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using WheeHunts.Api;
+using WheeHunts.Api.Catalogue;
 using WheeHunts.Api.Endpoints;
 using WheeHunts.Api.Localization;
 using WheeHunts.Infrastructure;
@@ -16,6 +17,10 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Ad
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<DomainExceptionHandler>();
 builder.Services.AddSingleton(TimeProvider.System);
+
+// The material and recipe catalogue is read from files at startup; an invalid file stops the host.
+builder.Services.AddSingleton(sp =>
+    CatalogueLoader.Load(sp.GetRequiredService<IConfiguration>()["Catalogue:Path"] ?? CatalogueLoader.DefaultDirectory));
 
 // Danish is the default language; the request language comes from the Accept-Language header.
 var messages = MessageCatalogue.LoadEmbedded(typeof(Program).Assembly);
@@ -77,6 +82,7 @@ app.UseAuthorization();
 
 app.MapAccessEndpoints();
 app.MapBlueprintEndpoints();
+app.MapCatalogueEndpoints();
 app.MapHuntEndpoints();
 app.MapPlayEndpoints();
 

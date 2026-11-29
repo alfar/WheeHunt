@@ -59,6 +59,7 @@ public sealed class MigrationTests : IAsyncLifetime
 
         // Existing rows get valid, empty content (an empty string is not valid jsonb).
         Assert.Equal("[]", await Scalar<string>(db, $"""SELECT "BlocksJson"::text AS "Value" FROM scenes WHERE "Id" = '{kept1}'"""));
+        Assert.Equal("[]", await Scalar<string>(db, $"""SELECT "SetupBlocksJson"::text AS "Value" FROM scenes WHERE "Id" = '{kept1}'"""));
         Assert.Equal("[]", await Scalar<string>(db, $"""SELECT "CharactersJson"::text AS "Value" FROM blueprints WHERE "Id" = '{blueprint}'"""));
         Assert.Equal("{}", await Scalar<string>(db, $"""SELECT "RulesJson"::text AS "Value" FROM blueprints WHERE "Id" = '{blueprint}'"""));
 

@@ -70,6 +70,9 @@ internal sealed class SceneConfiguration : IEntityTypeConfiguration<Scene>
         builder.Property(s => s.BlocksJson).HasColumnType("jsonb").IsRequired();
         builder.Ignore(s => s.Blocks);
 
+        builder.Property(s => s.SetupBlocksJson).HasColumnType("jsonb").IsRequired();
+        builder.Ignore(s => s.SetupBlocks);
+
         // Stored as text so the database stays readable and reordering the enum cannot corrupt data.
         builder.Property(s => s.Medium).HasConversion<string>().HasMaxLength(20).IsRequired();
     }

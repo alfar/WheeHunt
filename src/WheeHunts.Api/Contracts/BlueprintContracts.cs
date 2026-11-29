@@ -13,11 +13,15 @@ public sealed record ConnectionEnforcedRequest(bool Enforced);
 
 public sealed record StartSceneRequest(Guid SceneId);
 
-/// <summary>A Scene. <see cref="Blocks"/> is the layout: an array of content blocks (see the block types).</summary>
-public sealed record SceneDto(Guid Id, string Title, string? Description, SceneMedium Medium, string? Place, JsonElement Blocks)
+/// <summary>
+/// A Scene, as the author sees it. <see cref="Blocks"/> is the layout players see: an array of content blocks.
+/// <see cref="SetupBlocks"/> is for the parent only (setup manual, run book, reset checklist).
+/// </summary>
+public sealed record SceneDto(
+    Guid Id, string Title, string? Description, SceneMedium Medium, string? Place, JsonElement Blocks, JsonElement SetupBlocks)
 {
     public static SceneDto From(Scene scene) =>
-        new(scene.Id, scene.Title, scene.Description, scene.Medium, scene.Place, Raw(scene.BlocksJson));
+        new(scene.Id, scene.Title, scene.Description, scene.Medium, scene.Place, Raw(scene.BlocksJson), Raw(scene.SetupBlocksJson));
 
     internal static JsonElement Raw(string json)
     {

@@ -1,0 +1,45 @@
+[
+  {
+    "id": "printer",
+    "kind": "tool",
+    "name": { "da": "Printer", "en": "Printer" },
+    "tags": ["print"],
+    "affordances": ["prints"]
+  },
+  {
+    "id": "scissors",
+    "kind": "tool",
+    "name": { "da": "Saks", "en": "Scissors" },
+    "tags": ["cutting"],
+    "affordances": []
+  },
+  {
+    "id": "drill",
+    "kind": "tool",
+    "name": { "da": "Boremaskine", "en": "Drill" },
+    "tags": ["power-tool"],
+    "affordances": [],
+    "notes": { "da": "Kun voksne bruger den.", "en": "Adults only." }
+  },
+  {
+    "id": "glue",
+    "kind": "tool",
+    "name": { "da": "Lim", "en": "Glue" },
+    "tags": ["supplies"],
+    "affordances": []
+  },
+  {
+    "id": "cd-burner",
+    "kind": "tool",
+    "name": { "da": "Computer med cd-brænder", "en": "Computer with a CD burner" },
+    "tags": ["electronics"],
+    "affordances": ["burns-cd"]
+  },
+  {
+    "id": "smartphone",
+    "kind": "tool",
+    "name": { "da": "Smartphone til at teste QR-koder", "en": "Smartphone for testing QR codes" },
+    "tags": ["electronics"],
+    "affordances": ["scans-qr"]
+  }
+]
