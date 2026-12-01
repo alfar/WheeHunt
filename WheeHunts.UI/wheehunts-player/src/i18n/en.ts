@@ -1,0 +1,40 @@
+import type { da } from './da'
+
+export const en: Record<keyof typeof da, string> = {
+  'app.name': 'WheeHunts',
+
+  'join.title': 'Join the hunt',
+  'join.help': 'Type the code the grown-up reads out.',
+  'join.code': 'Game code',
+  'join.button': 'Start',
+  'join.joining': 'Joining the hunt...',
+  'join.pendingCard': 'You scanned a card. Type the game code to open it.',
+
+  'game.noScene': 'Scan a card to get started.',
+  'game.cardCode': 'Code on the card',
+  'game.openCard': 'Open card',
+  'game.leave': 'Leave the game',
+  'game.ended': 'The game is over. Thanks for playing!',
+  'game.offline': 'No connection. Trying again...',
+
+  'character.pick': 'Who do you want to be?',
+  'character.playing': 'You are {name}',
+  'character.change': 'Change role',
+
+  'items.carrying': 'You are carrying',
+  'items.here': 'Lying here',
+  'items.nothing': 'Nothing',
+  'items.take': 'Take',
+  'items.drop': 'Drop',
+
+  'journal.title': 'Found so far',
+
+  'puzzle.submit': 'Answer',
+  'puzzle.answer': 'Your answer',
+  'puzzle.solved': 'Solved!',
+  'puzzle.feedback.wrong': 'That is not right. Try again.',
+  'puzzle.feedback.other': 'Try again.',
+
+  'block.unsupported': 'This puzzle cannot be shown in this version of the app yet.',
+  'morse.lamp': 'Lamp',
+}
