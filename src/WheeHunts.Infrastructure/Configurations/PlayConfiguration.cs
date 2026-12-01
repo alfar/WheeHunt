@@ -38,6 +38,8 @@ internal sealed class EntryPointConfiguration : IEntityTypeConfiguration<EntryPo
         builder.Property<Guid>("HuntId"); // required, so removing a card from a Hunt deletes it
         builder.Property(e => e.Token).HasMaxLength(64).IsRequired();
         builder.HasIndex(e => e.Token).IsUnique();
+        builder.Property(e => e.Code).HasMaxLength(16).IsRequired();
+        builder.HasIndex("HuntId", nameof(EntryPoint.Code)).IsUnique(); // unique within a hunt
 
         // Deleting a Scene also retires its printed card.
         builder.HasOne<Scene>().WithMany().HasForeignKey(e => e.SceneId).OnDelete(DeleteBehavior.Cascade);

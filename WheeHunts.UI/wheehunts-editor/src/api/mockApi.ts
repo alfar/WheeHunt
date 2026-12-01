@@ -59,7 +59,7 @@ export function createMockApi(options: MockApiOptions = {}): Api {
   const hunt = (hid: string) => hunts.get(hid) ?? (() => { throw notFound() })()
   const touch = (b: Blueprint) => { b.updatedAt = now(); return structuredClone(b) }
   const cards = (b: Blueprint, existing: Hunt['entryPoints'] = []) =>
-    b.scenes.map((s) => existing.find((e) => e.sceneId === s.id) ?? { id: id(), sceneId: s.id, sceneTitle: s.title, token: id().replaceAll('-', '') })
+    b.scenes.map((s) => existing.find((e) => e.sceneId === s.id) ?? { id: id(), sceneId: s.id, sceneTitle: s.title, token: id().replaceAll('-', ''), code: id().replaceAll('-', '').slice(0, 8).toUpperCase() })
 
   return {
     async me() { await wait(); return user },

@@ -4,6 +4,7 @@ import { useApi } from '../../api/ApiContext'
 import type { Session } from '../../api/types'
 import { Button, Card, ConfirmButton, ErrorBanner, Loading, SectionTitle, TextInput } from '../../components/ui'
 import { joinLink, readPlayerUrl, savePlayerUrl } from '../../playerUrl'
+import { formatCode } from '../print/derive'
 import { useAction } from '../../hooks/useAction'
 import { useLoad } from '../../hooks/useLoad'
 import { useT } from '../../i18n/I18n'
@@ -61,6 +62,11 @@ export function HuntPage({ huntId }: { huntId: string }) {
       </div>
 
       <div>
+        <SectionTitle action={<Link to={`/hunts/${huntId}/print`} className="rounded-md bg-teal-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-800">{t('common.open')}</Link>}>{t('hunt.print')}</SectionTitle>
+        <p className="text-sm text-slate-600">{t('hunt.printHelp')}</p>
+      </div>
+
+      <div>
         <SectionTitle action={
           <Button disabled={action.busy} onClick={() => void action.run(async () => { await api.syncEntryPoints(huntId); hunt.reload() })}>
             {t('hunt.sync')}
@@ -72,6 +78,7 @@ export function HuntPage({ huntId }: { huntId: string }) {
             <thead>
               <tr className="border-b border-slate-200 text-slate-500">
                 <th className="py-1 pr-4 font-medium">{t('plan.scenes')}</th>
+                <th className="py-1 pr-4 font-medium">{t('hunt.code')}</th>
                 <th className="py-1 font-medium">{t('hunt.token')}</th>
               </tr>
             </thead>
@@ -79,6 +86,7 @@ export function HuntPage({ huntId }: { huntId: string }) {
               {data.entryPoints.map((card) => (
                 <tr key={card.id} className="border-b border-slate-100 last:border-0">
                   <td className="py-1.5 pr-4">{card.sceneTitle}</td>
+                  <td className="py-1.5 pr-4 font-mono text-xs font-bold tracking-widest">{formatCode(card.code)}</td>
                   <td className="py-1.5 font-mono text-xs">{card.token}</td>
                 </tr>
               ))}

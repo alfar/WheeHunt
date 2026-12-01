@@ -64,13 +64,32 @@ POST /api/sessions/{id}/end
 # A kid's phone
 POST /api/play/join                                  { joinCode }  -> { deviceToken, view }
 GET  /api/play/session                               the view; send If-None-Match to poll cheaply (304)
-POST /api/play/open                                  { token }                  scan a card
+POST /api/play/open                                  { token }                  scan a card, or type its short code (ABCD-EFGH)
 POST /api/play/puzzles/{blockId}/attempt             { input }
 POST /api/play/items/take | drop                     { item, count? }
 POST /api/play/items/use                             { item, puzzleId | sceneId }
 PUT  /api/play/character                             { characterId }
 # every call after joining sends:  Authorization: Device <deviceToken>
 ```
+
+Each card has a `token` (goes into the QR) and a short `code` (printed next to it, for when scanning fails). The code is
+unique within a hunt and only works for a phone that has joined a game on that hunt.
+
+### Printables
+
+The editor has print pages at `#/hunts/<id>/print` (opened from the hunt page). They are plain HTML laid out for A4
+and printed with the browser's print dialog (100% scale, no headers or footers); there is no server-side PDF. They
+are built from the plan and the hunt in the editor, so nothing extra is stored:
+
+| Page | What |
+|---|---|
+| `print/test` | QR codes in three sizes and a 5 cm ruler: check your printer and phone first |
+| `print/cards` | one QR card per scene, with the typed code |
+| `print/fragments/<sceneId>` | one scene's QR cut into 4, 6 or 9 pieces, plus a page for you with the assembled code and a piece map |
+| `print/companions` | sheets for the children: a cutting manual for every `wire-cut` puzzle, and a Morse chart |
+| `print/setup` | setup manual: print, build, place, check |
+| `print/runbook` | run book in game order, with answers (parent only) |
+| `print/reset` | reset checklist |
 
 See [docs/design.md](docs/design.md) section 3.7 for the decisions behind this. Joining is rate limited per client
 address (`Play:JoinPermitsPerMinute`, default 20).

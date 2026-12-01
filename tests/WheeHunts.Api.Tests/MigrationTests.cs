@@ -79,6 +79,35 @@ public sealed class MigrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Upgrading_gives_cards_that_were_already_printed_a_distinct_typeable_code()
+    {
+        await using var db = NewContext();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261129001350_SetupBlocks", TestContext.Current.CancellationToken);
+
+        var (blueprint, owner, hunt) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var scenes = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid()).ToList();
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO blueprints ("Id","OwnerId","Title","CreatedAt","UpdatedAt") VALUES ({blueprint},{owner},'Old plan', now(), now());
+            INSERT INTO hunts ("Id","OwnerId","BlueprintId","Name","CreatedAt","UpdatedAt") VALUES ({hunt},{owner},{blueprint},'Old hunt', now(), now());
+            """, TestContext.Current.CancellationToken);
+        foreach (var (scene, i) in scenes.Select((s, i) => (s, i)))
+        {
+            var token = $"token-{i}";
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO scenes ("Id","Title","Medium","BlueprintId") VALUES ({scene},'Scene','Virtual',{blueprint});
+                INSERT INTO entry_points ("Id","SceneId","Token","HuntId") VALUES ({Guid.NewGuid()},{scene},{token},{hunt});
+                """, TestContext.Current.CancellationToken);
+        }
+
+        await migrator.MigrateAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(5, await Scalar<int>(db, """SELECT COUNT(DISTINCT "Code")::int AS "Value" FROM entry_points"""));
+        Assert.Equal(0, await Scalar<int>(db, """SELECT COUNT(*)::int AS "Value" FROM entry_points WHERE "Code" !~ '^[0-9A-F]{{8}}$'"""));
+        Assert.Equal(5, (await db.Set<WheeHunts.Domain.Hunts.EntryPoint>().ToListAsync(TestContext.Current.CancellationToken)).Count);
+    }
+
+    [Fact]
     public async Task Upgrading_an_empty_database_works()
     {
         await using var db = NewContext();

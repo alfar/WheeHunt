@@ -6,6 +6,7 @@ import { AppShell } from './components/AppShell'
 import { Loading } from './components/ui'
 import { AuthPage } from './features/auth/AuthPage'
 import { HuntPage } from './features/hunts/HuntPage'
+import { PrintRoutes } from './features/print/PrintApp'
 import { PlanListPage } from './features/plans/PlanListPage'
 import { PlanPage } from './features/plans/PlanPage'
 import { ScenePage } from './features/scene/ScenePage'
@@ -42,6 +43,16 @@ function Editor() {
     navigate('/')
   }
 
+  // The print pages are plain paper: no navigation around them. Not signed in, they fall back to the sign-in page.
+  const [first, id, third, doc, extra] = useRoute()
+  if (user && first === 'hunts' && id && third === 'print') {
+    return (
+      <ApiProvider api={api}>
+        <PrintRoutes huntId={id} doc={doc} extra={extra} />
+      </ApiProvider>
+    )
+  }
+
   return (
     <ApiProvider api={api}>
       <AppShell user={user ?? null} onSignOut={() => void signOut()}>
@@ -51,7 +62,7 @@ function Editor() {
   )
 }
 
-/** Routes: / (plans), /plans/:id, /plans/:id/scenes/:sceneId, /hunts/:id */
+/** Routes: / (plans), /plans/:id, /plans/:id/scenes/:sceneId, /hunts/:id (and /hunts/:id/print[/:doc[/:sceneId]], see Editor) */
 export function Routes() {
   const [first, id, third, sceneId] = useRoute()
 

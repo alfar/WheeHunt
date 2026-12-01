@@ -13,11 +13,12 @@ public sealed class EntryPoint
     // Required by EF Core.
     private EntryPoint() { }
 
-    internal EntryPoint(Guid id, Guid sceneId, string token)
+    internal EntryPoint(Guid id, Guid sceneId, string token, string code)
     {
         Id = id;
         SceneId = sceneId;
         Token = token;
+        Code = code;
     }
 
     public Guid Id { get; private set; }
@@ -25,12 +26,35 @@ public sealed class EntryPoint
     public Guid SceneId { get; private set; }
 
     public string Token { get; private set; } = null!;
+
+    /// <summary>
+    /// A short code to type when the QR will not scan (printed on the card and on fragment sheets). Unique
+    /// within the Hunt only, and only usable by a phone that has joined a game on that Hunt.
+    /// </summary>
+    public string Code { get; private set; } = null!;
 }
 
 public static class EntryTokens
 {
     /// <summary>A new URL-safe random token (22 characters).</summary>
     public static string Generate() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(16));
+}
+
+public static class EntryCodes
+{
+    public const int Length = 8;
+
+    /// <summary>No 0/O, 1/I/L, so a code read off paper cannot be mistyped.</summary>
+    private const string Alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+    public static string Generate() => RandomNumberGenerator.GetString(Alphabet, Length);
+
+    /// <summary>What a person typed, reduced to the form stored: upper case, without spaces or dashes.</summary>
+    public static string Normalise(string? typed) =>
+        string.Concat((typed ?? "").Where(c => !char.IsWhiteSpace(c) && c != '-')).ToUpperInvariant();
+
+    /// <summary>The code as printed, in two groups of four: ABCD-EFGH.</summary>
+    public static string Format(string code) => code.Length == Length ? $"{code[..4]}-{code[4..]}" : code;
 }
 
 /// <summary>
@@ -94,7 +118,14 @@ public sealed class Hunt
         var added = 0;
         foreach (var scene in blueprint.Scenes.Where(s => _entryPoints.All(e => e.SceneId != s.Id)))
         {
-            _entryPoints.Add(new EntryPoint(Guid.CreateVersion7(), scene.Id, EntryTokens.Generate()));
+            string code;
+            do
+            {
+                code = EntryCodes.Generate();
+            }
+            while (_entryPoints.Any(e => e.Code == code));
+
+            _entryPoints.Add(new EntryPoint(Guid.CreateVersion7(), scene.Id, EntryTokens.Generate(), code));
             added++;
         }
 

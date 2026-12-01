@@ -38,6 +38,11 @@ internal sealed class PlayScenario
 
     public string BoxCard => Cards[BoxId];
 
+    /// <summary>The short code typed when a card will not scan, per scene.</summary>
+    public Dictionary<Guid, string> Codes { get; } = [];
+
+    public string HallCode => Codes[HallId];
+
     public static async Task<PlayScenario> CreateAsync(ApiFactory factory, bool twoCharacters = false, bool startSession = true)
     {
         var s = new PlayScenario(factory) { Parent = await factory.CreateAuthorClientAsync("Mette") };
@@ -100,9 +105,11 @@ internal sealed class PlayScenario
     public void ReadCards(JsonElement hunt)
     {
         Cards.Clear();
+        Codes.Clear();
         foreach (var entry in hunt.GetProperty("entryPoints").EnumerateArray())
         {
             Cards[entry.GetProperty("sceneId").GetGuid()] = entry.GetProperty("token").GetString()!;
+            Codes[entry.GetProperty("sceneId").GetGuid()] = entry.GetProperty("code").GetString()!;
         }
     }
 

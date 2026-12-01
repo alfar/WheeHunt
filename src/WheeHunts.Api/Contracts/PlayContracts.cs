@@ -9,7 +9,8 @@ namespace WheeHunts.Api.Contracts;
 public sealed record HuntRequest(Guid BlueprintId, string? Name);
 
 /// <summary>One card to print: the token goes into the QR code or URL (design document section 7.4).</summary>
-public sealed record EntryPointDto(Guid Id, Guid SceneId, string SceneTitle, string Token);
+/// <summary><see cref="Code"/> is the short code to type when the QR will not scan, as stored (ABCDEFGH).</summary>
+public sealed record EntryPointDto(Guid Id, Guid SceneId, string SceneTitle, string Token, string Code);
 
 public sealed record HuntSummaryDto(Guid Id, Guid BlueprintId, string Name, int EntryPointCount, DateTimeOffset UpdatedAt);
 
@@ -22,7 +23,7 @@ public sealed record HuntDto(
             hunt.BlueprintId,
             hunt.Name,
             hunt.EntryPoints
-                .Select(e => new EntryPointDto(e.Id, e.SceneId, sceneTitles.GetValueOrDefault(e.SceneId, ""), e.Token))
+                .Select(e => new EntryPointDto(e.Id, e.SceneId, sceneTitles.GetValueOrDefault(e.SceneId, ""), e.Token, e.Code))
                 .OrderBy(e => e.SceneTitle, StringComparer.CurrentCulture)
                 .ToList(),
             hunt.CreatedAt,

@@ -192,6 +192,47 @@ public class PlayApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
     [Theory]
     [InlineData("")]
+    [InlineData(" - ")]
+    public async Task A_typed_code_opens_the_same_scene_as_the_card(string noise)
+    {
+        var s = await PlayScenario.CreateAsync(factory);
+        var phone = await s.JoinAsync();
+
+        // Typed in lower case with a dash and spaces, the way a person copies it off paper.
+        var typed = s.HallCode.ToLowerInvariant().Insert(4, "-") + noise.Trim();
+        var response = await phone.Open($" {typed} ");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var view = View(JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct)).RootElement);
+        Assert.Equal(["intro", "gate"], Phone.BlockIds(view));
+    }
+
+    [Fact]
+    public async Task A_code_from_another_hunt_is_not_found_even_when_it_is_valid_there()
+    {
+        var mine = await PlayScenario.CreateAsync(factory);
+        var other = await PlayScenario.CreateAsync(factory);
+        var phone = await mine.JoinAsync();
+
+        var response = await phone.Open(other.HallCode);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("play.entry.unknown", await Code(response));
+    }
+
+    [Fact]
+    public async Task The_code_needs_a_joined_phone_like_the_token_does()
+    {
+        var s = await PlayScenario.CreateAsync(factory);
+        using var stranger = factory.CreateClient();
+
+        var response = await stranger.PostAsJsonAsync("/api/play/open", new { token = s.HallCode }, Ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("")]
     [InlineData("nope")]
     [InlineData("AAAAAAAAAAAAAAAAAAAAAA")]
     public async Task An_unknown_card_is_not_found(string card)

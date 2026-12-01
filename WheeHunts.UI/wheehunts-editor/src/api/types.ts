@@ -23,6 +23,16 @@ export interface TextBlockConfig {
   style?: 'body' | 'heading' | 'hint'
 }
 
+export type SetupSection = 'setup' | 'runbook' | 'reset'
+
+/** Content for the parent only, never shown to players: a step of the setup manual, run book or reset list. */
+export interface SetupBlock {
+  id: string
+  section: SetupSection
+  type: string
+  config: Record<string, unknown>
+}
+
 export interface Scene {
   id: string
   title: string
@@ -30,7 +40,7 @@ export interface Scene {
   medium: SceneMedium
   place: string | null
   blocks: Block[]
-  setupBlocks: unknown[]
+  setupBlocks: SetupBlock[]
 }
 
 export interface SceneInput {
@@ -78,7 +88,10 @@ export interface EntryPoint {
   id: string
   sceneId: string
   sceneTitle: string
+  /** Goes into the QR code. */
   token: string
+  /** Short code to type when the QR will not scan, as stored (8 characters, no dash). */
+  code: string
 }
 
 export interface HuntSummary {

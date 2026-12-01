@@ -142,6 +142,11 @@ namespace WheeHunts.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<Guid>("HuntId")
                         .HasColumnType("uuid");
 
@@ -155,11 +160,12 @@ namespace WheeHunts.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("HuntId");
-
                     b.HasIndex("SceneId");
 
                     b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.HasIndex("HuntId", "Code")
                         .IsUnique();
 
                     b.ToTable("entry_points", (string)null);

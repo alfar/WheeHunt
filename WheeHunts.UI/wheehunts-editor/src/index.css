@@ -1,5 +1,18 @@
 @import "tailwindcss";
 
+/* Printed documents: A4 with the printer's own margin removed, so the sizes in mm are the sizes on paper. */
+@page {
+  size: A4;
+  margin: 10mm;
+}
+
+@media print {
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
 body {
   margin: 0;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;

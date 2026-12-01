@@ -93,6 +93,34 @@ public class HuntTests
 
         Assert.Equal(1000, tokens.Distinct().Count());
     }
+
+    [Fact]
+    public void Every_entry_point_has_a_short_code_that_is_unique_in_the_hunt_and_never_changes()
+    {
+        var f = new PlayFixtures();
+        var hunt = Hunt.Create(f.Blueprint, null, T0);
+        var codes = hunt.EntryPoints.ToDictionary(e => e.SceneId, e => e.Code);
+
+        Assert.All(hunt.EntryPoints, e => Assert.Matches("^[A-HJKMNP-Z2-9]{8}$", e.Code)); // no 0, O, 1, I or L
+        Assert.Equal(hunt.EntryPoints.Count, hunt.EntryPoints.Select(e => e.Code).Distinct().Count());
+
+        f.Blueprint.AddScene("Loftet", null, SceneMedium.Virtual, null, T0);
+        hunt.SyncEntryPoints(f.Blueprint, T0.AddMinutes(1));
+
+        Assert.All(codes, c => Assert.Equal(c.Value, hunt.EntryPoints.Single(e => e.SceneId == c.Key).Code));
+        Assert.Equal(3, hunt.EntryPoints.Select(e => e.Code).Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData("abcd-efgh", "ABCDEFGH")]
+    [InlineData("  ab cd  EF-gh ", "ABCDEFGH")]
+    [InlineData("", "")]
+    [InlineData(null, "")]
+    public void A_typed_code_is_normalised_and_printed_in_two_groups(string? typed, string expected)
+    {
+        Assert.Equal(expected, EntryCodes.Normalise(typed));
+        Assert.Equal("ABCD-EFGH", EntryCodes.Format("ABCDEFGH"));
+    }
 }
 
 public class TokenTests

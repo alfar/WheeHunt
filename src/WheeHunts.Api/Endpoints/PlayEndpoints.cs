@@ -100,18 +100,22 @@ public static class PlayEndpoints
     private static async Task<IResult> OpenScene(
         OpenSceneRequest request, HttpContext http, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct)
     {
-        var token = request.Token ?? "";
-        var entry = token.Length is 0 or > 64
-            ? null
+        // What arrives is either the token from a scanned QR or the short code typed from a card. A code is only
+        // unique within its Hunt, so every candidate is loaded and the one in this game's Hunt is picked below.
+        var token = (request.Token ?? "").Trim();
+        var code = EntryCodes.Normalise(token);
+        var candidates = token.Length is 0 or > 64
+            ? []
             : await db.Set<EntryPoint>().AsNoTracking()
-                .Where(e => e.Token == token)
+                .Where(e => e.Token == token || e.Code == code)
                 .Select(e => new { e.SceneId, HuntId = EF.Property<Guid>(e, "HuntId") })
-                .FirstOrDefaultAsync(ct);
+                .ToListAsync(ct);
 
         return await Act(http, db, clock, ct, (session, device, now) =>
         {
             // A card from another hunt is the same as no card at all.
-            if (entry is null || entry.HuntId != session.HuntId)
+            var entry = candidates.FirstOrDefault(e => e.HuntId == session.HuntId);
+            if (entry is null)
             {
                 throw new DomainException("play.entry.unknown", "That code does not belong to this game.", kind: DomainErrorKind.NotFound);
             }
