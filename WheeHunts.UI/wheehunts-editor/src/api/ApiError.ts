@@ -1,0 +1,29 @@
+/**
+ * A problem response from the server. `code` is the stable error code, `detail` is already localised for the
+ * request language, and `parameters.path` (for invalid content) points at the offending element, for example
+ * `$[1].text`.
+ */
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: string | null
+  readonly parameters: Record<string, unknown>
+
+  constructor(status: number, code: string | null, detail: string, parameters: Record<string, unknown> = {}) {
+    super(detail)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+    this.parameters = parameters
+  }
+
+  get path(): string | null {
+    const path = this.parameters.path
+    return typeof path === 'string' ? path : null
+  }
+
+  /** The index of the block this error is about, when the path is `$[n]...`. */
+  get blockIndex(): number | null {
+    const match = this.path?.match(/^\$\[(\d+)\]/)
+    return match ? Number(match[1]) : null
+  }
+}

@@ -1,0 +1,77 @@
+import { ApiError } from './ApiError'
+import type { Api, Blueprint, CurrentUser, Hunt, Scene, Session } from './types'
+
+export interface HttpApiOptions {
+  /** Sent as Accept-Language so server messages come back in the UI language. */
+  getLanguage: () => string
+  /** Called when a request other than sign-in answers 401, so the app can show the sign-in page. */
+  onUnauthorized: () => void
+  baseUrl?: string
+}
+
+export function createHttpApi({ getLanguage, onUnauthorized, baseUrl = '' }: HttpApiOptions): Api {
+  async function request<T>(method: string, path: string, body?: unknown, allow401 = false): Promise<T> {
+    const response = await fetch(`${baseUrl}${path}`, {
+      method,
+      credentials: 'same-origin',
+      headers: {
+        'Accept-Language': getLanguage(),
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    })
+
+    if (response.ok) {
+      return (response.status === 204 ? undefined : await response.json()) as T
+    }
+
+    if (response.status === 401 && !allow401) {
+      onUnauthorized()
+    }
+
+    let problem: { detail?: string; code?: string; parameters?: Record<string, unknown> } = {}
+    try {
+      problem = await response.json()
+    } catch {
+      // not a problem document (a proxy error, for example)
+    }
+    throw new ApiError(response.status, problem.code ?? null, problem.detail ?? response.statusText, problem.parameters)
+  }
+
+  const bp = (id: string) => `/api/blueprints/${id}`
+
+  return {
+    async me() {
+      try {
+        return await request<CurrentUser>('GET', '/api/auth/me', undefined, true)
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) return null
+        throw e
+      }
+    },
+    login: (email, password) => request('POST', '/api/auth/login', { email, password }, true),
+    register: (email, displayName, password) => request('POST', '/api/auth/register', { email, displayName, password }, true),
+    logout: () => request('POST', '/api/auth/logout'),
+
+    listBlueprints: () => request('GET', '/api/blueprints'),
+    createBlueprint: (input) => request<Blueprint>('POST', '/api/blueprints', input),
+    getBlueprint: (id) => request<Blueprint>('GET', bp(id)),
+    updateBlueprint: (id, input) => request<Blueprint>('PUT', bp(id), input),
+    deleteBlueprint: (id) => request('DELETE', bp(id)),
+    setStartScene: (id, sceneId) => request<Blueprint>('PUT', `${bp(id)}/start-scene`, { sceneId }),
+
+    addScene: (id, input) => request<Scene>('POST', `${bp(id)}/scenes`, input),
+    updateScene: (id, sceneId, input) => request<Scene>('PUT', `${bp(id)}/scenes/${sceneId}`, input),
+    removeScene: (id, sceneId) => request('DELETE', `${bp(id)}/scenes/${sceneId}`),
+    setBlocks: (id, sceneId, blocks) => request<Scene>('PUT', `${bp(id)}/scenes/${sceneId}/blocks`, blocks),
+
+    listHunts: () => request('GET', '/api/hunts'),
+    createHunt: (blueprintId, name) => request<Hunt>('POST', '/api/hunts', { blueprintId, name }),
+    getHunt: (id) => request<Hunt>('GET', `/api/hunts/${id}`),
+    deleteHunt: (id) => request('DELETE', `/api/hunts/${id}`),
+    syncEntryPoints: (id) => request<Hunt>('POST', `/api/hunts/${id}/entry-points`),
+    listSessions: (huntId) => request<Session[]>('GET', `/api/hunts/${huntId}/sessions`),
+    startSession: (huntId) => request<Session>('POST', `/api/hunts/${huntId}/sessions`),
+    endSession: (sessionId) => request('POST', `/api/sessions/${sessionId}/end`),
+  }
+}

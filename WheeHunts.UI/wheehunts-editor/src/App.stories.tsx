@@ -1,0 +1,76 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useEffect, type ReactNode } from 'react'
+import { useApi } from './api/ApiContext'
+import { AppShell } from './components/AppShell'
+import { Loading } from './components/ui'
+import { AuthPage } from './features/auth/AuthPage'
+import { HuntPage } from './features/hunts/HuntPage'
+import { PlanListPage } from './features/plans/PlanListPage'
+import { PlanPage } from './features/plans/PlanPage'
+import { ScenePage } from './features/scene/ScenePage'
+import { sampleUser } from './api/mockApi'
+import { navigate } from './router'
+import { Routes } from './App'
+import { useState } from 'react'
+import type { Blueprint } from './api/types'
+
+// Whole pages running against the in-memory server. Each story starts from fresh sample data.
+
+const meta = { title: 'Pages/Editor' } satisfies Meta
+export default meta
+type Story = StoryObj<typeof meta>
+
+/** Signed in, with the real router: click through plans, scenes and hunts. */
+export const WholeEditor: Story = {
+  render: () => <Walkthrough />,
+}
+
+function Walkthrough() {
+  useEffect(() => { navigate('/') }, [])
+  return <AppShell user={sampleUser} onSignOut={() => {}}><Routes /></AppShell>
+}
+
+export const SignIn: Story = { render: () => <AuthPage onSignedIn={() => {}} /> }
+
+export const PlanList: Story = { render: () => <PlanListPage /> }
+
+function WithPlan({ children }: { children: (plan: Blueprint) => ReactNode }) {
+  const api = useApi()
+  const [plan, setPlan] = useState<Blueprint | null>(null)
+  useEffect(() => {
+    void api.listBlueprints().then(async (list) => setPlan(await api.getBlueprint(list[0].id)))
+  }, [api])
+  return plan ? <>{children(plan)}</> : <Loading />
+}
+
+export const PlanWithScenes: Story = {
+  render: () => <WithPlan>{(plan) => <PlanPage blueprintId={plan.id} />}</WithPlan>,
+}
+
+export const SceneAutosaves: Story = {
+  render: () => <WithPlan>{(plan) => <ScenePage blueprintId={plan.id} sceneId={plan.scenes[0].id} />}</WithPlan>,
+}
+
+/** The mock server rejects every block save, to see how an error appears next to the block. */
+export const SceneSaveFails: Story = {
+  parameters: { mockApi: { failBlocks: true } },
+  render: () => <WithPlan>{(plan) => <ScenePage blueprintId={plan.id} sceneId={plan.scenes[0].id} />}</WithPlan>,
+}
+
+export const HuntWithGame: Story = {
+  render: () => (
+    <WithPlan>{(plan) => <HuntLoader blueprintId={plan.id} />}</WithPlan>
+  ),
+}
+
+function HuntLoader({ blueprintId }: { blueprintId: string }) {
+  const api = useApi()
+  const [huntId, setHuntId] = useState<string | null>(null)
+  useEffect(() => {
+    void api.createHunt(blueprintId, null).then(async (hunt) => {
+      await api.startSession(hunt.id)
+      setHuntId(hunt.id)
+    })
+  }, [api, blueprintId])
+  return huntId ? <HuntPage huntId={huntId} /> : <Loading />
+}

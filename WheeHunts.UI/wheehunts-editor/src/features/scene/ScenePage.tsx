@@ -1,0 +1,76 @@
+import { useRef } from 'react'
+import { useApi } from '../../api/ApiContext'
+import type { Scene } from '../../api/types'
+import { ConfirmButton, ErrorBanner, Loading, SaveBar } from '../../components/ui'
+import { useAction } from '../../hooks/useAction'
+import { useAutosave } from '../../hooks/useAutosave'
+import { useLoad } from '../../hooks/useLoad'
+import { useT } from '../../i18n/I18n'
+import { Link, navigate } from '../../router'
+import { SceneEditor, toDraft, type SceneDraft } from './SceneEditor'
+
+const fieldsOf = ({ title, description, medium, place }: SceneDraft) => JSON.stringify({ title, description, medium, place })
+
+export function ScenePage({ blueprintId, sceneId }: { blueprintId: string; sceneId: string }) {
+  const api = useApi()
+  const t = useT()
+  const loaded = useLoad(() => api.getBlueprint(blueprintId), `${blueprintId}/${sceneId}`)
+
+  if (loaded.state === 'loading') return <Loading />
+  if (loaded.state === 'error') return <ErrorBanner error={loaded.error} title={t('common.loadFailed')} onRetry={loaded.reload} />
+
+  const scene = loaded.data.scenes.find((s) => s.id === sceneId)
+  if (!scene) return <p className="text-slate-600">404</p>
+
+  return (
+    <>
+      <Link to={`/plans/${blueprintId}`} className="text-sm text-teal-700 hover:underline">← {loaded.data.title}</Link>
+      <SceneForm key={scene.id} blueprintId={blueprintId} scene={scene} />
+    </>
+  )
+}
+
+function SceneForm({ blueprintId, scene }: { blueprintId: string; scene: Scene }) {
+  const api = useApi()
+  const t = useT()
+  const remove = useAction()
+
+  // What the server has, so a save only sends the part that changed.
+  const saved = useRef<SceneDraft>(toDraft(scene))
+
+  const { value, update, status, error, saveNow } = useAutosave<SceneDraft>(toDraft(scene), async (draft) => {
+    if (fieldsOf(draft) !== fieldsOf(saved.current)) {
+      const { title, description, medium, place } = draft
+      await api.updateScene(blueprintId, scene.id, { title, description, medium, place })
+      saved.current = { ...saved.current, title, description, medium, place }
+    }
+    if (JSON.stringify(draft.blocks) !== JSON.stringify(saved.current.blocks)) {
+      await api.setBlocks(blueprintId, scene.id, draft.blocks)
+      saved.current = { ...saved.current, blocks: draft.blocks }
+    }
+  })
+
+  return (
+    <div className="mt-2 flex flex-col gap-4">
+      <div className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-4 border-b border-slate-200 bg-slate-50/95 px-4 py-3 backdrop-blur">
+        <h1 className="truncate text-2xl font-bold text-slate-900">{value.title || t('common.untitled')}</h1>
+        <SaveBar status={status} onSave={() => void saveNow()} />
+      </div>
+
+      <SceneEditor draft={value} onChange={update} error={error} />
+
+      <div className="border-t border-slate-200 pt-4">
+        {remove.error && <ErrorBanner error={remove.error} />}
+        <ConfirmButton
+          disabled={remove.busy}
+          onConfirm={() => void remove.run(async () => {
+            await api.removeScene(blueprintId, scene.id)
+            navigate(`/plans/${blueprintId}`)
+          })}
+        >
+          {t('scene.delete')}
+        </ConfirmButton>
+      </div>
+    </div>
+  )
+}

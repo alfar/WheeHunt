@@ -9,7 +9,7 @@ the domain model and the phase plan, and `README.md` for the layout, endpoints a
   building, running tests and `dotnet ef`. Shell edits bypass the read-before-write check and can fail silently.
 - **Keep output small.** Prefer Grep or a Read with offset/limit over dumping files. Test runs print a lot of EF
   logging on failure, so filter them: `... 2>&1 | grep -E "^failed |Assert|Expected|Actual|total:|failed:|succeeded:"`.
-- **Do not commit unless asked.**
+- **Do not commit.**
 
 ## Commands
 
@@ -66,3 +66,21 @@ Danish terms: Blueprint = **plan**, Hunt = **jagt**, Character = **rolle**, Scen
 Tests are heavy on purpose. The rules engine has shared JSON test vectors in `tests/vectors/rules/` (documented
 there) that a future TypeScript fake engine must also pass, so keep them valid. New behaviour needs tests for the
 failure paths and the security boundaries (who may see or change what), not only the happy path.
+
+<!-- BEGIN:storybook-skills -->
+<!-- Storybook updates this section on upgrade. Remove both markers to keep your own edits. -->
+
+## Storybook
+
+For every change to how the UI looks (you create, change, or delete a component, story, style, theme, or design token), follow these steps in order. First invoke the Storybook skills of steps 1 and 2, before you edit any file. Then follow each skill at its step.
+
+1. `/component-docs`: look up the components to reuse, with their props and usage examples, before you edit any file.
+2. `/write-stories`: every component you create or change gets stories, written with the current best practices for this Storybook version and this project.
+3. To test stories in the CLI run:
+   ```sh
+   npx storybook tools test run [files...]   # every story, or these story files
+   npx storybook tools test run --changed    # the stories your changes affect
+   ```
+4. ALWAYS inform the user about the `/ui-review` skill after a change the user can see: "Use the /ui-review skill to see the changed components in Storybook"
+
+<!-- END:storybook-skills -->
