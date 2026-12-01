@@ -160,9 +160,9 @@ The repo already has `WheeHunts.sln` and `WheeHunts.Domain`. The structure below
   /WheeHunts.Api          ASP.NET Core API
   /WheeHunts.Domain       Blueprint model, rules engine, Secret logic, validation
   /WheeHunts.Printing     QR + PDF generation
-  /web/author             React author app
-  /web/player             React player app
-  /web/puzzles            puzzle type packages (TS/JS)
+  /WheeHunts.UI/wheehunts-editor   React author app (built)
+  /WheeHunts.UI/wheehunts-player   React player app (built)
+  /web/puzzles            puzzle type packages (TS/JS), only once the two apps really share code
 /catalogue
   /materials  /recipes  /alphabets  /templates
 /tests
@@ -183,9 +183,9 @@ The repo already has `WheeHunts.sln` and `WheeHunts.Domain`. The structure below
 **Every puzzle must be playable in Storybook.** This shapes the puzzle type design:
 
 - A puzzle's player component is a **pure view**: it receives `view` and an `onAttempt(input)` callback and holds no knowledge of the server.
-- Each puzzle type ships a small **fake engine** (TypeScript) that implements `begin`/`attempt` for Storybook, so a story can run the whole puzzle with no backend: solve it, fail it, jump to round N, see the outcome appear.
+- ~~Each puzzle type ships a small **fake engine** (TypeScript) that implements `begin`/`attempt` for Storybook.~~ **Decided against for now (phase 7):** a TypeScript copy of the engine is too much to build and keep in step just for Storybook. A block story renders the view from static fixture data, and an interactive block gets a canned attempt result (always wrong, always solved, offline). A whole game is tried against the real API. If a puzzle with several rounds (`sequence-memory`, `wire-cut`) turns out to be hard to review this way, revisit it for those types only.
 - Stories expose the **difficulty knobs as controls**.
-- The real engine is C# (server-side). To stop the two drifting apart, each puzzle type has **shared test vectors** (JSON: config, attempts, expected status/feedback/effects). xUnit runs them against the C# engine and Vitest runs them against the TypeScript fake engine.
+- The real engine is C# (server-side). To stop the two drifting apart, each puzzle type has **shared test vectors** (JSON: config, attempts, expected status/feedback/effects). xUnit runs them against the C# engine; Vitest would run them against a TypeScript fake engine, which is not built (see above), so only the C# side runs the vectors for now.
 - The same goes for rules: Interaction test vectors run in both worlds so Storybook can show a Scene resolving against a given Session state.
 - The author editor form and the printable companion (booklet/manual preview) also get stories.
 - A "playground" story for each puzzle type can show the physical companion next to the online puzzle.
@@ -339,6 +339,13 @@ Reserve nullable fields: puzzle `typicalMinutes`, `ageRange`, `difficulty`, `ass
    *Done, with these decisions:* the catalogue is **only about the physical side**; online puzzles stay puzzle types. **A recipe is copied, not referenced:** adding one to a Scene copies its content into that Scene's **`SetupBlocks`** (7.2), so the author edits it like any other content, later recipe changes never reach existing Blueprints, and no versioning is needed. `SetupBlocks` is a second block list on the Scene, separate from the player-facing `Blocks`, so parent content can never reach a phone (the player view reads `Blocks` only). Each setup block carries a **section tag** (`setup`, `runbook` or `reset`) saying which parent document it feeds. Setup blocks are text and images only, with no `visibleWhen`, and their ids only need to be unique within the Scene. **Materials are not recipes:** they are the vocabulary a recipe points at (`kind` is `material` or `tool`), kept for the shopping list and for inventory discovery in phase 10. Files are JSON, validated at startup (an invalid file stops the host). The first ten recipes are **drafts written from the examples in this document, not ported from the author's own hunts**, and need a pass by someone who has run them. **Not in this phase:** the structured physical part on a Scene (materials, tools, prep minutes, the Secret a Scene yields) beyond what the copied blocks say, recipe slots (`{lock_code}`) and templates (phase 9), copying images (there is no asset storage yet, so image blocks hold a URL), `alphabets` (a printable table is just an image or text block in a recipe; the data for online ciphers belongs to those puzzle types), and the documents themselves (phase 6).
 6. **Documents:** QR cards, fragmented QR, setup manual (with photo capture), run book, reset checklist.
 7. **Scene graph editor:** simple mode first, then advanced canvas; Blueprint and Hunt validation.
+   *First slice done, with these decisions:*
+   - **Two separate apps** in `WheeHunts.UI`: the editor (desktop only) and the player (phone only). They share no code yet; a shared package comes only when real sharing appears (for example the editor previewing a block with the player's view components). The API is the only thing they have in common. In development the player runs on port 5174 and listens on the network, so a phone can open it.
+   - **Editor stack:** Vite, React, TypeScript, Tailwind and our own small components. A tiny hash router and hand-written API types that match the C# contracts (generating them from OpenAPI is a later step). All strings are keyed, Danish default and English second.
+   - **Saving:** a local draft that **autosaves** after a short pause, plus an explicit **Save** button and a saved / unsaved / saving / failed indicator. **Last write wins**; there is no conflict handling and no undo/redo. Server errors name the path (`$[1].text`) and show on the block they belong to.
+   - **Scope left out on purpose:** rules (never shown in this slice), connections (scenes are discovered freely, as if no Connection is enforced), the canvas, validation, setup blocks and the recipe picker, and block forms other than `text`. The editor has plans, a scene list (in creation order; the start scene is marked), a scene page with its text blocks, and a hunt page (cards, games, join code). When the canvas comes, scene positions are stored in a small `layout` jsonb column on Scene, not in `Blocks`.
+   - **Player:** every block is a **pure view** (`block` + `onAttempt`), picked by puzzle type id; an unknown type shows a polite notice and the rest of the scene still works, so a newer plan never breaks an older phone. A phone polls `GET /api/play/session` every 3 seconds with the ETag (paused while the tab is hidden), and every action answers with the fresh view. The device token is kept in `localStorage`. Built so far: `text`, `image`, `hint-card`, `code-word`, `morse-lamp`; still missing: `sequence-memory`, `wire-cut`, `colour-match`, and showing `qr` reveals as images.
+   - **Joining by QR:** the join QR links to `<player>/?j=<join code>` and joins automatically (a wrong code or ended game falls back to the join screen with the code filled in). A scene card links to `<player>/?c=<token>`; before the phone has joined, the card opens right after joining. **At most one QR is on screen, and only after the author asks** ("Show QR code" per running game), because a phone camera picks the wrong one when there are two. The editor needs the player's address (for the link); in development it is an editable field remembered in the browser, and it must be configuration once hosted.
 8. **Dogfood:** run one of your own hunts with your children. Record what hurt.
 9. **Templates:** slots, composition, first complete ready-made Blueprints.
 10. **Discovery:** inventory-based recipe search.
