@@ -128,16 +128,22 @@ key is missing or stray.
 
 ## Things to know
 
-- **Media deviates from Access in two places, on purpose.** (1) It has no `IRepository`/`IUnitOfWork` copy:
+- **Media deviates from Access in three places, on purpose.** (1) It has no `IRepository`/`IUnitOfWork` copy:
   `MediaService` in `Media.Infrastructure` uses `MediaContext` directly, and other contexts reach Media through
   `IMediaService`, an interface declared in `Media.Domain` so callers need no EF reference. (2) Its settings come
   from an options class (`MediaOptions`, section `Media`) bound in `AddMedia`, because the signing key and storage path
-  are not just a connection string. Use Access's repository pattern when a context has several aggregates with their
-  own repositories; use a service interface when other contexts call into it.
-- **Optimistic concurrency with `xmin`.** An aggregate that concurrent requests change gets a `uint Version`
-  property mapped with `IsRowVersion()`; Npgsql maps it to PostgreSQL's hidden `xmin` column. The generated migration
-  lists an `xmin` column (`rowVersion: true`) and it applies cleanly, so no hand edit is needed. Callers catch
-  `DbUpdateConcurrencyException` and retry (`MediaService.ChangeAsync`). See `MediaAssetConfiguration`.
+  are not just a connection string. (3) It needs to know what other contexts still use, without depending on them, so
+  it declares an interface (`IMediaReferences` in `Media.Domain`) that the host implements and registers
+  (`WheeHuntsMediaReferences`, `AddScoped<IMediaReferences, ...>` in `Program.cs`). Use that inversion whenever a context
+  must ask "is this still used?" of the contexts that use it, instead of keeping a reference count in step.
+  Use Access's repository pattern when a context has several aggregates with their own repositories; use a service
+  interface when other contexts call into it.
+- **Optimistic concurrency with `xmin`.** Media no longer needs it (an asset row is only inserted and deleted), but
+  an aggregate that concurrent requests update can get a `uint Version` property mapped with `IsRowVersion()`; Npgsql
+  maps it to PostgreSQL's hidden `xmin` column. The generated migration lists an `xmin` column (`rowVersion: true`),
+  and it was applied to PostgreSQL without problems when tried in this repo, so no hand edit is needed. Catch
+  `DbUpdateConcurrencyException` and retry. A delete of a row that may already be gone is better written as
+  `ExecuteDeleteAsync` than as `Remove` plus `SaveChanges`, which throws on the missing row.
 
 - Two sets of exceptions exist (`DomainException` in `WheeHunts.Domain`, `AccessException` in `Access.Domain`), and
   the host's handler knows both. That is the cost of not sharing a base type across contexts. A third context adds a

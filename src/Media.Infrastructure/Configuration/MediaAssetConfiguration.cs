@@ -22,14 +22,8 @@ internal static class MediaAssetConfiguration
         builder.Property(a => a.ContentType).IsRequired().HasMaxLength(64);
         builder.Property(a => a.ContentHash).IsRequired().HasMaxLength(64);
 
-        // The claim count is changed by concurrent requests (two contexts claiming at once, a claim racing the
-        // sweep). The Npgsql provider maps a uint row version to PostgreSQL's hidden xmin column (the id of the
-        // transaction that last wrote the row), which changes on every update. EF adds it to the UPDATE and DELETE
-        // conditions, so the loser updates no row, fails, and retries instead of overwriting.
-        builder.Property(a => a.Version).IsRowVersion();
-
         builder.HasIndex(a => a.OwnerId);
-        // The sweep looks for unclaimed assets that have been unclaimed for a while.
-        builder.HasIndex(a => a.UnclaimedSince);
+        // The sweep looks for assets older than the grace period.
+        builder.HasIndex(a => a.CreatedAt);
     }
 }

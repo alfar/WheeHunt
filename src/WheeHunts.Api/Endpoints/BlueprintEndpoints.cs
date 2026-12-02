@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using System.Text.Json;
+using Media.Domain.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using WheeHunts.Api.Attachments;
 using WheeHunts.Api.Auth;
 using WheeHunts.Api.Contracts;
 using WheeHunts.Domain;
@@ -141,11 +143,12 @@ public static class BlueprintEndpoints
     /// <summary>Replaces a Scene's whole layout (an array of content blocks).</summary>
     private static async Task<IResult> SetBlocks(
         Guid id, Guid sceneId, [FromBody] JsonElement blocks, ClaimsPrincipal user, WheeHuntsDbContext db,
-        TimeProvider clock, CancellationToken ct)
+        IMediaService media, TimeProvider clock, CancellationToken ct)
     {
         var blueprint = await Load(db, id, user, ct);
         if (blueprint is null) return Results.NotFound();
 
+        await BlueprintMedia.EnsurePublicAsync(blocks, media, ct);
         blueprint.SetSceneBlocks(sceneId, blocks, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         return Results.Ok(SceneDto.From(blueprint.Scenes.Single(s => s.Id == sceneId)));
@@ -154,11 +157,12 @@ public static class BlueprintEndpoints
     /// <summary>Replaces a Scene's content for the parent: an array of setup blocks, each tagged with its section.</summary>
     private static async Task<IResult> SetSetupBlocks(
         Guid id, Guid sceneId, [FromBody] JsonElement blocks, ClaimsPrincipal user, WheeHuntsDbContext db,
-        TimeProvider clock, CancellationToken ct)
+        IMediaService media, TimeProvider clock, CancellationToken ct)
     {
         var blueprint = await Load(db, id, user, ct);
         if (blueprint is null) return Results.NotFound();
 
+        await BlueprintMedia.EnsurePublicAsync(blocks, media, ct);
         blueprint.SetSceneSetupBlocks(sceneId, blocks, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         return Results.Ok(SceneDto.From(blueprint.Scenes.Single(s => s.Id == sceneId)));

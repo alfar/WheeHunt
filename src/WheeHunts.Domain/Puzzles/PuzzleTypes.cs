@@ -86,6 +86,40 @@ internal static class ConfigChecks
         return url;
     }
 
+    /// <summary>
+    /// An image is either an address (<see cref="ImageUrl"/>) or an image uploaded to Media, referred to by its id:
+    /// exactly one of the two properties.
+    /// </summary>
+    public static void ImageSource(Obj o, string urlName, string mediaIdName)
+    {
+        var hasUrl = o.Has(urlName);
+        var hasMedia = o.Has(mediaIdName);
+        if (hasUrl == hasMedia)
+        {
+            throw new RuleParseException(
+                "rules.invalid-value", $"{o.Path}.{(hasUrl ? mediaIdName : urlName)}",
+                $"Give either '{urlName}' (an address) or '{mediaIdName}' (an uploaded image), not both and not neither.");
+        }
+
+        if (hasUrl)
+        {
+            ImageUrl(o, urlName);
+        }
+        else
+        {
+            MediaId(o, mediaIdName);
+        }
+    }
+
+    /// <summary>The id of an uploaded image, as a GUID in its usual 36-character form.</summary>
+    public static Guid MediaId(Obj o, string name)
+    {
+        var text = o.String(name);
+        return Guid.TryParseExact(text, "D", out var id) && id != Guid.Empty
+            ? id
+            : throw new RuleParseException("rules.invalid-value", $"{o.Path}.{name}", "Expected the id of an uploaded image.");
+    }
+
     public static int ReadInt(JsonElement value, string path, int min, int max) =>
         value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) && n >= min && n <= max
             ? n
@@ -170,7 +204,11 @@ internal sealed class TextBlock : IPuzzleType
         throw new DomainException("play.puzzle.not-interactive", "This block does not take attempts.");
 }
 
-/// <summary>An image given by address. Uploads and hosting come with the document phase. Display type.</summary>
+/// <summary>
+/// An image, either given by address (<c>url</c>) or uploaded to Media (<c>mediaId</c>); exactly one. Display type.
+/// For an uploaded image the view carries the <c>mediaId</c>; the host swaps it for an address (signed if the
+/// image is private) when it builds the response, because this domain does not know about Media.
+/// </summary>
 internal sealed class ImageBlock : IPuzzleType
 {
     public string Id => "image";
@@ -180,18 +218,28 @@ internal sealed class ImageBlock : IPuzzleType
     public void ValidateConfig(JsonElement config, string path)
     {
         var o = Obj.Of(config, path);
-        ConfigChecks.ImageUrl(o, "url");
+        ConfigChecks.ImageSource(o, "url", "mediaId");
         ConfigChecks.Text(o, "alt", 300);
         ConfigChecks.OptionalText(o, "caption", 500);
         o.Finish();
     }
 
-    public JsonObject View(JsonElement config, PuzzleStatus status) => new()
+    public JsonObject View(JsonElement config, PuzzleStatus status)
     {
-        ["url"] = config.GetProperty("url").GetString(),
-        ["alt"] = config.GetProperty("alt").GetString(),
-        ["caption"] = config.TryGetProperty("caption", out var caption) ? caption.GetString() : null,
-    };
+        var view = new JsonObject();
+        if (config.TryGetProperty("mediaId", out var mediaId))
+        {
+            view["mediaId"] = mediaId.GetString();
+        }
+        else
+        {
+            view["url"] = config.GetProperty("url").GetString();
+        }
+
+        view["alt"] = config.GetProperty("alt").GetString();
+        view["caption"] = config.TryGetProperty("caption", out var caption) ? caption.GetString() : null;
+        return view;
+    }
 
     public AttemptResult Attempt(JsonElement config, JsonElement input, PuzzleStatus status) =>
         throw new DomainException("play.puzzle.not-interactive", "This block does not take attempts.");

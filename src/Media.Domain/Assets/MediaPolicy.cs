@@ -14,6 +14,6 @@ public static class MediaPolicy
     /// <summary>Every stored variant is encoded as WebP, whatever was uploaded.</summary>
     public const string StoredContentType = "image/webp";
 
-    /// <summary>How long an upload may stay unclaimed before the sweep deletes it.</summary>
-    public static readonly TimeSpan UnclaimedGrace = TimeSpan.FromHours(24);
+    /// <summary>How old an asset must be before the sweep may delete it, if nothing refers to it.</summary>
+    public static readonly TimeSpan SweepGrace = TimeSpan.FromHours(24);
 }

@@ -17,7 +17,8 @@ public static class EndpointExtensions
     /// <summary>
     /// Registers services. The host must also call <c>app.UseRateLimiter()</c>, <c>app.UseAuthentication()</c> and
     /// <c>app.UseAuthorization()</c>, and <see cref="MapMediaEndpoints"/>. Authentication itself belongs to another
-    /// context; Media only reads the user's id from the claims.
+    /// context; Media only reads the user's id from the claims. The host must also register an implementation of
+    /// <see cref="Media.Domain.Services.IMediaReferences"/>: without it the sweep and delete cannot tell what is in use.
     /// </summary>
     /// <param name="connectionString">Resolved lazily, when the database is first used.</param>
     /// <param name="allowEphemeralSigningKey">
@@ -30,7 +31,7 @@ public static class EndpointExtensions
             .BindConfiguration("Media")
             .Configure(o => o.AllowEphemeralKey = allowEphemeralSigningKey);
         services.AddMediaRepository(connectionString);
-        services.AddHostedService<UnclaimedAssetSweeper>();
+        services.AddHostedService<AssetSweeper>();
 
         // A limit per signed-in user (per client address if there is none), so one author cannot fill the disk.
         services.AddRateLimiter(_ => { });

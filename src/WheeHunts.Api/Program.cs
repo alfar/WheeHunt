@@ -3,10 +3,12 @@ using System.Threading.RateLimiting;
 using Access.Api;
 using Access.Infrastructure;
 using Media.Api;
+using Media.Domain.Services;
 using Media.Infrastructure;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using WheeHunts.Api;
+using WheeHunts.Api.Attachments;
 using WheeHunts.Api.Catalogue;
 using WheeHunts.Api.Endpoints;
 using WheeHunts.Api.Localization;
@@ -48,6 +50,9 @@ builder.Services.AddAuthorization();
 // Media bounded context: uploaded images and signed addresses for private ones.
 // Media:SigningKeys:0 must be set outside development (see MediaOptions).
 builder.Services.AddMedia(ConnectionString, allowEphemeralSigningKey: builder.Environment.IsDevelopment());
+
+// Media never deletes an image that something still uses; this is how it asks what is in use.
+builder.Services.AddScoped<IMediaReferences, WheeHuntsMediaReferences>();
 
 // Joining a game with a six-character code is the one anonymous way in, so it is rate limited per client
 // address. (The limiter itself is registered by AddAccess; policies from several contexts add up.)

@@ -4,7 +4,10 @@ using WheeHunts.Domain.Rules;
 
 namespace WheeHunts.Domain.Puzzles;
 
-/// <summary>A hint on a card: a few lines of text and optionally a picture. Display type.</summary>
+/// <summary>
+/// A hint on a card: a few lines of text and optionally a picture, given by address (<c>imageUrl</c>) or uploaded
+/// to Media (<c>imageMediaId</c>). Display type.
+/// </summary>
 internal sealed class HintCard : IPuzzleType
 {
     public string Id => "hint-card";
@@ -16,27 +19,38 @@ internal sealed class HintCard : IPuzzleType
         var o = Obj.Of(config, path);
         ConfigChecks.OptionalText(o, "title", 100);
         ConfigChecks.Text(o, "text", 2000);
-        if (o.Has("imageUrl"))
+        if (o.Has("imageUrl") || o.Has("imageMediaId"))
         {
-            ConfigChecks.ImageUrl(o, "imageUrl");
+            ConfigChecks.ImageSource(o, "imageUrl", "imageMediaId");
             ConfigChecks.Text(o, "imageAlt", 300); // required with an image, for screen readers
         }
         else if (o.Has("imageAlt"))
         {
-            throw new RuleParseException("rules.invalid-value", $"{path}.imageAlt", "An image description needs an imageUrl.");
+            throw new RuleParseException("rules.invalid-value", $"{path}.imageAlt", "An image description needs an imageUrl or an imageMediaId.");
         }
 
         o.Finish();
     }
 
-    public JsonObject View(JsonElement config, PuzzleStatus status) => new()
+    public JsonObject View(JsonElement config, PuzzleStatus status)
     {
-        ["title"] = config.TryGetProperty("title", out var title) ? title.GetString() : null,
-        ["text"] = config.GetProperty("text").GetString(),
-        ["image"] = config.TryGetProperty("imageUrl", out var url)
-            ? new JsonObject { ["url"] = url.GetString(), ["alt"] = config.GetProperty("imageAlt").GetString() }
-            : null,
-    };
+        JsonObject? image = null;
+        if (config.TryGetProperty("imageMediaId", out var mediaId))
+        {
+            image = new JsonObject { ["mediaId"] = mediaId.GetString(), ["alt"] = config.GetProperty("imageAlt").GetString() };
+        }
+        else if (config.TryGetProperty("imageUrl", out var url))
+        {
+            image = new JsonObject { ["url"] = url.GetString(), ["alt"] = config.GetProperty("imageAlt").GetString() };
+        }
+
+        return new JsonObject
+        {
+            ["title"] = config.TryGetProperty("title", out var title) ? title.GetString() : null,
+            ["text"] = config.GetProperty("text").GetString(),
+            ["image"] = image,
+        };
+    }
 
     public AttemptResult Attempt(JsonElement config, JsonElement input, PuzzleStatus status) =>
         throw new DomainException("play.puzzle.not-interactive", "This block does not take attempts.");

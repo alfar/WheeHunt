@@ -14,10 +14,11 @@ public sealed class MediaService(
     IBlobStore blobs,
     IImageProcessor images,
     MediaUrlSigner signer,
+    IMediaReferences references,
     TimeProvider time) : IMediaService
 {
-    /// <summary>Two claims racing on one asset retry; this many collisions in a row means something is wrong.</summary>
-    private const int MaxAttempts = 5;
+    /// <summary>How many ids are sent to the host's reference check at a time.</summary>
+    private const int SweepBatchSize = 200;
 
     public async Task<MediaAsset> UploadAsync(
         Guid ownerId, Stream content, MediaVisibility visibility, CancellationToken cancellationToken = default)
@@ -52,70 +53,88 @@ public sealed class MediaService(
     public Task<MediaAsset?> FindAsync(MediaId id, CancellationToken cancellationToken = default) =>
         db.Assets.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
 
-    public Task ClaimAsync(MediaId id, Guid? mustBeOwnedBy = null, CancellationToken cancellationToken = default) =>
-        ChangeAsync(id, asset =>
+    public async Task<IReadOnlySet<Guid>> FilterPublicAsync(
+        IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
         {
-            // Someone else's file looks exactly like a missing one, so ids cannot be probed.
-            if (mustBeOwnedBy is { } owner && !asset.IsOwnedBy(owner))
-            {
-                throw NotFound();
-            }
+            return new HashSet<Guid>();
+        }
 
-            asset.Claim();
-        }, cancellationToken);
-
-    public Task ReleaseAsync(MediaId id, CancellationToken cancellationToken = default) =>
-        ChangeAsync(id, asset => asset.Release(time.GetUtcNow()), cancellationToken);
+        var wanted = ids.Select(MediaId.From).ToList();
+        var found = await db.Assets
+            .AsNoTracking()
+            .Where(a => a.Visibility == MediaVisibility.Public && wanted.Contains(a.Id))
+            .Select(a => a.Id)
+            .ToListAsync(cancellationToken);
+        return found.Select(i => i.Value).ToHashSet();
+    }
 
     public async Task DeleteAsync(MediaId id, Guid ownerId, CancellationToken cancellationToken = default)
     {
-        for (var attempt = 1; ; attempt++)
+        var asset = await db.Assets.FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
+
+        // Someone else's file looks exactly like a missing one, so ids cannot be probed.
+        if (asset is null || !asset.IsOwnedBy(ownerId))
         {
-            var asset = await db.Assets.FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
-            if (asset is null || !asset.IsOwnedBy(ownerId))
-            {
-                throw NotFound();
-            }
-
-            if (asset.IsClaimed)
-            {
-                throw new MediaException(
-                    "media.in-use", "The file is still used and cannot be deleted.", MediaErrorKind.Conflict);
-            }
-
-            db.Assets.Remove(asset);
-            try
-            {
-                await db.SaveChangesAsync(cancellationToken);
-            }
-            catch (DbUpdateConcurrencyException) when (attempt < MaxAttempts)
-            {
-                // Claimed or released at the same moment: look again.
-                db.ChangeTracker.Clear();
-                continue;
-            }
-
-            await blobs.DeleteAsync(id, cancellationToken);
-            return;
+            throw NotFound();
         }
+
+        if ((await references.FindReferencedAsync([id.Value], cancellationToken)).Count > 0)
+        {
+            throw new MediaException(
+                "media.in-use", "The file is still used and cannot be deleted.", MediaErrorKind.Conflict);
+        }
+
+        // A delete statement, not Remove and SaveChanges: if the sweep deletes the same row at the same moment this
+        // simply removes nothing, where tracking the entity would fail on the missing row.
+        await db.Assets.Where(a => a.Id == id).ExecuteDeleteAsync(cancellationToken);
+        await blobs.DeleteAsync(id, cancellationToken);
     }
 
     public async Task<string> GetUrlAsync(MediaId id, string variant, CancellationToken cancellationToken = default)
     {
+        var urls = await GetUrlsAsync([id.Value], variant, cancellationToken);
+        return urls.TryGetValue(id.Value, out var url) ? url : throw NotFound();
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> GetUrlsAsync(
+        IReadOnlyCollection<Guid> ids, string variant, CancellationToken cancellationToken = default)
+    {
         if (!MediaVariant.IsKnown(variant))
         {
-            throw VariantUnknown();
+            throw new MediaException(
+                "media.variant.unknown", "There is no such image size.", MediaErrorKind.NotFound);
         }
 
-        var asset = await FindAsync(id, cancellationToken) ?? throw NotFound();
-        var path = $"/api/media/{id}/{variant}";
-        if (asset.Visibility == MediaVisibility.Public)
+        var urls = new Dictionary<Guid, string>();
+        if (ids.Count == 0)
         {
-            return path;
+            return urls;
         }
 
-        var (expires, signature) = signer.Sign(id, variant, time.GetUtcNow());
-        return $"{path}?exp={expires}&sig={signature}";
+        var wanted = ids.Distinct().Select(MediaId.From).ToList();
+        var found = await db.Assets
+            .AsNoTracking()
+            .Where(a => wanted.Contains(a.Id))
+            .Select(a => new { a.Id, a.Visibility })
+            .ToListAsync(cancellationToken);
+
+        var now = time.GetUtcNow();
+        foreach (var asset in found)
+        {
+            var path = $"/api/media/{asset.Id}/{variant}";
+            if (asset.Visibility == MediaVisibility.Public)
+            {
+                urls[asset.Id.Value] = path;
+                continue;
+            }
+
+            var (expires, signature) = signer.Sign(asset.Id, variant, now);
+            urls[asset.Id.Value] = $"{path}?exp={expires}&sig={signature}";
+        }
+
+        return urls;
     }
 
     public async Task<int> SweepAsync(TimeSpan grace, CancellationToken cancellationToken = default)
@@ -123,56 +142,33 @@ public sealed class MediaService(
         var cutoff = time.GetUtcNow() - grace;
         var candidates = await db.Assets
             .AsNoTracking()
-            .Where(a => a.ClaimCount == 0 && a.UnclaimedSince != null && a.UnclaimedSince <= cutoff)
+            .Where(a => a.CreatedAt <= cutoff)
             .Select(a => a.Id)
             .ToListAsync(cancellationToken);
 
         var deleted = 0;
-        foreach (var id in candidates)
+        foreach (var batch in candidates.Chunk(SweepBatchSize))
         {
-            db.ChangeTracker.Clear();
-            var asset = await db.Assets.FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
-            if (asset is null || !asset.IsSweepable(time.GetUtcNow(), grace))
+            var used = await references.FindReferencedAsync(batch.Select(i => i.Value).ToList(), cancellationToken);
+            foreach (var id in batch.Where(i => !used.Contains(i.Value)))
             {
-                continue;
-            }
+                // Look again just before deleting: an author may have attached the image since the batch was
+                // checked. The window is small but it is the one way a live image could be removed.
+                if ((await references.FindReferencedAsync([id.Value], cancellationToken)).Count > 0)
+                {
+                    continue;
+                }
 
-            db.Assets.Remove(asset);
-            try
-            {
-                await db.SaveChangesAsync(cancellationToken);
+                var removed = await db.Assets.Where(a => a.Id == id).ExecuteDeleteAsync(cancellationToken);
+                if (removed > 0)
+                {
+                    await blobs.DeleteAsync(id, cancellationToken);
+                    deleted++;
+                }
             }
-            catch (DbUpdateConcurrencyException)
-            {
-                // Claimed between the read and the delete: it is in use after all, so leave it.
-                continue;
-            }
-
-            await blobs.DeleteAsync(id, cancellationToken);
-            deleted++;
         }
 
-        db.ChangeTracker.Clear();
         return deleted;
-    }
-
-    /// <summary>Loads the asset, applies a change and saves, starting over if another request changed it meanwhile.</summary>
-    private async Task ChangeAsync(MediaId id, Action<MediaAsset> change, CancellationToken cancellationToken)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            var asset = await db.Assets.FirstOrDefaultAsync(a => a.Id == id, cancellationToken) ?? throw NotFound();
-            change(asset);
-            try
-            {
-                await db.SaveChangesAsync(cancellationToken);
-                return;
-            }
-            catch (DbUpdateConcurrencyException) when (attempt < MaxAttempts)
-            {
-                db.ChangeTracker.Clear();
-            }
-        }
     }
 
     private static async Task<byte[]> ReadBoundedAsync(Stream content, CancellationToken cancellationToken)
@@ -202,7 +198,4 @@ public sealed class MediaService(
 
     private static MediaException NotFound() =>
         new("media.not-found", "The file does not exist.", MediaErrorKind.NotFound);
-
-    private static MediaException VariantUnknown() =>
-        new("media.variant.unknown", "There is no such image size.", MediaErrorKind.NotFound);
 }

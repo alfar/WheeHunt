@@ -37,6 +37,7 @@
   "media.variant.unknown": "There is no such image size.",
   "media.forbidden": "You may not see this file.",
   "media.in-use": "The file is still in use and cannot be deleted.",
+  "blueprint.media.unavailable": "That image does not exist or is not public. A plan can only use public images.",
 
   "request.invalid": "The request could not be read.",
 

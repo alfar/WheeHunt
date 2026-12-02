@@ -1,8 +1,10 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Media.Domain.Services;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using WheeHunts.Api.Attachments;
 using WheeHunts.Api.Contracts;
 using WheeHunts.Domain;
 using WheeHunts.Domain.Hunts;
@@ -43,7 +45,8 @@ public static class PlayEndpoints
         return app;
     }
 
-    private static async Task<IResult> Join(JoinRequest request, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> Join(
+        JoinRequest request, HttpContext http, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct)
     {
         var code = JoinCodes.Normalise(request.JoinCode);
         var session = await db.Sessions.Include(s => s.Devices)
@@ -60,7 +63,9 @@ public static class PlayEndpoints
         var device = session.Join(DeviceTokens.Hash(token), now);
         await db.SaveChangesAsync(ct);
 
-        return Results.Ok(new JoinResponse(token, session.View(device, now)));
+        var view = session.View(device, now);
+        await PlayerViewMedia.ResolveAsync(view, http.RequestServices.GetRequiredService<IMediaService>(), ct);
+        return Results.Ok(new JoinResponse(token, view));
     }
 
     /// <summary>
@@ -76,6 +81,7 @@ public static class PlayEndpoints
         if (session is null) return Results.Unauthorized();
 
         var view = session.View(session.Devices.Single(d => d.TokenHash == hash), clock.GetUtcNow());
+        await PlayerViewMedia.ResolveAsync(view, http.RequestServices.GetRequiredService<IMediaService>(), ct);
 
         var options = http.RequestServices.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
         var body = JsonSerializer.SerializeToUtf8Bytes(view, options);
@@ -197,7 +203,9 @@ public static class PlayEndpoints
                 continue;
             }
 
-            return Results.Ok(new ActionResponse(session.View(device, now), result));
+            var view = session.View(device, now);
+            await PlayerViewMedia.ResolveAsync(view, http.RequestServices.GetRequiredService<IMediaService>(), ct);
+            return Results.Ok(new ActionResponse(view, result));
         }
 
         throw new DomainException("play.conflict", "The game was busy. Try again.", kind: DomainErrorKind.Conflict);

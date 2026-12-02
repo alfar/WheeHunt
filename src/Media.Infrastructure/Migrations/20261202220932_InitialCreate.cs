@@ -27,10 +27,7 @@ namespace Media.Infrastructure.Migrations
                     ContentHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     Width = table.Column<int>(type: "integer", nullable: false),
                     Height = table.Column<int>(type: "integer", nullable: false),
-                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false),
-                    ClaimCount = table.Column<int>(type: "integer", nullable: false),
-                    UnclaimedSince = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -38,16 +35,16 @@ namespace Media.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateIndex(
+                name: "IX_assets_CreatedAt",
+                schema: "media",
+                table: "assets",
+                column: "CreatedAt");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_assets_OwnerId",
                 schema: "media",
                 table: "assets",
                 column: "OwnerId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_assets_UnclaimedSince",
-                schema: "media",
-                table: "assets",
-                column: "UnclaimedSince");
         }
 
         /// <inheritdoc />

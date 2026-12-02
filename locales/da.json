@@ -37,6 +37,7 @@
   "media.variant.unknown": "Den billedstørrelse findes ikke.",
   "media.forbidden": "Du må ikke se denne fil.",
   "media.in-use": "Filen er stadig i brug og kan ikke slettes.",
+  "blueprint.media.unavailable": "Billedet findes ikke, eller det er ikke offentligt. En plan kan kun bruge offentlige billeder.",
 
   "request.invalid": "Forespørgslen kunne ikke læses.",
 

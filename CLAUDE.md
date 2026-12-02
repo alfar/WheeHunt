@@ -12,6 +12,8 @@ the domain model and the phase plan, and `README.md` for the layout, endpoints a
 - **Ask before adding Nuget packages** Explain why it is needed and why the one you chose is the best option.
 - **Remind me to stop the c# debugger before trying to build or run tests**
 - **Do not commit.**
+- **`docs/design.md` records decisions.** If the code would depart from it, say so and ask before building, and
+  update the doc when a decision changes. Do not silently pick a different default.
 
 ## Commands
 
@@ -38,8 +40,14 @@ Run `dotnet ef` against the Infrastructure project itself, not the API project.
   untouched (validate before mutating).
 - **Rules and puzzles run on the server.** Answers and rules never reach a phone. The player view contains only
   what a puzzle type chooses to show.
-- **Errors are codes, not strings.** The domain throws `DomainException` (or `AccessException`, `RuleParseException`)
-  with a stable code and parameters. The host turns them into localised problem responses.
+- **Errors are codes, not strings.** The domain throws `DomainException` (or `AccessException`, `MediaException`,
+  `RuleParseException`) with a stable code and parameters. The host turns them into localised problem responses.
+- **Images are referenced by asset id, never by URL, and a Blueprint may only use public ones.** A Blueprint is
+  shareable, so its blocks (`image`, `hint-card`, the `image` setup block) take a public asset's `mediaId` (or an
+  external `url`). Private images belong to a Hunt and reach phones only as signed, short-lived addresses, which the
+  API layer adds to the player view (`WheeHunts.Api/Attachments`); the domain never knows about Media.
+  Media keeps no reference count: its sweep asks the host what is still used. **Anything new that stores an image id
+  must be added to the query in `WheeHuntsMediaReferences`**, or its images are deleted after 24 hours.
 
 ## Localisation
 
@@ -57,13 +65,16 @@ Danish terms: Blueprint = **plan**, Hunt = **jagt**, Character = **rolle**, Scen
 - Declare owning foreign keys as required (`builder.Property<Guid>("...")`), or removing a child from a collection
   only nulls the key and leaves an orphan row.
 - Ids are generated in the domain (`Guid.CreateVersion7()`), with `ValueGeneratedNever()` in the mapping.
-- Each context keeps its own schema and migration history; Access lives in the `access` schema.
+- Each context keeps its own schema and migration history; Access lives in the `access` schema, Media in `media`.
 
 ## Security and privacy
 
 - Players are anonymous: no personal data about children, ever. Device tokens are random and only their hash is stored.
 - Author accounts hold an email address (never shown to others), a display name and a password hash.
-- No credentials in the repo. Connection strings come from user-secrets or environment variables.
+- No credentials in the repo. Connection strings and the Media signing key (`Media:SigningKeys:0`) come from
+  user-secrets or environment variables.
+- Uploaded images are re-encoded and lose all metadata (phone photos carry GPS). Never serve an upload as it came in,
+  and never accept SVG (it can carry script).
 - There is no test backdoor in the product. API tests register real authors (`ApiFactory.CreateAuthorClientAsync`).
 
 ## Tests

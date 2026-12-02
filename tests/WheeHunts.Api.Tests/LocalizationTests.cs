@@ -33,7 +33,7 @@ public class LocalizationTests
         "access.password.too-short", "access.password.too-long",
         "media.file.required", "media.file.too-large", "media.type.unsupported", "media.image.invalid",
         "media.image.too-many-pixels", "media.visibility.invalid", "media.not-found", "media.variant.unknown",
-        "media.forbidden", "media.in-use",
+        "media.forbidden", "media.in-use", "blueprint.media.unavailable",
         "request.invalid",
         "blueprint.in-use", "hunt.blueprint.empty", "hunt.name.too-long",
         "rules.expected-object", "rules.expected-array", "rules.missing-property", "rules.unknown-property",

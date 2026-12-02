@@ -339,10 +339,10 @@ public class MediaApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal("media.variant.unknown", await ErrorCode(size));
     }
 
-    // --- Delete, claim and release ---
+    // --- Delete ---
 
     [Fact]
-    public async Task An_owner_can_delete_an_unclaimed_file()
+    public async Task An_owner_can_delete_an_unused_file()
     {
         using var author = await factory.CreateAuthorClientAsync();
         var uploaded = await Upload(author, MediaTestImages.Png(50, 50));
@@ -366,91 +366,6 @@ public class MediaApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync(uploaded.Display, Ct)).StatusCode);
     }
 
-    [Fact]
-    public async Task A_file_that_is_in_use_cannot_be_deleted_until_it_is_released()
-    {
-        using var author = await factory.CreateAuthorClientAsync();
-        var uploaded = await Upload(author, MediaTestImages.Png(50, 50));
-        var id = MediaId.From(uploaded.Id);
-        await WithMedia(async m => { await m.ClaimAsync(id, await UserId(author), Ct); return 0; });
-
-        var blocked = await author.DeleteAsync($"/api/media/{uploaded.Id}", Ct);
-        Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
-        Assert.Equal("media.in-use", await ErrorCode(blocked));
-
-        await WithMedia(async m => { await m.ReleaseAsync(id, Ct); return 0; });
-        Assert.Equal(HttpStatusCode.NoContent, (await author.DeleteAsync($"/api/media/{uploaded.Id}", Ct)).StatusCode);
-    }
-
-    [Fact]
-    public async Task Only_the_uploader_can_attach_a_fresh_upload_but_a_copy_may_share_an_existing_asset()
-    {
-        using var owner = await factory.CreateAuthorClientAsync();
-        using var other = await factory.CreateAuthorClientAsync("Someone Else");
-        var uploaded = await Upload(owner, MediaTestImages.Png(50, 50));
-        var id = MediaId.From(uploaded.Id);
-        var otherId = await UserId(other);
-
-        // Another author cannot attach it, and cannot tell it exists.
-        var ex = await Assert.ThrowsAsync<Media.Domain.MediaException>(
-            () => WithMedia(async m => { await m.ClaimAsync(id, otherId, Ct); return 0; }));
-        Assert.Equal("media.not-found", ex.Code);
-
-        // A copy of a Blueprint shares the original author's asset: no owner check.
-        await WithMedia(async m => { await m.ClaimAsync(id, null, Ct); return 0; });
-        var asset = await WithMedia(m => m.FindAsync(id, Ct));
-        Assert.Equal(1, asset!.ClaimCount);
-    }
-
-    [Fact]
-    public async Task Claims_made_at_the_same_moment_are_all_counted()
-    {
-        using var author = await factory.CreateAuthorClientAsync();
-        var uploaded = await Upload(author, MediaTestImages.Png(50, 50));
-        var id = MediaId.From(uploaded.Id);
-
-        // Each call has its own scope (and so its own database context), like separate requests.
-        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ =>
-            WithMedia(async m => { await m.ClaimAsync(id, null, Ct); return 0; })));
-
-        var asset = await WithMedia(m => m.FindAsync(id, Ct));
-        Assert.Equal(4, asset!.ClaimCount);
-    }
-
-    [Fact]
-    public async Task Claiming_an_unknown_asset_is_not_found()
-    {
-        var ex = await Assert.ThrowsAsync<Media.Domain.MediaException>(
-            () => WithMedia(async m => { await m.ClaimAsync(MediaId.New(), null, Ct); return 0; }));
-
-        Assert.Equal("media.not-found", ex.Code);
-    }
-
-    [Fact]
-    public async Task The_sweep_deletes_only_unclaimed_assets_older_than_the_grace_period()
-    {
-        using var author = await factory.CreateAuthorClientAsync();
-        var abandoned = await Upload(author, MediaTestImages.Png(50, 50));
-        var used = await Upload(author, MediaTestImages.Png(50, 50));
-        var released = await Upload(author, MediaTestImages.Png(50, 50));
-        var userId = await UserId(author);
-        await WithMedia(async m =>
-        {
-            await m.ClaimAsync(MediaId.From(used.Id), userId, Ct);
-            await m.ClaimAsync(MediaId.From(released.Id), userId, Ct);
-            await m.ReleaseAsync(MediaId.From(released.Id), Ct);
-            return 0;
-        });
-
-        // Within the grace period nothing is deleted, however many are unclaimed.
-        var tooEarly = await WithMedia(m => m.SweepAsync(TimeSpan.FromHours(24), Ct));
-        Assert.Equal(0, tooEarly);
-        Assert.Equal(HttpStatusCode.OK, (await author.GetAsync(abandoned.Display, Ct)).StatusCode);
-
-        // With no grace, exactly the unclaimed ones go (other tests' unclaimed uploads may go too).
-        await WithMedia(m => m.SweepAsync(TimeSpan.Zero, Ct));
-        Assert.Equal(HttpStatusCode.NotFound, (await author.GetAsync(abandoned.Display, Ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await author.GetAsync(released.Display, Ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await author.GetAsync(used.Display, Ct)).StatusCode);
-    }
+    // What happens to files that blocks use (delete refused, sweep, signing in the player view) is tested through
+    // real Blueprints and games in MediaInBlocksApiTests.
 }

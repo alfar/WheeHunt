@@ -156,17 +156,27 @@ the application is the claim: a signed-in request carries the user's GUID as the
 ## Media (images)
 
 A separate bounded context that owns every uploaded file; other contexts store only the asset's GUID. Design:
-`docs/design.md` 4.2. What exists so far is the context itself; nothing in WheeHunts references an image yet.
+`docs/design.md` 4.2. In WheeHunts an image is a block on a Scene, not a field of it: the `image` and `hint-card`
+blocks and the `image` setup block take a `mediaId` instead of a `url` (exactly one of the two). A Blueprint is
+shareable, so its blocks may only use **public** images (upload with `visibility=public`; anyone may use a public image,
+whoever uploaded it, so a copy keeps the original's images). Private images are for Hunts: they are served only to the
+owner or through a signed, short-lived address, which the play endpoints add to the player view in
+`WheeHunts.Api/Attachments` (never the id). Not built yet: the editor upload UI and preview, images on Recipes,
+Materials and the author profile, and Hunt photos (the first private images).
 
 | Endpoint | Who | Notes |
 |---|---|---|
 | `POST /api/media` | signed-in author | multipart `file` (+ optional `visibility`: `private` default, or `public`); JPEG, PNG, WebP, up to 10 MB and 50 megapixels |
 | `GET /api/media/{id}/{variant}` | by visibility | variants `thumb` (320 px) and `display` (1600 px), always WebP. `private`: the owner, or a valid `exp` and `sig` query |
-| `DELETE /api/media/{id}` | owner | only while nothing uses it |
+| `DELETE /api/media/{id}` | owner | refused (409) while a Scene or a running game uses it |
 
 - Uploads are re-encoded from the pixels, so EXIF and GPS data are gone; the orientation is applied first.
-- Claim, release and signed addresses are internal calls (`IMediaService` in `Media.Domain`), not endpoints.
-  An upload nobody claims is deleted after 24 hours by a background sweep (`Media:Sweep:IntervalMinutes`, `Media:Sweep:GraceHours`).
+- Signed addresses and the ownership check are internal calls (`IMediaService` in `Media.Domain`), not endpoints.
+  There is no reference count: a background sweep (`Media:Sweep:IntervalMinutes`, default 60, and `Media:Sweep:GraceHours`,
+  default 24) deletes assets older than the grace period that nothing refers to. It asks the host through
+  `IMediaReferences`, which `WheeHunts.Api` implements by searching Scene blocks, setup blocks and the content copy of each
+  Session. **Anything new that stores an image id must be added to that query** (`WheeHuntsMediaReferences`), or the sweep
+  will delete its images.
 - Configuration: `Media:SigningKeys:0` (base64, at least 32 bytes, for example `openssl rand -base64 32`; required
   outside Development, where a random key is used if it is missing), `Media:StoragePath` (default `media-data` next to the
   application; back it up with the database), `Media:Upload:PermitsPerMinute` (default 30 per user).

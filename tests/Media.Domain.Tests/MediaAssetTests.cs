@@ -10,13 +10,17 @@ public class MediaAssetTests
         MediaAsset.Create(Guid.NewGuid(), MediaVisibility.Private, 1000, "abc", 640, 480, Now);
 
     [Fact]
-    public void A_new_asset_is_unclaimed_from_its_creation_time()
+    public void A_new_asset_is_stored_as_webp_and_remembers_its_origin()
     {
-        var asset = NewAsset();
+        var owner = Guid.NewGuid();
 
-        Assert.False(asset.IsClaimed);
-        Assert.Equal(Now, asset.UnclaimedSince);
+        var asset = MediaAsset.Create(owner, MediaVisibility.Public, 1000, "abc", 640, 480, Now);
+
         Assert.Equal(MediaPolicy.StoredContentType, asset.ContentType);
+        Assert.Equal(owner, asset.OwnerId);
+        Assert.Equal(MediaVisibility.Public, asset.Visibility);
+        Assert.Equal(Now, asset.CreatedAt);
+        Assert.NotEqual(Guid.Empty, asset.Id.Value);
     }
 
     [Fact]
@@ -27,57 +31,23 @@ public class MediaAssetTests
     }
 
     [Fact]
-    public void Claiming_counts_references_and_clears_the_unclaimed_time()
+    public void Ids_are_unique_version_7_guids()
     {
-        var asset = NewAsset();
+        var first = MediaId.New();
+        var second = MediaId.New();
 
-        asset.Claim();
-        asset.Claim();
-
-        Assert.True(asset.IsClaimed);
-        Assert.Equal(2, asset.ClaimCount);
-        Assert.Null(asset.UnclaimedSince);
+        Assert.NotEqual(first, second);
+        Assert.Equal(7, first.Value.Version);
     }
 
     [Fact]
-    public void The_asset_becomes_unclaimed_only_when_the_last_reference_is_released()
-    {
-        var asset = NewAsset();
-        asset.Claim();
-        asset.Claim();
-
-        asset.Release(Now.AddHours(1));
-        Assert.True(asset.IsClaimed);
-        Assert.Null(asset.UnclaimedSince);
-
-        asset.Release(Now.AddHours(2));
-        Assert.False(asset.IsClaimed);
-        Assert.Equal(Now.AddHours(2), asset.UnclaimedSince);
-    }
-
-    [Fact]
-    public void Releasing_without_a_claim_is_a_programming_error()
-    {
-        Assert.Throws<InvalidOperationException>(() => NewAsset().Release(Now));
-    }
-
-    [Fact]
-    public void An_unclaimed_asset_is_swept_only_after_the_grace_period()
+    public void An_asset_is_checked_for_references_only_after_the_grace_period()
     {
         var asset = NewAsset();
         var grace = TimeSpan.FromHours(24);
 
-        Assert.False(asset.IsSweepable(Now.AddHours(23), grace));
-        Assert.True(asset.IsSweepable(Now.AddHours(24), grace));
-    }
-
-    [Fact]
-    public void A_claimed_asset_is_never_swept()
-    {
-        var asset = NewAsset();
-        asset.Claim();
-
-        Assert.False(asset.IsSweepable(Now.AddYears(1), TimeSpan.Zero));
+        Assert.False(asset.IsOlderThan(Now.AddHours(23), grace));
+        Assert.True(asset.IsOlderThan(Now.AddHours(24), grace));
     }
 
     [Fact]

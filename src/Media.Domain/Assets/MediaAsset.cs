@@ -3,7 +3,8 @@ namespace Media.Domain.Assets;
 /// <summary>
 /// One stored image. Immutable: replacing an image creates a new asset and the owning context re-points its
 /// reference, so a copied Blueprint can share an asset without either author changing it under the other.
-/// <see cref="ClaimCount"/> counts the references other contexts hold; an asset nobody claims is swept away.
+/// Media does not track who uses an asset. The sweep asks the host which assets are still referenced
+/// (<see cref="Services.IMediaReferences"/>), so there is no count that could drift.
 /// </summary>
 public sealed class MediaAsset
 {
@@ -29,13 +30,6 @@ public sealed class MediaAsset
 
     public required DateTimeOffset CreatedAt { get; init; }
 
-    public uint Version { get; private set; }
-
-    public int ClaimCount { get; private set; }
-
-    /// <summary>When the asset last had no references (its creation time for a new upload); null while claimed.</summary>
-    public DateTimeOffset? UnclaimedSince { get; private set; }
-
     private MediaAsset() { ContentType = default!; ContentHash = default!; Id = default!; }
 
     public static MediaAsset Create(
@@ -58,36 +52,14 @@ public sealed class MediaAsset
             Width = width,
             Height = height,
             CreatedAt = now,
-            ClaimCount = 0,
-            UnclaimedSince = now,
         };
     }
 
-    public bool IsClaimed => ClaimCount > 0;
-
     public bool IsOwnedBy(Guid userId) => OwnerId == userId;
 
-    public void Claim()
-    {
-        ClaimCount++;
-        UnclaimedSince = null;
-    }
-
-    public void Release(DateTimeOffset now)
-    {
-        if (ClaimCount == 0)
-        {
-            throw new InvalidOperationException("The asset has no claim to release.");
-        }
-
-        ClaimCount--;
-        if (ClaimCount == 0)
-        {
-            UnclaimedSince = now;
-        }
-    }
-
-    /// <summary>True when nothing references the asset and it has been that way for longer than <paramref name="grace"/>.</summary>
-    public bool IsSweepable(DateTimeOffset now, TimeSpan grace) =>
-        !IsClaimed && UnclaimedSince is { } since && now - since >= grace;
+    /// <summary>
+    /// True once the asset is old enough to be checked for references. Younger assets are never swept, which
+    /// gives an author time to upload an image and attach it to a block.
+    /// </summary>
+    public bool IsOlderThan(DateTimeOffset now, TimeSpan grace) => now - CreatedAt >= grace;
 }

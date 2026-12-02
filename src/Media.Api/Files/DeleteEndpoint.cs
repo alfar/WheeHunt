@@ -7,8 +7,8 @@ namespace Media.Api.Files;
 internal static class DeleteEndpoint
 {
     /// <summary>
-    /// Deletes the signed-in user's own file, only while nothing uses it. A file in use is released by the context
-    /// that uses it. Someone else's file looks like a missing one.
+    /// Deletes the signed-in user's own file, only while nothing uses it (the host says what is in use). Someone
+    /// else's file looks like a missing one.
     /// </summary>
     internal static async Task<IResult> Handle(
         Guid id, ClaimsPrincipal user, IMediaService media, CancellationToken cancellationToken)
