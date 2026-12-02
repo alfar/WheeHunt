@@ -12,7 +12,9 @@ See [docs/design.md](docs/design.md) for the vision, the domain model and the de
 | `src/WheeHunts.Infrastructure` | EF Core mapping and migrations for PostgreSQL. |
 | `src/WheeHunts.Api` | The ASP.NET Core host. It mounts the bounded contexts and owns `Program.cs`. |
 | `src/Access.Domain`, `Access.Infrastructure`, `Access.Api` | The Access bounded context: author accounts and sign-in. `Access.Api` is a library the host mounts with `AddAccess` / `MapAccessEndpoints`. Own schema (`access`) and migrations; depends on nothing from WheeHunts. |
+| `src/Media.Domain`, `Media.Infrastructure`, `Media.Api` | The Media bounded context: uploaded images, signed addresses for private ones. Mounted with `AddMedia` / `MapMediaEndpoints`. Own schema (`media`) and migrations; depends on nothing from WheeHunts. See "Media" below. |
 | `tests/WheeHunts.Domain.Tests` | xUnit unit tests for the domain. |
+| `tests/Media.Domain.Tests` | xUnit unit tests for the Media domain (asset claims, URL signing). |
 | `tests/Access.Domain.Tests` | xUnit unit tests for the Access domain (email, password policy, user). |
 | `tests/WheeHunts.Api.Tests` | xUnit API tests against a real PostgreSQL in a Testcontainers container (needs Docker). |
 | `catalogue` | The material and recipe catalogue (JSON). Copied next to the API and validated at startup; an invalid file stops the host. See "Catalogue" below. |
@@ -134,6 +136,7 @@ errors with a stable code (for example `blueprint.title.too-long`) plus paramete
 ```
 dotnet test --project tests/WheeHunts.Domain.Tests
 dotnet test --project tests/Access.Domain.Tests
+dotnet test --project tests/Media.Domain.Tests
 dotnet test --project tests/WheeHunts.Api.Tests      # needs Docker
 ```
 
@@ -150,6 +153,26 @@ the application is the claim: a signed-in request carries the user's GUID as the
 - Not built yet: email verification and password reset (both need an email sender), so a forgotten password
   currently means a lost account.
 
+## Media (images)
+
+A separate bounded context that owns every uploaded file; other contexts store only the asset's GUID. Design:
+`docs/design.md` 4.2. What exists so far is the context itself; nothing in WheeHunts references an image yet.
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `POST /api/media` | signed-in author | multipart `file` (+ optional `visibility`: `private` default, or `public`); JPEG, PNG, WebP, up to 10 MB and 50 megapixels |
+| `GET /api/media/{id}/{variant}` | by visibility | variants `thumb` (320 px) and `display` (1600 px), always WebP. `private`: the owner, or a valid `exp` and `sig` query |
+| `DELETE /api/media/{id}` | owner | only while nothing uses it |
+
+- Uploads are re-encoded from the pixels, so EXIF and GPS data are gone; the orientation is applied first.
+- Claim, release and signed addresses are internal calls (`IMediaService` in `Media.Domain`), not endpoints.
+  An upload nobody claims is deleted after 24 hours by a background sweep (`Media:Sweep:IntervalMinutes`, `Media:Sweep:GraceHours`).
+- Configuration: `Media:SigningKeys:0` (base64, at least 32 bytes, for example `openssl rand -base64 32`; required
+  outside Development, where a random key is used if it is missing), `Media:StoragePath` (default `media-data` next to the
+  application; back it up with the database), `Media:Upload:PermitsPerMinute` (default 30 per user).
+- Hosting is Windows (IIS), which the `SkiaSharp` package covers. If the host ever moves to Linux, add
+  `SkiaSharp.NativeAssets.Linux.NoDependencies` at the same version as `SkiaSharp`.
+
 ## Migrations
 
 Each context has its own migrations and its own history table. Run `dotnet ef` against the infrastructure
@@ -158,6 +181,6 @@ project itself (it holds the design-time factory; the API project does not refer
 ```
 dotnet ef migrations add <Name> --project src/WheeHunts.Infrastructure --context WheeHuntsDbContext
 dotnet ef migrations add <Name> --project src/Access.Infrastructure --context AccessContext
-```
-Migrations are applied automatically only in Development. For anything else, generate a script
+dotnet ef migrations add <Name> --project src/Media.Infrastructure --context MediaContext
+```Migrations are applied automatically only in Development. For anything else, generate a script
 (`dotnet ef migrations script --context AccessContext` or `--context WheeHuntsDbContext`), review it, and apply it deliberately.

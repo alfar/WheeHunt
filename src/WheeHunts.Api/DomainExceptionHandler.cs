@@ -1,5 +1,6 @@
 using System.Globalization;
 using Access.Domain;
+using Media.Domain;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using WheeHunts.Api.Localization;
@@ -32,6 +33,14 @@ public sealed class DomainExceptionHandler(IProblemDetailsService problemDetails
             AccessException e => new Rule(
                 e.Code, e.Message, e.Parameters,
                 e.Kind == AccessErrorKind.Conflict ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest),
+            MediaException e => new Rule(e.Code, e.Message, e.Parameters, e.Kind switch
+            {
+                MediaErrorKind.TooLarge => StatusCodes.Status413PayloadTooLarge,
+                MediaErrorKind.Forbidden => StatusCodes.Status403Forbidden,
+                MediaErrorKind.NotFound => StatusCodes.Status404NotFound,
+                MediaErrorKind.Conflict => StatusCodes.Status409Conflict,
+                _ => StatusCodes.Status400BadRequest,
+            }),
             RuleParseException e => new Rule(
                 e.Code, e.Message, new Dictionary<string, object?> { ["path"] = e.Path }, StatusCodes.Status400BadRequest),
 

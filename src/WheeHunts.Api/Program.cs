@@ -2,6 +2,8 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Access.Api;
 using Access.Infrastructure;
+using Media.Api;
+using Media.Infrastructure;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using WheeHunts.Api;
@@ -43,6 +45,10 @@ builder.Services.AddDbContext<WheeHuntsDbContext>((sp, options) => options.UseNp
 builder.Services.AddAccess(ConnectionString, requireSecureCookie: !builder.Environment.IsDevelopment());
 builder.Services.AddAuthorization();
 
+// Media bounded context: uploaded images and signed addresses for private ones.
+// Media:SigningKeys:0 must be set outside development (see MediaOptions).
+builder.Services.AddMedia(ConnectionString, allowEphemeralSigningKey: builder.Environment.IsDevelopment());
+
 // Joining a game with a six-character code is the one anonymous way in, so it is rate limited per client
 // address. (The limiter itself is registered by AddAccess; policies from several contexts add up.)
 builder.Services.AddOptions<RateLimiterOptions>().Configure<IConfiguration>((limiter, configuration) =>
@@ -73,6 +79,7 @@ if (app.Environment.IsDevelopment())
     using var scope = app.Services.CreateScope();
     await scope.ServiceProvider.GetRequiredService<WheeHuntsDbContext>().Database.MigrateAsync();
     await scope.ServiceProvider.GetRequiredService<AccessContext>().Database.MigrateAsync();
+    await scope.ServiceProvider.GetRequiredService<MediaContext>().Database.MigrateAsync();
 }
 
 app.UseHttpsRedirection();
@@ -81,6 +88,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapAccessEndpoints();
+app.MapMediaEndpoints();
 app.MapBlueprintEndpoints();
 app.MapCatalogueEndpoints();
 app.MapHuntEndpoints();

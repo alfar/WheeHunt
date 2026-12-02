@@ -27,6 +27,16 @@
   "access.displayName.too-long": "The name must be at most {max} characters.",
   "access.password.too-short": "The password must be at least {min} characters.",
   "access.password.too-long": "The password must be at most {max} characters.",
+  "media.file.required": "Choose a file to upload.",
+  "media.file.too-large": "The file is too large. The limit is {max} MB.",
+  "media.type.unsupported": "Only JPEG, PNG and WebP images can be uploaded.",
+  "media.image.invalid": "The file could not be read as an image.",
+  "media.image.too-many-pixels": "The image is too large. The limit is {max} megapixels.",
+  "media.visibility.invalid": "The visibility must be \"public\" or \"private\".",
+  "media.not-found": "The file does not exist.",
+  "media.variant.unknown": "There is no such image size.",
+  "media.forbidden": "You may not see this file.",
+  "media.in-use": "The file is still in use and cannot be deleted.",
 
   "request.invalid": "The request could not be read.",
 

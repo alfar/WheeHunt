@@ -25,7 +25,18 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // Every test registers its own author from the same address; the rate limit has its own test.
         builder.UseSetting("Access:Auth:PermitsPerMinute", "100000");
         builder.UseSetting("Play:JoinPermitsPerMinute", "100000");
+
+        // Media: a throwaway folder for the files, and a known key so tests can sign addresses themselves
+        // (for example to prove that an expired signature is rejected).
+        builder.UseSetting("Media:StoragePath", _mediaDirectory);
+        builder.UseSetting("Media:SigningKeys:0", Convert.ToBase64String(MediaSigningKey));
+        builder.UseSetting("Media:Upload:PermitsPerMinute", "100000");
     }
+
+    private readonly string _mediaDirectory = Path.Combine(Path.GetTempPath(), "wheehunts-tests-" + Guid.NewGuid().ToString("N"));
+
+    /// <summary>The key the host signs private media addresses with in tests.</summary>
+    public static readonly byte[] MediaSigningKey = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
 
     /// <summary>A fresh author: registers a new account and returns a client holding its sign-in cookie.</summary>
     public async Task<HttpClient> CreateAuthorClientAsync(string displayName = "Test Author")
@@ -48,5 +59,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await base.DisposeAsync();
         await _postgres.DisposeAsync();
+        if (Directory.Exists(_mediaDirectory))
+        {
+            Directory.Delete(_mediaDirectory, recursive: true);
+        }
     }
 }

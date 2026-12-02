@@ -190,6 +190,50 @@ The repo already has `WheeHunts.sln` and `WheeHunts.Domain`. The structure below
 - The author editor form and the printable companion (booklet/manual preview) also get stories.
 - A "playground" story for each puzzle type can show the physical companion next to the online puzzle.
 
+### 4.2 Media: images and files (context built; no other context uses it yet)
+
+**Status:** `Media.Domain`, `Media.Infrastructure` and `Media.Api` exist with upload, `thumb` and `display` variants (always WebP, via SkiaSharp), public and private visibility, signed addresses, claim and release, and the sweep; see README "Media". Not done: `MediaId` on Scene, Recipe, Material and the author profile, issuing signed URLs from the player view, Hunt photos (6b), and an editor upload UI. Hosting is Windows (IIS); a move to Linux would need the SkiaSharp Linux native package.
+
+Scenes, recipes, materials, characters, items, author avatars and (phase 6b) Hunt photos all need images. Instead of each context storing files itself, a third bounded context, **Media** (`Media.Domain`, `Media.Infrastructure`, `Media.Api`), owns every uploaded file. It follows the Access pattern: its own schema (`media`) and migration history, mounted into the `WheeHunts.Api` host, and it depends on nothing from WheeHunts. The contexts share only ids: the user GUID (owner) and an asset GUID.
+
+**Decisions**
+
+- **Other contexts store a `MediaId` (GUID), never a URL.** The URL is resolved at the edge (API response, printable). This lets storage move from local disk to object storage or a CDN without a data migration, and lets Media apply access rules per request.
+- **Assets are immutable.** Replacing an image creates a new asset and the owner re-points its reference. Copy-as-template (section 9) can then share an asset between the original and the copy without either author being able to change or delete it under the other.
+- **Visibility is `public` or `private`, and nothing finer.** `public` (Blueprint content, avatars): anyone may fetch. `private` (Hunt photos): served only to the owner (cookie) or to a request carrying a valid **signature**. Hunt photos are never `public`, which keeps the rule in section 9 that photos and places do not leak.
+- **The referencing context grants access; Media only verifies it.** Who may see a Hunt photo depends on the Hunt and Session state, which Media does not know, and players are anonymous (no cookie). So when WheeHunts builds a player view, it asks Media for a short-lived signed URL (`IssueUrl(assetId, variant, expiry)`, an HMAC over asset id, variant and expiry) for each image the player may see *right now*, and puts only that in the view. Media checks signature and expiry and knows nothing about Sessions, so the dependency stays WheeHunts to Media. The URL is minted only when the engine reveals the image, so a rescue-ladder photo cannot be fetched before its step. Expiry is about an hour and rounded to the hour so the URL is stable within the window and the browser can cache it. A URL can be forwarded while valid; the impact is a spoiler photo, which we accept.
+- **Claim and release.** An upload creates an *unclaimed* asset. The owning context claims it when it saves a reference (`MediaId` on a Scene, Recipe and so on) and releases it when the reference is removed or the owner is deleted. A background sweep deletes assets that have been unclaimed for more than 24 hours. Without this, abandoned uploads and replaced images leak files. Because assets can be shared by copies, "claimed" means a reference count above zero, not a single owner.
+- **Process on upload.** Validate the real content type (not just the extension or header) against an allow-list (JPEG, PNG, WebP; SVG is excluded because it can carry script), enforce a size limit, decode and **re-encode**, and **strip all metadata**. Phone photos carry GPS coordinates, which would break the privacy rule about children and homes. Generate the variants the UI needs (for example thumbnail and display size) so no page loads a full-size original.
+- **Storage behind `IBlobStore`.** First implementation is local disk, keyed by asset id; object storage later. The database holds metadata only: id, owner, content type, size, content hash, visibility, variants, claim count, created.
+- **Audio and PDFs** (section 3.2 mentions audio and PDF clue assets) use the same context later. Only images are in the first slice.
+
+**API sketch**
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `POST /api/media` | signed-in author | multipart upload; returns the asset id; rate and size limited |
+| `GET /api/media/{id}/{variant}` | by visibility | `public`: anyone, long cache headers (immutable). `private`: the owner, or a request with a valid `exp` and `sig` query; `Cache-Control: private` |
+| `DELETE /api/media/{id}` | owner | only while unclaimed; claimed assets are released by their owning context |
+
+Claim, release and `IssueUrl` are internal calls (an application service interface in `Media.Domain` or an application layer), not HTTP endpoints, so a client can never claim someone else's asset. The claiming context checks that the asset belongs to the signed-in user before it saves the reference.
+
+**What this adds to other contexts**
+
+- WheeHunts: optional `MediaId?` on Scene, Recipe and Material (and later Character and Item). The Blueprint validator checks that a referenced asset exists. Deleting a Blueprint releases its assets.
+- Access: optional avatar `MediaId?` on the author profile.
+- Hunts (phase 6b): photo capture stores a `private` asset and the Hunt holds the reference. The Hunt validator's "every placement has its photo" check uses it.
+- Catalogue (JSON in the repo) has no uploaded files. Catalogue images, if any, ship as static files in the repo and are not Media assets.
+
+**Tests** (heavy on the boundaries, as in section 4.1): who may upload, fetch, delete and claim; a `private` asset is not readable by another author or an anonymous player without a signature; an unsigned request or a tampered signature returns 403, an expired URL is rejected, and a signature for one asset does not open another; an image appears in the player view only after the engine reveals it; a spoofed content type is rejected; an oversized file is rejected; metadata is stripped (a fixture with GPS EXIF comes out without it); a copied Blueprint keeps working after the original author replaces the image; the sweep removes only unclaimed assets older than the limit.
+
+**Open questions**
+
+- Is the sweep a hosted background service in the API process, or a command run on a schedule? A hosted service is simpler while there is one host.
+- Do players (anonymous) ever upload? Assumed no for now; only authors and parents upload.
+- Signing key storage and rotation: user-secrets in dev, Key Vault in production; rotation must accept the previous key for one expiry window.
+- Per-author storage quota: not in the first slice, but the owner and size fields make it easy to add.
+- Maximum dimensions and the exact variant set: decide when the editor UI needs them.
+
 ## 5. Puzzle types (the module registry)
 
 Existing JavaScript puzzles should fit into this contract with minimal rewrites. A puzzle type is a package declaring:

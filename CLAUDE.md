@@ -9,6 +9,8 @@ the domain model and the phase plan, and `README.md` for the layout, endpoints a
   building, running tests and `dotnet ef`. Shell edits bypass the read-before-write check and can fail silently.
 - **Keep output small.** Prefer Grep or a Read with offset/limit over dumping files. Test runs print a lot of EF
   logging on failure, so filter them: `... 2>&1 | grep -E "^failed |Assert|Expected|Actual|total:|failed:|succeeded:"`.
+- **Ask before adding Nuget packages** Explain why it is needed and why the one you chose is the best option.
+- **Remind me to stop the c# debugger before trying to build or run tests**
 - **Do not commit.**
 
 ## Commands
@@ -17,20 +19,23 @@ the domain model and the phase plan, and `README.md` for the layout, endpoints a
 dotnet build                                      # must stay at 0 warnings
 dotnet test --project tests/WheeHunts.Domain.Tests    # rules engine, puzzles, hunts, sessions (no Docker)
 dotnet test --project tests/Access.Domain.Tests       # accounts (no Docker)
+dotnet test --project tests/Media.Domain.Tests        # image assets and URL signing (no Docker)
 dotnet test --project tests/WheeHunts.Api.Tests       # real PostgreSQL via Testcontainers (needs Docker)
 dotnet ef migrations add <Name> --project src/WheeHunts.Infrastructure --context WheeHuntsDbContext
 dotnet ef migrations add <Name> --project src/Access.Infrastructure --context AccessContext
+dotnet ef migrations add <Name> --project src/Media.Infrastructure --context MediaContext
 ```
 
 Run `dotnet ef` against the Infrastructure project itself, not the API project.
 
 ## Architecture rules
 
-- **Two bounded contexts in one host.** WheeHunts (`WheeHunts.*`) and Access (`Access.*`, accounts and sign-in).
-  Access depends on nothing from WheeHunts. The only thing they share is the signed-in user's GUID as the
-  name-identifier claim. `WheeHunts.Api` is the host and owns `Program.cs`.
-- **The domain is pure.** No EF or ASP.NET in `*.Domain`. A rejected action must leave the aggregate untouched
-  (validate before mutating).
+- **Bounded contexts connected in one host.** WheeHunts (`WheeHunts.*`), Access (`Access.*`, accounts and sign-in), and Media (`Media.*`, storage for images and audio files).
+  Access and Media depends on nothing from WheeHunts. The only things they share are the signed-in user's
+  GUID as the name-identifier claim and, for Media, an asset GUID that other contexts store instead of a URL.
+  `WheeHunts.Api` is the host and owns `Program.cs`. To add a context, read `docs/bounded_context.md`.
+- **The domain is pure.** No EF or ASP.NET in `*.Domain`. A rejected action must leave the aggregate
+  untouched (validate before mutating).
 - **Rules and puzzles run on the server.** Answers and rules never reach a phone. The player view contains only
   what a puzzle type chooses to show.
 - **Errors are codes, not strings.** The domain throws `DomainException` (or `AccessException`, `RuleParseException`)

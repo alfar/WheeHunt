@@ -27,6 +27,16 @@
   "access.displayName.too-long": "Navnet må højst være på {max} tegn.",
   "access.password.too-short": "Adgangskoden skal være på mindst {min} tegn.",
   "access.password.too-long": "Adgangskoden må højst være på {max} tegn.",
+  "media.file.required": "Vælg en fil, der skal uploades.",
+  "media.file.too-large": "Filen er for stor. Grænsen er {max} MB.",
+  "media.type.unsupported": "Kun JPEG-, PNG- og WebP-billeder kan uploades.",
+  "media.image.invalid": "Filen kunne ikke læses som et billede.",
+  "media.image.too-many-pixels": "Billedet er for stort. Grænsen er {max} megapixel.",
+  "media.visibility.invalid": "Synligheden skal være \"public\" eller \"private\".",
+  "media.not-found": "Filen findes ikke.",
+  "media.variant.unknown": "Den billedstørrelse findes ikke.",
+  "media.forbidden": "Du må ikke se denne fil.",
+  "media.in-use": "Filen er stadig i brug og kan ikke slettes.",
 
   "request.invalid": "Forespørgslen kunne ikke læses.",
 
