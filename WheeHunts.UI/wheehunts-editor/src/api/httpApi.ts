@@ -1,5 +1,5 @@
 import { ApiError } from './ApiError'
-import type { Api, Blueprint, CurrentUser, Hunt, Scene, Session } from './types'
+import type { Api, Blueprint, CurrentUser, Hunt, Scene, Session, UploadedImage } from './types'
 
 export interface HttpApiOptions {
   /** Sent as Accept-Language so server messages come back in the UI language. */
@@ -16,9 +16,10 @@ export function createHttpApi({ getLanguage, onUnauthorized, baseUrl = '' }: Htt
       credentials: 'same-origin',
       headers: {
         'Accept-Language': getLanguage(),
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        // A FormData body gets its multipart Content-Type (with the boundary) from the browser.
+        ...(body !== undefined && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
     })
 
     if (response.ok) {
@@ -64,6 +65,15 @@ export function createHttpApi({ getLanguage, onUnauthorized, baseUrl = '' }: Htt
     updateScene: (id, sceneId, input) => request<Scene>('PUT', `${bp(id)}/scenes/${sceneId}`, input),
     removeScene: (id, sceneId) => request('DELETE', `${bp(id)}/scenes/${sceneId}`),
     setBlocks: (id, sceneId, blocks) => request<Scene>('PUT', `${bp(id)}/scenes/${sceneId}/blocks`, blocks),
+    setSetupBlocks: (id, sceneId, blocks) => request<Scene>('PUT', `${bp(id)}/scenes/${sceneId}/setup-blocks`, blocks),
+
+    uploadImage: (file, visibility) => {
+      const form = new FormData()
+      form.append('file', file)
+      form.append('visibility', visibility)
+      return request<UploadedImage>('POST', '/api/media', form)
+    },
+    mediaUrl: (mediaId, variant) => `${baseUrl}/api/media/${mediaId}/${variant}`,
 
     listHunts: () => request('GET', '/api/hunts'),
     createHunt: (blueprintId, name) => request<Hunt>('POST', '/api/hunts', { blueprintId, name }),

@@ -39,7 +39,7 @@ public sealed class WheeHuntsMediaReferences(WheeHuntsDbContext db) : IMediaRefe
             ) AS documents
             CROSS JOIN LATERAL regexp_matches(
                 documents.doc,
-                '"(?:mediaId|imageMediaId)"\s*:\s*"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})"',
+                '"mediaId"\s*:\s*"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})"',
                 'g') AS m
             WHERE m[1]::uuid = ANY({{ids}})
             """).ToListAsync(cancellationToken);

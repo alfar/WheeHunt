@@ -13,14 +13,14 @@ public enum AttemptStatus { Wrong, Progress, Solved }
 public sealed record AttemptResult(AttemptStatus Status, string? Feedback = null, JsonElement? NewState = null);
 
 /// <summary>What the Session knows about one puzzle: whether it is solved and any round state it keeps.</summary>
-public sealed record PuzzleStatus(bool Solved, JsonElement? State);
+public sealed record BlockStatus(bool Solved, JsonElement? State);
 
 /// <summary>
 /// A kind of content block (design document section 5). Static content like text and images are
 /// non-interactive ("display") types; the rest accept attempts. Everything here runs on the server, and
 /// <see cref="View"/> must never reveal the answer.
 /// </summary>
-public interface IPuzzleType
+public interface IBlockType
 {
     string Id { get; }
 
@@ -31,15 +31,15 @@ public interface IPuzzleType
     void ValidateConfig(JsonElement config, string path);
 
     /// <summary>What the player app is given to draw this block.</summary>
-    JsonObject View(JsonElement config, PuzzleStatus status);
+    JsonObject View(JsonElement config, BlockStatus status);
 
-    AttemptResult Attempt(JsonElement config, JsonElement input, PuzzleStatus status);
+    AttemptResult Attempt(JsonElement config, JsonElement input, BlockStatus status);
 }
 
 /// <summary>The built-in puzzle types. Third-party types are designed for but not exposed (section 5).</summary>
-public static class PuzzleTypes
+public static class BlockTypes
 {
-    private static readonly Dictionary<string, IPuzzleType> Types = new IPuzzleType[]
+    private static readonly Dictionary<string, IBlockType> Types = new IBlockType[]
     {
         new TextBlock(),
         new ImageBlock(),
@@ -53,7 +53,7 @@ public static class PuzzleTypes
 
     public static IReadOnlyCollection<string> Ids => Types.Keys;
 
-    public static IPuzzleType? Find(string id) => Types.GetValueOrDefault(id);
+    public static IBlockType? Find(string id) => Types.GetValueOrDefault(id);
 }
 
 internal static class ConfigChecks
@@ -84,31 +84,6 @@ internal static class ConfigChecks
         }
 
         return url;
-    }
-
-    /// <summary>
-    /// An image is either an address (<see cref="ImageUrl"/>) or an image uploaded to Media, referred to by its id:
-    /// exactly one of the two properties.
-    /// </summary>
-    public static void ImageSource(Obj o, string urlName, string mediaIdName)
-    {
-        var hasUrl = o.Has(urlName);
-        var hasMedia = o.Has(mediaIdName);
-        if (hasUrl == hasMedia)
-        {
-            throw new RuleParseException(
-                "rules.invalid-value", $"{o.Path}.{(hasUrl ? mediaIdName : urlName)}",
-                $"Give either '{urlName}' (an address) or '{mediaIdName}' (an uploaded image), not both and not neither.");
-        }
-
-        if (hasUrl)
-        {
-            ImageUrl(o, urlName);
-        }
-        else
-        {
-            MediaId(o, mediaIdName);
-        }
     }
 
     /// <summary>The id of an uploaded image, as a GUID in its usual 36-character form.</summary>
@@ -174,7 +149,7 @@ internal static class AttemptInput
 }
 
 /// <summary>Static text. Display type.</summary>
-internal sealed class TextBlock : IPuzzleType
+internal sealed class TextBlock : IBlockType
 {
     private static readonly string[] Styles = ["body", "heading", "hint"];
 
@@ -194,22 +169,23 @@ internal sealed class TextBlock : IPuzzleType
         o.Finish();
     }
 
-    public JsonObject View(JsonElement config, PuzzleStatus status) => new()
+    public JsonObject View(JsonElement config, BlockStatus status) => new()
     {
         ["text"] = config.GetProperty("text").GetString(),
         ["style"] = config.TryGetProperty("style", out var style) ? style.GetString() : "body",
     };
 
-    public AttemptResult Attempt(JsonElement config, JsonElement input, PuzzleStatus status) =>
+    public AttemptResult Attempt(JsonElement config, JsonElement input, BlockStatus status) =>
         throw new DomainException("play.puzzle.not-interactive", "This block does not take attempts.");
 }
 
 /// <summary>
-/// An image, either given by address (<c>url</c>) or uploaded to Media (<c>mediaId</c>); exactly one. Display type.
-/// For an uploaded image the view carries the <c>mediaId</c>; the host swaps it for an address (signed if the
-/// image is private) when it builds the response, because this domain does not know about Media.
+/// An image given as a <see cref="MediaReference"/> (<c>image</c>), with a description (<c>alt</c>) and an optional
+/// caption. Display type. For an uploaded image the view's <c>image</c> carries the <c>mediaId</c>; the host swaps it
+/// for an address (signed if the image is private) when it builds the response, because this domain does not know
+/// about Media.
 /// </summary>
-internal sealed class ImageBlock : IPuzzleType
+internal sealed class ImageBlock : IBlockType
 {
     public string Id => "image";
 
@@ -218,30 +194,23 @@ internal sealed class ImageBlock : IPuzzleType
     public void ValidateConfig(JsonElement config, string path)
     {
         var o = Obj.Of(config, path);
-        ConfigChecks.ImageSource(o, "url", "mediaId");
+        MediaReference.Validate(o, "image");
         ConfigChecks.Text(o, "alt", 300);
         ConfigChecks.OptionalText(o, "caption", 500);
         o.Finish();
     }
 
-    public JsonObject View(JsonElement config, PuzzleStatus status)
+    public JsonObject View(JsonElement config, BlockStatus status)
     {
-        var view = new JsonObject();
-        if (config.TryGetProperty("mediaId", out var mediaId))
+        return new JsonObject
         {
-            view["mediaId"] = mediaId.GetString();
-        }
-        else
-        {
-            view["url"] = config.GetProperty("url").GetString();
-        }
-
-        view["alt"] = config.GetProperty("alt").GetString();
-        view["caption"] = config.TryGetProperty("caption", out var caption) ? caption.GetString() : null;
-        return view;
+            ["image"] = MediaReference.ToView(config.GetProperty("image")),
+            ["alt"] = config.GetProperty("alt").GetString(),
+            ["caption"] = config.TryGetProperty("caption", out var caption) ? caption.GetString() : null,
+        };
     }
 
-    public AttemptResult Attempt(JsonElement config, JsonElement input, PuzzleStatus status) =>
+    public AttemptResult Attempt(JsonElement config, JsonElement input, BlockStatus status) =>
         throw new DomainException("play.puzzle.not-interactive", "This block does not take attempts.");
 }
 
@@ -249,7 +218,7 @@ internal sealed class ImageBlock : IPuzzleType
 /// Type a code word (a padlock combination, a word spelled by a chessboard). Compared ignoring case,
 /// spacing and accents (but not the Danish letters). The answer never leaves the server.
 /// </summary>
-internal sealed class CodeWordPuzzle : IPuzzleType
+internal sealed class CodeWordPuzzle : IBlockType
 {
     public string Id => "code-word";
 
@@ -268,12 +237,12 @@ internal sealed class CodeWordPuzzle : IPuzzleType
         o.Finish();
     }
 
-    public JsonObject View(JsonElement config, PuzzleStatus status) => new()
+    public JsonObject View(JsonElement config, BlockStatus status) => new()
     {
         ["prompt"] = config.TryGetProperty("prompt", out var prompt) ? prompt.GetString() : null,
     };
 
-    public AttemptResult Attempt(JsonElement config, JsonElement input, PuzzleStatus status)
+    public AttemptResult Attempt(JsonElement config, JsonElement input, BlockStatus status)
     {
         if (input.ValueKind != JsonValueKind.String || input.GetString() is not { Length: > 0 and <= 200 } typed)
         {

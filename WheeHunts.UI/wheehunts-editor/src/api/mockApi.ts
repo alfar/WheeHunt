@@ -1,5 +1,10 @@
 import { ApiError } from './ApiError'
-import type { Api, Block, Blueprint, BlueprintSummary, CurrentUser, Hunt, HuntSummary, Scene, Session } from './types'
+import type { Api, Block, Blueprint, BlueprintSummary, CurrentUser, Hunt, HuntSummary, Scene, Session, SetupBlock } from './types'
+
+/** A grey 2x2 sprite-friendly picture (coloured quarters) shown for an uploaded image the mock does not know. */
+export const placeholderImage = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="100" height="100" fill="#ef4444"/><rect x="100" width="100" height="100" fill="#3b82f6"/><rect y="100" width="100" height="100" fill="#eab308"/><rect x="100" y="100" width="100" height="100" fill="#22c55e"/></svg>',
+)}`
 
 export interface MockApiOptions {
   user?: CurrentUser | null
@@ -51,6 +56,7 @@ export function createMockApi(options: MockApiOptions = {}): Api {
   const blueprints = new Map((options.blueprints ?? [sampleBlueprint()]).map((b) => [b.id, b]))
   const hunts = new Map((options.hunts ?? []).map((h) => [h.id, h]))
   const sessions: Session[] = []
+  const uploads = new Map<string, string>()
 
   const wait = () => new Promise((resolve) => setTimeout(resolve, delay))
   const notFound = () => new ApiError(404, null, 'Not found')
@@ -107,6 +113,21 @@ export function createMockApi(options: MockApiOptions = {}): Api {
       if (b.startSceneId === sid) b.startSceneId = b.scenes[0]?.id ?? null
       touch(b)
     },
+    async setSetupBlocks(bid, sid, blocks: SetupBlock[]) {
+      await wait()
+      const s = scene(bid, sid)
+      s.setupBlocks = structuredClone(blocks)
+      touch(blueprint(bid))
+      return structuredClone(s)
+    },
+    async uploadImage(file) {
+      await wait()
+      // A story has no Media: remember the file in the browser so the preview shows what was picked.
+      const mediaId = id()
+      uploads.set(mediaId, URL.createObjectURL(file))
+      return { id: mediaId, width: 0, height: 0, thumb: uploads.get(mediaId)!, display: uploads.get(mediaId)! }
+    },
+    mediaUrl: (mediaId) => uploads.get(mediaId) ?? placeholderImage,
     async setBlocks(bid, sid, blocks: Block[]) {
       await wait()
       if (failBlocks && blocks.length > 0) {

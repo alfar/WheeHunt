@@ -92,7 +92,7 @@ const COLOURS = ['red', 'blue', 'yellow', 'green', 'black', 'white'] as const
 type Colour = (typeof COLOURS)[number]
 
 const colourName = (colour: string | undefined, t: Translate) =>
-  colour && (COLOURS as readonly string[]).includes(colour) ? t(`colour.${colour as Colour}`) : (colour ?? '')
+  colour && (COLOURS as readonly string[]).includes(colour) ? t(`colour.${colour as Colour}.plural`) : (colour ?? '')
 
 const capitalise = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)
 

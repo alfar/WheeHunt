@@ -5,10 +5,10 @@ using WheeHunts.Domain.Rules;
 namespace WheeHunts.Domain.Puzzles;
 
 /// <summary>
-/// A hint on a card: a few lines of text and optionally a picture, given by address (<c>imageUrl</c>) or uploaded
-/// to Media (<c>imageMediaId</c>). Display type.
+/// A hint on a card: a few lines of text and optionally a picture, given as a <see cref="MediaReference"/>
+/// (<c>image</c>, with its description in <c>imageAlt</c>). Display type.
 /// </summary>
-internal sealed class HintCard : IPuzzleType
+internal sealed class HintCard : IBlockType
 {
     public string Id => "hint-card";
 
@@ -19,40 +19,28 @@ internal sealed class HintCard : IPuzzleType
         var o = Obj.Of(config, path);
         ConfigChecks.OptionalText(o, "title", 100);
         ConfigChecks.Text(o, "text", 2000);
-        if (o.Has("imageUrl") || o.Has("imageMediaId"))
+        if (o.Has("image"))
         {
-            ConfigChecks.ImageSource(o, "imageUrl", "imageMediaId");
+            MediaReference.Validate(o, "image");
             ConfigChecks.Text(o, "imageAlt", 300); // required with an image, for screen readers
         }
         else if (o.Has("imageAlt"))
         {
-            throw new RuleParseException("rules.invalid-value", $"{path}.imageAlt", "An image description needs an imageUrl or an imageMediaId.");
+            throw new RuleParseException("rules.invalid-value", $"{path}.imageAlt", "An image description needs an image.");
         }
 
         o.Finish();
     }
 
-    public JsonObject View(JsonElement config, PuzzleStatus status)
+    public JsonObject View(JsonElement config, BlockStatus status) => new()
     {
-        JsonObject? image = null;
-        if (config.TryGetProperty("imageMediaId", out var mediaId))
-        {
-            image = new JsonObject { ["mediaId"] = mediaId.GetString(), ["alt"] = config.GetProperty("imageAlt").GetString() };
-        }
-        else if (config.TryGetProperty("imageUrl", out var url))
-        {
-            image = new JsonObject { ["url"] = url.GetString(), ["alt"] = config.GetProperty("imageAlt").GetString() };
-        }
+        ["title"] = config.TryGetProperty("title", out var title) ? title.GetString() : null,
+        ["text"] = config.GetProperty("text").GetString(),
+        ["image"] = config.TryGetProperty("image", out var image) ? MediaReference.ToView(image) : null,
+        ["imageAlt"] = config.TryGetProperty("imageAlt", out var alt) ? alt.GetString() : null,
+    };
 
-        return new JsonObject
-        {
-            ["title"] = config.TryGetProperty("title", out var title) ? title.GetString() : null,
-            ["text"] = config.GetProperty("text").GetString(),
-            ["image"] = image,
-        };
-    }
-
-    public AttemptResult Attempt(JsonElement config, JsonElement input, PuzzleStatus status) =>
+    public AttemptResult Attempt(JsonElement config, JsonElement input, BlockStatus status) =>
         throw new DomainException("play.puzzle.not-interactive", "This block does not take attempts.");
 }
 
@@ -61,7 +49,7 @@ internal sealed class HintCard : IPuzzleType
 /// somewhere else, for example into a code-word block. Display type. The view carries the blink timing
 /// only, as alternating on/off lengths in units, so the plain message never leaves the server.
 /// </summary>
-internal sealed class MorseLamp : IPuzzleType
+internal sealed class MorseLamp : IBlockType
 {
     private const int MaxMessageLength = 40;
 
@@ -102,14 +90,14 @@ internal sealed class MorseLamp : IPuzzleType
         o.Finish();
     }
 
-    public JsonObject View(JsonElement config, PuzzleStatus status) => new()
+    public JsonObject View(JsonElement config, BlockStatus status) => new()
     {
         ["prompt"] = config.TryGetProperty("prompt", out var prompt) ? prompt.GetString() : null,
         ["unitMs"] = config.TryGetProperty("unitMs", out var unit) ? unit.GetInt32() : 300,
         ["units"] = new JsonArray(Units(config.GetProperty("message").GetString()!).Select(u => (JsonNode)u).ToArray()),
     };
 
-    public AttemptResult Attempt(JsonElement config, JsonElement input, PuzzleStatus status) =>
+    public AttemptResult Attempt(JsonElement config, JsonElement input, BlockStatus status) =>
         throw new DomainException("play.puzzle.not-interactive", "This block does not take attempts.");
 
     /// <summary>

@@ -12,7 +12,7 @@ public class SetupBlockTests
 
     private const string Valid = """
         [ { "id": "build", "section": "setup", "type": "text", "config": { "text": "Drill a hole" } },
-          { "id": "photo", "section": "setup", "type": "image", "config": { "url": "/img/hole.png", "alt": "The hole" } },
+          { "id": "photo", "section": "setup", "type": "image", "config": { "image": { "kind": "url", "url": "/img/hole.png" }, "alt": "The hole" } },
           { "id": "ladder", "section": "runbook", "type": "text", "config": { "text": "First hint, then the code" } },
           { "id": "relock", "section": "reset", "type": "text", "config": { "text": "Set the lock to 000" } } ]
         """;
@@ -90,7 +90,7 @@ public class SetupBlockTests
     [InlineData("""[ { "id": "a/b", "section": "setup", "type": "text", "config": { "text": "x" } } ]""", "rules.invalid-value", "$[0].id")]
     [InlineData("""[ { "id": "a", "section": "setup", "type": "text" } ]""", "rules.missing-property", "$[0].config")]
     [InlineData("""[ { "id": "a", "section": "setup", "type": "text", "config": {} } ]""", "rules.missing-property", "$[0].config.text")]
-    [InlineData("""[ { "id": "a", "section": "setup", "type": "image", "config": { "url": "javascript:alert(1)", "alt": "x" } } ]""", "rules.invalid-value", "$[0].config.url")]
+    [InlineData("""[ { "id": "a", "section": "setup", "type": "image", "config": { "image": { "kind": "url", "url": "javascript:alert(1)" }, "alt": "x" } } ]""", "rules.invalid-value", "$[0].config.image.url")]
     [InlineData("""[ { "id": "a", "section": "setup", "type": "text", "config": { "text": "x" }, "visibleWhen": { "type": "state" } } ]""", "rules.unknown-property", "$[0].visibleWhen")]
     [InlineData("""[ { "id": "a", "section": "setup", "type": "text", "config": { "text": "x" } }, { "id": "a", "section": "reset", "type": "text", "config": { "text": "y" } } ]""", "rules.duplicate-id", "$[1].id")]
     [InlineData("""{ "id": "a" }""", "rules.expected-array", "$")]

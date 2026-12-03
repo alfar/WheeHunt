@@ -10,7 +10,7 @@ namespace WheeHunts.Domain.Puzzles;
 /// round; the view only ever shows the part for the current round, and a mistake sends the player back to
 /// the first round.
 /// </summary>
-internal sealed class SequenceMemory : IPuzzleType
+internal sealed class SequenceMemory : IBlockType
 {
     private const int MaxLength = 30;
 
@@ -29,7 +29,7 @@ internal sealed class SequenceMemory : IPuzzleType
         o.Finish();
     }
 
-    public JsonObject View(JsonElement config, PuzzleStatus status)
+    public JsonObject View(JsonElement config, BlockStatus status)
     {
         var sequence = Sequence(config);
         var round = Round(config, status);
@@ -44,7 +44,7 @@ internal sealed class SequenceMemory : IPuzzleType
         };
     }
 
-    public AttemptResult Attempt(JsonElement config, JsonElement input, PuzzleStatus status)
+    public AttemptResult Attempt(JsonElement config, JsonElement input, BlockStatus status)
     {
         var sequence = Sequence(config);
         var pads = config.GetProperty("pads").GetInt32();
@@ -69,7 +69,7 @@ internal sealed class SequenceMemory : IPuzzleType
     private static int StartLength(JsonElement config) =>
         config.TryGetProperty("startLength", out var s) ? s.GetInt32() : 1;
 
-    private static int Round(JsonElement config, PuzzleStatus status)
+    private static int Round(JsonElement config, BlockStatus status)
     {
         var length = config.GetProperty("sequence").GetArrayLength();
         return status.State is { ValueKind: JsonValueKind.Object } state
@@ -87,7 +87,7 @@ internal sealed class SequenceMemory : IPuzzleType
 /// Cut the wires in the order a manual says. The author fixes the wires and the order to cut them in; the
 /// Session remembers which are cut. Cutting a wrong wire resets the puzzle.
 /// </summary>
-internal sealed class WireCut : IPuzzleType
+internal sealed class WireCut : IBlockType
 {
     public static readonly string[] Colours = ["red", "blue", "yellow", "green", "black", "white"];
 
@@ -122,14 +122,14 @@ internal sealed class WireCut : IPuzzleType
         o.Finish();
     }
 
-    public JsonObject View(JsonElement config, PuzzleStatus status) => new()
+    public JsonObject View(JsonElement config, BlockStatus status) => new()
     {
         ["prompt"] = config.TryGetProperty("prompt", out var prompt) ? prompt.GetString() : null,
         ["wires"] = new JsonArray(config.GetProperty("wires").EnumerateArray().Select(w => (JsonNode?)w.GetString()).ToArray()),
         ["cut"] = new JsonArray(Cut(config, status).Select(i => (JsonNode)i).ToArray()),
     };
 
-    public AttemptResult Attempt(JsonElement config, JsonElement input, PuzzleStatus status)
+    public AttemptResult Attempt(JsonElement config, JsonElement input, BlockStatus status)
     {
         var wireCount = config.GetProperty("wires").GetArrayLength();
         var wire = AttemptInput.Int(input, 0, wireCount - 1);
@@ -151,7 +151,7 @@ internal sealed class WireCut : IPuzzleType
             : new AttemptResult(AttemptStatus.Progress, "cut", CutState([.. cut, wire]));
     }
 
-    private static List<int> Cut(JsonElement config, PuzzleStatus status)
+    private static List<int> Cut(JsonElement config, BlockStatus status)
     {
         var wireCount = config.GetProperty("wires").GetArrayLength();
         return status.State is { ValueKind: JsonValueKind.Object } state
@@ -171,7 +171,7 @@ internal sealed class WireCut : IPuzzleType
 /// target never leaves the server, and a miss says only "wrong", because a "closer / further" answer would
 /// let someone find the colour by trial.
 /// </summary>
-internal sealed partial class ColourMatch : IPuzzleType
+internal sealed partial class ColourMatch : IBlockType
 {
     private const double MaxDistance = 441.7; // black to white
 
@@ -197,12 +197,12 @@ internal sealed partial class ColourMatch : IPuzzleType
         o.Finish();
     }
 
-    public JsonObject View(JsonElement config, PuzzleStatus status) => new()
+    public JsonObject View(JsonElement config, BlockStatus status) => new()
     {
         ["prompt"] = config.TryGetProperty("prompt", out var prompt) ? prompt.GetString() : null,
     };
 
-    public AttemptResult Attempt(JsonElement config, JsonElement input, PuzzleStatus status)
+    public AttemptResult Attempt(JsonElement config, JsonElement input, BlockStatus status)
     {
         if (input.ValueKind != JsonValueKind.Object)
         {

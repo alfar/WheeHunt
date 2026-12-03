@@ -9,7 +9,7 @@ namespace WheeHunts.Api.Tests;
 public class PuzzleApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private const string Blocks = """
-        [ { "id": "card", "type": "hint-card", "config": { "text": "Kig under den røde potte", "imageUrl": "https://example.com/pot.png", "imageAlt": "En rød potte" } },
+        [ { "id": "card", "type": "hint-card", "config": { "text": "Kig under den røde potte", "image": { "kind": "url", "url": "https://example.com/pot.png" }, "imageAlt": "En rød potte" } },
           { "id": "lamp", "type": "morse-lamp", "config": { "message": "hemmelig", "unitMs": 200 } },
           { "id": "simon", "type": "sequence-memory", "config": { "pads": 4, "sequence": [2, 0, 3] } },
           { "id": "wires", "type": "wire-cut", "config": { "wires": ["red", "blue", "yellow"], "cutOrder": [1, 2] } },
@@ -130,7 +130,7 @@ public class PuzzleApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [InlineData("""[ { "id": "a", "type": "sequence-memory", "config": { "pads": 4, "sequence": [7] } } ]""")]
     [InlineData("""[ { "id": "a", "type": "wire-cut", "config": { "wires": ["red", "pink"], "cutOrder": [0] } } ]""")]
     [InlineData("""[ { "id": "a", "type": "colour-match", "config": { "target": "blue" } } ]""")]
-    [InlineData("""[ { "id": "a", "type": "hint-card", "config": { "text": "x", "imageUrl": "javascript:alert(1)", "imageAlt": "x" } } ]""")]
+    [InlineData("""[ { "id": "a", "type": "hint-card", "config": { "text": "x", "image": { "kind": "url", "url": "javascript:alert(1)" }, "imageAlt": "x" } } ]""")]
     public async Task The_author_cannot_save_an_invalid_puzzle(string blocks)
     {
         var s = await PlayScenario.CreateAsync(factory, startSession: false);

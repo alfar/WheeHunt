@@ -7,6 +7,8 @@ export class ApiError extends Error {
   readonly status: number
   readonly code: string | null
   readonly parameters: Record<string, unknown>
+  /** Which list an error about `$[n]` belongs to, when a page saves more than one ("blocks" or "setup"). */
+  source: 'blocks' | 'setup' | null = null
 
   constructor(status: number, code: string | null, detail: string, parameters: Record<string, unknown> = {}) {
     super(detail)

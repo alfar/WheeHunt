@@ -96,7 +96,7 @@ public static class SetupBlockParser
         }
 
         var typeName = o.String("type");
-        var type = PuzzleTypes.Find(typeName)
+        var type = BlockTypes.Find(typeName)
             ?? throw new RuleParseException("rules.unknown-type", $"{path}.type", $"Unknown block type '{typeName}'.");
         if (!AllowedTypes.Contains(typeName))
         {

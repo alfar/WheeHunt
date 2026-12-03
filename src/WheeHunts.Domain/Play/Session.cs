@@ -167,7 +167,7 @@ public sealed class Session
         var character = RequireCharacter(device);
         var block = FindVisibleBlock(character, blockId, now);
 
-        var type = PuzzleTypes.Find(block.Type)!;
+        var type = BlockTypes.Find(block.Type)!;
         if (!type.Interactive)
         {
             throw new DomainException("play.puzzle.not-interactive", "This block does not take attempts.");
@@ -256,7 +256,7 @@ public sealed class Session
                 .Where(b => b.VisibleWhen is null || ConditionEvaluator.Evaluate(b.VisibleWhen, context).Passed)
                 .Select(b =>
                 {
-                    var type = PuzzleTypes.Find(b.Type)!;
+                    var type = BlockTypes.Find(b.Type)!;
                     var status = StatusOf(b.Id);
                     return new BlockView(b.Id, b.Type, type.Interactive, status.Solved, type.View(b.Config, status));
                 })
@@ -300,7 +300,7 @@ public sealed class Session
         return block;
     }
 
-    private PuzzleStatus StatusOf(string blockId) =>
+    private BlockStatus StatusOf(string blockId) =>
         new(
             State.Values.TryGetValue($"puzzle/{blockId}/solved", out var solved) && solved.ValueKind == JsonValueKind.True,
             State.Values.TryGetValue($"puzzle/{blockId}/state", out var state) ? state : null);

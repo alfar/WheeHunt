@@ -18,9 +18,23 @@ export interface Block {
   visibleWhen?: unknown
 }
 
-export interface TextBlockConfig {
-  text: string
-  style?: 'body' | 'heading' | 'hint'
+/**
+ * One way to say "show this picture" (src/WheeHunts.Domain/Puzzles/MediaReference.cs). Used by every block that has an
+ * image. A Blueprint may only use public uploads; a slot is filled with a private photo by each Hunt.
+ */
+export type MediaSource = { kind: 'asset'; mediaId: string } | { kind: 'url'; url: string }
+export type MediaReference =
+  | MediaSource
+  | { kind: 'slot'; slot: string }
+  /** One cell of a sprite sheet, numbered from the top left, row by row. */
+  | { kind: 'sprite'; sheet: MediaSource; columns: number; rows: number; index: number }
+
+export interface UploadedImage {
+  id: string
+  width: number
+  height: number
+  thumb: string
+  display: string
 }
 
 export type SetupSection = 'setup' | 'runbook' | 'reset'
@@ -139,6 +153,12 @@ export interface Api {
   updateScene(blueprintId: string, sceneId: string, input: SceneInput): Promise<Scene>
   removeScene(blueprintId: string, sceneId: string): Promise<void>
   setBlocks(blueprintId: string, sceneId: string, blocks: Block[]): Promise<Scene>
+  setSetupBlocks(blueprintId: string, sceneId: string, blocks: SetupBlock[]): Promise<Scene>
+
+  /** Uploads an image to Media. A Blueprint can only use public images. */
+  uploadImage(file: File, visibility: 'public' | 'private'): Promise<UploadedImage>
+  /** Where the author's browser can show an uploaded image (the author's cookie opens even private ones). */
+  mediaUrl(mediaId: string, variant: 'thumb' | 'display'): string
 
   listHunts(): Promise<HuntSummary[]>
   createHunt(blueprintId: string, name: string | null): Promise<Hunt>

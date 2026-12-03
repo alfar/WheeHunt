@@ -1,12 +1,14 @@
 import type { ApiError } from '../../api/ApiError'
-import type { Block, Scene, SceneInput, SceneMedium } from '../../api/types'
+import type { Block, Scene, SceneInput, SceneMedium, SetupBlock, SetupSection } from '../../api/types'
 import { Card, ErrorBanner, SectionTitle, Select, TextArea, TextInput } from '../../components/ui'
 import { useT } from '../../i18n/I18n'
+import { blockTypes, newBlock, setupBlockTypes } from '../blocks/blockTypes'
 import { BlockListEditor } from './BlockListEditor'
 
-/** Everything about a scene that the editor changes. Saved with two calls (fields, then blocks). */
+/** Everything about a scene that the editor changes. Saved with three calls (fields, blocks, setup blocks). */
 export interface SceneDraft extends SceneInput {
   blocks: Block[]
+  setupBlocks: SetupBlock[]
 }
 
 export const toDraft = (scene: Scene): SceneDraft => ({
@@ -15,7 +17,17 @@ export const toDraft = (scene: Scene): SceneDraft => ({
   medium: scene.medium,
   place: scene.place,
   blocks: scene.blocks,
+  setupBlocks: scene.setupBlocks,
 })
+
+const sections: SetupSection[] = ['setup', 'runbook', 'reset']
+
+const newSetupBlock = (type: string): SetupBlock => {
+  const { id, config } = newBlock(type)
+  return { id, section: 'setup', type, config }
+}
+
+const playerTypes = blockTypes.map((b) => b.type)
 
 interface Props {
   draft: SceneDraft
@@ -28,6 +40,7 @@ export function SceneEditor({ draft, onChange, error }: Props) {
   const t = useT()
   const set = (patch: Partial<SceneDraft>) => onChange({ ...draft, ...patch })
   const orNull = (value: string) => (value === '' ? null : value)
+  const aboutSetup = error?.source === 'setup'
 
   return (
     <div className="flex flex-col gap-6">
@@ -42,7 +55,31 @@ export function SceneEditor({ draft, onChange, error }: Props) {
 
       <div>
         <SectionTitle>{t('scene.blocks')}</SectionTitle>
-        <BlockListEditor blocks={draft.blocks} onChange={(blocks) => set({ blocks })} error={error} />
+        <BlockListEditor
+          items={draft.blocks}
+          onChange={(blocks) => set({ blocks })}
+          allowedTypes={playerTypes}
+          create={newBlock}
+          error={aboutSetup ? null : error}
+        />
+      </div>
+
+      <div>
+        <SectionTitle>{t('scene.setupBlocks')}</SectionTitle>
+        <p className="mb-3 text-sm text-slate-500">{t('scene.setupBlocks.help')}</p>
+        <BlockListEditor
+          items={draft.setupBlocks}
+          onChange={(setupBlocks) => set({ setupBlocks })}
+          allowedTypes={setupBlockTypes}
+          create={newSetupBlock}
+          emptyText={t('scene.noSetupBlocks')}
+          error={aboutSetup ? error : null}
+          extra={(item, replace) => (
+            <Select label={t('setup.section')} value={item.section} onChange={(e) => replace({ ...item, section: e.target.value as SetupSection })}>
+              {sections.map((s) => <option key={s} value={s}>{t(`setup.section.${s}`)}</option>)}
+            </Select>
+          )}
+        />
       </div>
 
       {/* An error that is not about one block (for example a bad title) shows here. */}

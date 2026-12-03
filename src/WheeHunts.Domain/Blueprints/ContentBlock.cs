@@ -63,8 +63,8 @@ public static class BlockParser
         }
 
         var typeName = o.String("type");
-        var type = PuzzleTypes.Find(typeName)
-            ?? throw new RuleParseException("rules.unknown-type", $"{path}.type", $"Unknown block type '{typeName}'. Known: {string.Join(", ", PuzzleTypes.Ids)}.");
+        var type = BlockTypes.Find(typeName)
+            ?? throw new RuleParseException("rules.unknown-type", $"{path}.type", $"Unknown block type '{typeName}'. Known: {string.Join(", ", BlockTypes.Ids)}.");
 
         var config = o.Required("config");
         type.ValidateConfig(config, $"{path}.config");

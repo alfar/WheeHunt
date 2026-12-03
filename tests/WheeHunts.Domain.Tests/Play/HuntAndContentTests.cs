@@ -177,7 +177,7 @@ public class ContentValidationTests
 
         bp.SetSceneBlocks(scene.Id, J("""
             [ { "id": "a", "type": "text", "config": { "text": "Hi" } },
-              { "id": "b", "type": "image", "config": { "url": "https://example.test/x.png", "alt": "A box", "caption": "Look" } },
+              { "id": "b", "type": "image", "config": { "image": { "kind": "url", "url": "https://example.test/x.png" }, "alt": "A box", "caption": "Look" } },
               { "id": "c", "type": "code-word", "config": { "answer": "bær" } } ]
             """), T0);
 
@@ -206,9 +206,11 @@ public class ContentValidationTests
     [InlineData("""[ { "id": "a", "type": "text", "config": {} } ]""", "rules.missing-property", "$[0].config.text")]
     [InlineData("""[ { "id": "a", "type": "text", "config": { "text": "x", "colour": "red" } } ]""", "rules.unknown-property", "$[0].config.colour")]
     [InlineData("""[ { "id": "a", "type": "text", "config": { "text": "x", "style": "shouting" } } ]""", "rules.invalid-value", "$[0].config.style")]
-    [InlineData("""[ { "id": "a", "type": "image", "config": { "url": "javascript:alert(1)", "alt": "x" } } ]""", "rules.invalid-value", "$[0].config.url")]
-    [InlineData("""[ { "id": "a", "type": "image", "config": { "url": "//evil.test/x.png", "alt": "x" } } ]""", "rules.invalid-value", "$[0].config.url")]
-    [InlineData("""[ { "id": "a", "type": "image", "config": { "url": "https://x.test/a.png" } } ]""", "rules.missing-property", "$[0].config.alt")]
+    [InlineData("""[ { "id": "a", "type": "image", "config": { "image": { "kind": "url", "url": "javascript:alert(1)" }, "alt": "x" } } ]""", "rules.invalid-value", "$[0].config.image.url")]
+    [InlineData("""[ { "id": "a", "type": "image", "config": { "image": { "kind": "url", "url": "//evil.test/x.png" }, "alt": "x" } } ]""", "rules.invalid-value", "$[0].config.image.url")]
+    [InlineData("""[ { "id": "a", "type": "image", "config": { "image": { "kind": "url", "url": "https://x.test/a.png" } } } ]""", "rules.missing-property", "$[0].config.alt")]
+    [InlineData("""[ { "id": "a", "type": "image", "config": { "alt": "x" } } ]""", "rules.missing-property", "$[0].config.image")]
+    [InlineData("""[ { "id": "a", "type": "image", "config": { "image": { "kind": "teleport" }, "alt": "x" } } ]""", "rules.invalid-value", "$[0].config.image.kind")]
     [InlineData("""[ { "id": "a", "type": "code-word", "config": { "answer": " " } } ]""", "rules.invalid-value", "$[0].config.answer")]
     [InlineData("""[ { "id": "a", "type": "text", "config": { "text": "x" } }, { "id": "a", "type": "text", "config": { "text": "y" } } ]""", "rules.duplicate-id", "$[1].id")]
     [InlineData("""[ { "id": "a", "type": "text", "config": { "text": "x" }, "visibleWhen": { "type": "weather" } } ]""", "rules.unknown-type", "$[0].visibleWhen.type")]
@@ -338,23 +340,23 @@ public class ContentValidationTests
 public class PuzzleTypeTests
 {
     private static readonly JsonElement CodeWordConfig = J("""{ "answer": "Bær", "prompt": "Which?" }""");
-    private static readonly IPuzzleType CodeWord = PuzzleTypes.Find("code-word")!;
-    private static readonly PuzzleStatus Fresh = new(false, null);
+    private static readonly IBlockType CodeWord = BlockTypes.Find("code-word")!;
+    private static readonly BlockStatus Fresh = new(false, null);
 
     [Fact]
     public void The_registry_has_the_built_in_types()
     {
         Assert.Equal(
             ["code-word", "colour-match", "hint-card", "image", "morse-lamp", "sequence-memory", "text", "wire-cut"],
-            PuzzleTypes.Ids.Order());
-        Assert.Null(PuzzleTypes.Find("nope"));
+            BlockTypes.Ids.Order());
+        Assert.Null(BlockTypes.Find("nope"));
     }
 
     [Fact]
     public void Only_code_word_is_interactive()
     {
-        Assert.False(PuzzleTypes.Find("text")!.Interactive);
-        Assert.False(PuzzleTypes.Find("image")!.Interactive);
+        Assert.False(BlockTypes.Find("text")!.Interactive);
+        Assert.False(BlockTypes.Find("image")!.Interactive);
         Assert.True(CodeWord.Interactive);
     }
 
@@ -407,13 +409,13 @@ public class PuzzleTypeTests
     {
         Assert.Equal(
             "play.puzzle.not-interactive",
-            Assert.Throws<DomainException>(() => PuzzleTypes.Find("text")!.Attempt(J("""{ "text": "x" }"""), Text("x"), Fresh)).Code);
+            Assert.Throws<DomainException>(() => BlockTypes.Find("text")!.Attempt(J("""{ "text": "x" }"""), Text("x"), Fresh)).Code);
     }
 
     [Fact]
     public void The_text_view_defaults_to_the_body_style()
     {
-        var view = PuzzleTypes.Find("text")!.View(J("""{ "text": "Hello" }"""), Fresh);
+        var view = BlockTypes.Find("text")!.View(J("""{ "text": "Hello" }"""), Fresh);
 
         Assert.Equal("Hello", (string?)view["text"]);
         Assert.Equal("body", (string?)view["style"]);

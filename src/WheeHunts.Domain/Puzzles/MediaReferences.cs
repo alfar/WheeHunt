@@ -3,14 +3,15 @@ using System.Text.Json;
 namespace WheeHunts.Domain.Puzzles;
 
 /// <summary>
-/// Finds the uploaded images a block document refers to. A block refers to one with a property named
-/// <c>mediaId</c> (the image block) or <c>imageMediaId</c> (the hint card), wherever it sits in the document.
-/// The host uses this to check that an author attaches only their own images, and the same two names are what its
-/// "is this image still used?" search for Media looks for in stored content.
+/// Finds the uploaded images a block document refers to. Every image reference (see <see cref="MediaReference"/>) that
+/// points at an upload has a property named <c>mediaId</c>, wherever it sits in the document: a plain image, or the
+/// sheet of a sprite. The host uses this to check that an author attaches only their own images, and the same name
+/// is what its "is this image still used?" search for Media looks for in stored content. Keep it that way: a new kind
+/// of reference that points at an upload must use the property name <c>mediaId</c> too.
 /// </summary>
 public static class MediaReferences
 {
-    public static readonly IReadOnlyList<string> PropertyNames = ["mediaId", "imageMediaId"];
+    public static readonly IReadOnlyList<string> PropertyNames = ["mediaId"];
 
     public static IReadOnlySet<Guid> In(JsonElement document)
     {

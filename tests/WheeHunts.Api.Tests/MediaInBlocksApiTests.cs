@@ -37,7 +37,7 @@ public class MediaInBlocksApiTests(ApiFactory factory) : IClassFixture<ApiFactor
             new StringContent(json, Encoding.UTF8, "application/json"), Ct);
 
     private static string Image(string id, Guid media, string? visibleWhen = null) =>
-        $$"""{ "id": "{{id}}", "type": "image", "config": { "mediaId": "{{media}}", "alt": "Et billede" }{{(visibleWhen is null ? "" : ", \"visibleWhen\": " + visibleWhen)}} }""";
+        $$"""{ "id": "{{id}}", "type": "image", "config": { "image": { "kind": "asset", "mediaId": "{{media}}" }, "alt": "Et billede" }{{(visibleWhen is null ? "" : ", \"visibleWhen\": " + visibleWhen)}} }""";
 
     private const string WhenOpen = """{ "type": "state", "ref": { "scope": "hunt", "name": "open" }, "value": true }""";
 
@@ -66,7 +66,7 @@ public class MediaInBlocksApiTests(ApiFactory factory) : IClassFixture<ApiFactor
 
         var blocks = await PutBlocks(s, s.HallId, $"[ {Image("picture", image)} ]");
         var setup = await PutBlocks(s, s.HallId, $$"""
-            [ { "id": "step", "section": "setup", "type": "image", "config": { "mediaId": "{{image}}", "alt": "Hullet" } } ]
+            [ { "id": "step", "section": "setup", "type": "image", "config": { "image": { "kind": "asset", "mediaId": "{{image}}" }, "alt": "Hullet" } } ]
             """, "setup-blocks");
 
         Assert.Equal(HttpStatusCode.OK, blocks.StatusCode);
@@ -102,7 +102,7 @@ public class MediaInBlocksApiTests(ApiFactory factory) : IClassFixture<ApiFactor
             Assert.Equal("blueprint.media.unavailable", await ErrorCode(blocks));
 
             var setup = await PutBlocks(s, s.HallId, $$"""
-                [ { "id": "step", "section": "setup", "type": "image", "config": { "mediaId": "{{id}}", "alt": "x" } } ]
+                [ { "id": "step", "section": "setup", "type": "image", "config": { "image": { "kind": "asset", "mediaId": "{{id}}" }, "alt": "x" } } ]
                 """, "setup-blocks");
             Assert.Equal(HttpStatusCode.BadRequest, setup.StatusCode);
             Assert.Equal("blueprint.media.unavailable", await ErrorCode(setup));
@@ -120,7 +120,7 @@ public class MediaInBlocksApiTests(ApiFactory factory) : IClassFixture<ApiFactor
         var mine = await Upload(s.Parent, visibility: "private");
 
         var response = await PutBlocks(s, s.HallId, $$"""
-            [ { "id": "hint", "type": "hint-card", "config": { "text": "x", "imageMediaId": "{{mine}}", "imageAlt": "y" } } ]
+            [ { "id": "hint", "type": "hint-card", "config": { "text": "x", "image": { "kind": "asset", "mediaId": "{{mine}}" }, "imageAlt": "y" } } ]
             """);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -144,7 +144,7 @@ public class MediaInBlocksApiTests(ApiFactory factory) : IClassFixture<ApiFactor
         var hint = await Upload(s.Parent);
         var secret = await Upload(s.Parent);
         Assert.Equal(HttpStatusCode.OK, (await PutBlocks(s, s.HallId, $$"""
-            [ { "id": "intro", "type": "hint-card", "config": { "text": "Kig", "imageMediaId": "{{hint}}", "imageAlt": "En gryde" } },
+            [ { "id": "intro", "type": "hint-card", "config": { "text": "Kig", "image": { "kind": "asset", "mediaId": "{{hint}}" }, "imageAlt": "En gryde" } },
               {{Gate()}},
               {{Image("picture", secret, WhenOpen)}} ]
             """)).StatusCode);
@@ -164,10 +164,11 @@ public class MediaInBlocksApiTests(ApiFactory factory) : IClassFixture<ApiFactor
         var solved = await phone.Attempt("gate", PlayScenario.Answer);
         solved.EnsureSuccessStatusCode();
         var afterView = (await PlayScenario.Json(solved)).GetProperty("view");
-        var picture = Block(afterView, "picture").GetProperty("content");
+        var pictureContent = Block(afterView, "picture").GetProperty("content");
+        var picture = pictureContent.GetProperty("image");
         Assert.Equal($"/api/media/{secret}/display", picture.GetProperty("url").GetString());
         Assert.False(picture.TryGetProperty("mediaId", out _));
-        Assert.Equal("Et billede", picture.GetProperty("alt").GetString());
+        Assert.Equal("Et billede", pictureContent.GetProperty("alt").GetString());
 
         // A public image is served to anyone, and for good.
         using var anonymous = factory.CreateClient();
@@ -195,7 +196,7 @@ public class MediaInBlocksApiTests(ApiFactory factory) : IClassFixture<ApiFactor
         var phone = await StartAndJoin(s);
         var view = await phone.CurrentView();
 
-        var url = Block(view, "picture").GetProperty("content").GetProperty("url").GetString()!;
+        var url = Block(view, "picture").GetProperty("content").GetProperty("image").GetProperty("url").GetString()!;
         Assert.StartsWith($"/api/media/{image}/display?exp=", url);
         Assert.Contains("&sig=", url);
 
@@ -243,7 +244,7 @@ public class MediaInBlocksApiTests(ApiFactory factory) : IClassFixture<ApiFactor
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var content = Block(JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct)).RootElement, "picture").GetProperty("content");
-        Assert.Equal(JsonValueKind.Null, content.GetProperty("url").ValueKind);
+        Assert.Equal(JsonValueKind.Null, content.GetProperty("image").GetProperty("url").ValueKind);
         Assert.Equal("Et billede", content.GetProperty("alt").GetString());
     }
 
@@ -275,7 +276,7 @@ public class MediaInBlocksApiTests(ApiFactory factory) : IClassFixture<ApiFactor
 
         await PutBlocks(s, s.HallId, $"[ {Image("a", inBlocks)}, {Image("b", inRunningGame)} ]");
         await PutBlocks(s, s.HallId, $$"""
-            [ { "id": "step", "section": "setup", "type": "image", "config": { "mediaId": "{{inSetup}}", "alt": "x" } } ]
+            [ { "id": "step", "section": "setup", "type": "image", "config": { "image": { "kind": "asset", "mediaId": "{{inSetup}}" }, "alt": "x" } } ]
             """, "setup-blocks");
         await s.StartSession(); // the game keeps its own copy of the content, including the image in "b"
 

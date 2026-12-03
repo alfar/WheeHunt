@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import type { Scene, SetupBlock, SetupSection } from '../../api/types'
+import { useApi } from '../../api/ApiContext'
+import type { MediaReference, MediaSource, Scene, SetupBlock, SetupSection } from '../../api/types'
 import { useT } from '../../i18n/I18n'
 import { Link } from '../../router'
 import { cardLink, cardOf, companionsOf, formatCode, gameOrder, kidsSee, MORSE, solutionOf, wireManual } from './derive'
@@ -28,12 +29,34 @@ function Warning({ children }: { children: ReactNode }) {
 
 /** A parent-only block: text and images are the only kinds there are. An unknown kind is skipped, not guessed at. */
 export function SetupBlockView({ block }: { block: SetupBlock }) {
+  const api = useApi()
   const c = block.config
   if (block.type === 'text' && typeof c.text === 'string') return <p className="whitespace-pre-line">{c.text}</p>
-  if (block.type === 'image' && typeof c.url === 'string') {
+  if (block.type === 'image') {
+    const image = c.image as MediaReference | undefined
+    const alt = typeof c.alt === 'string' ? c.alt : ''
+    const sourceUrl = (s: MediaSource) => (s.kind === 'asset' ? (s.mediaId ? api.mediaUrl(s.mediaId, 'display') : null) : s.url || null)
+    // A slot is for the Hunt's own photo, which the plan's printouts do not have; nothing is drawn for it.
+    if (!image || image.kind === 'slot') return null
+    const url = image.kind === 'sprite' ? sourceUrl(image.sheet) : sourceUrl(image)
+    if (!url) return null
     return (
       <figure className="break-inside-avoid">
-        <img src={c.url} alt={typeof c.alt === 'string' ? c.alt : ''} className="max-h-[80mm] max-w-full" />
+        {image.kind === 'sprite'
+          ? (
+              <div
+                role="img"
+                aria-label={alt}
+                className="h-[40mm] w-[40mm]"
+                style={{
+                  backgroundImage: `url("${url}")`,
+                  backgroundSize: `${image.columns * 100}% ${image.rows * 100}%`,
+                  backgroundPosition: `${image.columns > 1 ? ((image.index % image.columns) / (image.columns - 1)) * 100 : 0}% ${image.rows > 1 ? (Math.floor(image.index / image.columns) / (image.rows - 1)) * 100 : 0}%`,
+                  backgroundRepeat: 'no-repeat',
+                }}
+              />
+            )
+          : <img src={url} alt={alt} className="max-h-[80mm] max-w-full" />}
         {typeof c.caption === 'string' && <figcaption className="text-sm text-slate-600">{c.caption}</figcaption>}
       </figure>
     )

@@ -1,0 +1,151 @@
+import type { Block, MediaReference } from '../../api/types'
+import type { MessageKey } from '../../i18n/I18n'
+
+/** One input in a block's form. The form for a block type is just a list of these (see ConfigForm). */
+export type Field =
+  | { kind: 'text'; name: string; label: MessageKey; multiline?: boolean; required?: boolean; maxLength?: number; showWhen?: string }
+  | { kind: 'number'; name: string; label: MessageKey; min: number; max: number; required?: boolean }
+  | { kind: 'select'; name: string; label: MessageKey; options: { value: string; label: MessageKey }[]; defaultValue: string }
+  | { kind: 'media'; name: string; label: MessageKey; required?: boolean }
+  | { kind: 'intList'; name: string; label: MessageKey; hint: MessageKey }
+  | { kind: 'choiceList'; name: string; label: MessageKey; options: { value: string; label: MessageKey }[]; min: number; max: number }
+  | { kind: 'colour'; name: string; label: MessageKey }
+
+/**
+ * What the editor knows about one block type: how to label it, what a new one starts as, and the fields of its form.
+ * The types themselves live on the server (BlockTypes in WheeHunts.Domain); a type that is not listed here is kept
+ * unchanged and shown as "cannot be edited here yet". A type with a more special form could later add a `Editor`
+ * component here and use it instead of the generated form.
+ */
+export interface BlockTypeInfo {
+  type: string
+  label: MessageKey
+  /** Interactive blocks are the puzzles: they take attempts. The rest only show something. */
+  interactive: boolean
+  create: () => Record<string, unknown>
+  fields: Field[]
+}
+
+const prompt: Field = { kind: 'text', name: 'prompt', label: 'block.prompt', multiline: true, maxLength: 500 }
+
+const wireColours: { value: string; label: MessageKey }[] = [
+  { value: 'red', label: 'colour.red' },
+  { value: 'blue', label: 'colour.blue' },
+  { value: 'yellow', label: 'colour.yellow' },
+  { value: 'green', label: 'colour.green' },
+  { value: 'black', label: 'colour.black' },
+  { value: 'white', label: 'colour.white' },
+]
+
+const emptyUpload: MediaReference = { kind: 'asset', mediaId: '' }
+
+export const blockTypes: BlockTypeInfo[] = [
+  {
+    type: 'text',
+    label: 'block.type.text',
+    interactive: false,
+    create: () => ({ text: '', style: 'body' }),
+    fields: [
+      { kind: 'text', name: 'text', label: 'block.text', multiline: true, required: true, maxLength: 4000 },
+      {
+        kind: 'select', name: 'style', label: 'block.style', defaultValue: 'body',
+        options: [
+          { value: 'body', label: 'block.style.body' },
+          { value: 'heading', label: 'block.style.heading' },
+          { value: 'hint', label: 'block.style.hint' },
+        ],
+      },
+    ],
+  },
+  {
+    type: 'image',
+    label: 'block.type.image',
+    interactive: false,
+    create: () => ({ image: emptyUpload, alt: '' }),
+    fields: [
+      { kind: 'media', name: 'image', label: 'block.image', required: true },
+      { kind: 'text', name: 'alt', label: 'block.alt', required: true, maxLength: 300 },
+      { kind: 'text', name: 'caption', label: 'block.caption', maxLength: 500 },
+    ],
+  },
+  {
+    type: 'hint-card',
+    label: 'block.type.hint-card',
+    interactive: false,
+    create: () => ({ text: '' }),
+    fields: [
+      { kind: 'text', name: 'title', label: 'block.title', maxLength: 100 },
+      { kind: 'text', name: 'text', label: 'block.text', multiline: true, required: true, maxLength: 2000 },
+      { kind: 'media', name: 'image', label: 'block.image' },
+      { kind: 'text', name: 'imageAlt', label: 'block.alt', required: true, maxLength: 300, showWhen: 'image' },
+    ],
+  },
+  {
+    type: 'morse-lamp',
+    label: 'block.type.morse-lamp',
+    interactive: false,
+    create: () => ({ message: 'sos' }),
+    fields: [
+      { kind: 'text', name: 'message', label: 'block.morse.message', required: true, maxLength: 40 },
+      { kind: 'number', name: 'unitMs', label: 'block.morse.unit', min: 50, max: 2000 },
+      prompt,
+    ],
+  },
+  {
+    type: 'code-word',
+    label: 'block.type.code-word',
+    interactive: true,
+    create: () => ({ answer: '' }),
+    fields: [
+      { kind: 'text', name: 'answer', label: 'block.answer', required: true, maxLength: 100 },
+      prompt,
+    ],
+  },
+  {
+    type: 'sequence-memory',
+    label: 'block.type.sequence-memory',
+    interactive: true,
+    create: () => ({ pads: 4, sequence: [0, 1, 2] }),
+    fields: [
+      { kind: 'number', name: 'pads', label: 'block.sequence.pads', min: 2, max: 9, required: true },
+      { kind: 'intList', name: 'sequence', label: 'block.sequence.sequence', hint: 'block.sequence.sequence.hint' },
+      { kind: 'number', name: 'startLength', label: 'block.sequence.start', min: 1, max: 30 },
+      { kind: 'number', name: 'speedMs', label: 'block.sequence.speed', min: 200, max: 3000 },
+      prompt,
+    ],
+  },
+  {
+    type: 'wire-cut',
+    label: 'block.type.wire-cut',
+    interactive: true,
+    create: () => ({ wires: ['red', 'blue'], cutOrder: [0, 1] }),
+    fields: [
+      { kind: 'choiceList', name: 'wires', label: 'block.wire.wires', options: wireColours, min: 2, max: 8 },
+      { kind: 'intList', name: 'cutOrder', label: 'block.wire.order', hint: 'block.wire.order.hint' },
+      prompt,
+    ],
+  },
+  {
+    type: 'colour-match',
+    label: 'block.type.colour-match',
+    interactive: true,
+    create: () => ({ target: '#ff0000' }),
+    fields: [
+      { kind: 'colour', name: 'target', label: 'block.colour.target' },
+      { kind: 'number', name: 'tolerance', label: 'block.colour.tolerance', min: 0, max: 441 },
+      prompt,
+    ],
+  },
+]
+
+export const findBlockType = (type: string): BlockTypeInfo | undefined => blockTypes.find((b) => b.type === type)
+
+/** The types a parent's setup documents can hold (the server allows only these). */
+export const setupBlockTypes = ['text', 'image']
+
+/** A new block of a type. Block ids are unique across the plan and only use letters, digits, "-" and "_". */
+export const newBlock = (type: string): Block => ({
+  id: `${type}-${crypto.randomUUID().slice(0, 8)}`,
+  type,
+  config: findBlockType(type)?.create() ?? {},
+})

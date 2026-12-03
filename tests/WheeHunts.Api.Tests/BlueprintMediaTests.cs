@@ -23,7 +23,7 @@ public class BlueprintMediaTests
 
     private static string ImageBlocks(params Guid[] ids) =>
         "[" + string.Join(",", ids.Select((id, i) =>
-            $$"""{ "id": "b{{i}}", "type": "image", "config": { "mediaId": "{{id}}", "alt": "x" } }""")) + "]";
+            $$"""{ "id": "b{{i}}", "type": "image", "config": { "image": { "kind": "asset", "mediaId": "{{id}}" }, "alt": "x" } }""")) + "]";
 
     private static FakeMedia Media() => new(publicIds: [PublicOne, PublicTwo]); // Private exists but is not public
 
@@ -61,16 +61,22 @@ public class BlueprintMediaTests
     public async Task Hint_cards_and_setup_blocks_follow_the_same_rule()
     {
         var hint = Json($$"""
-            [ { "id": "h", "type": "hint-card", "config": { "text": "x", "imageMediaId": "{{Private}}", "imageAlt": "y" } } ]
+            [ { "id": "h", "type": "hint-card", "config": { "text": "x", "image": { "kind": "asset", "mediaId": "{{Private}}" }, "imageAlt": "y" } } ]
             """);
         var setup = Json($$"""
-            [ { "id": "s", "section": "setup", "type": "image", "config": { "mediaId": "{{Private}}", "alt": "y" } } ]
+            [ { "id": "s", "section": "setup", "type": "image", "config": { "image": { "kind": "asset", "mediaId": "{{Private}}" }, "alt": "y" } } ]
+            """);
+        var sprite = Json($$"""
+            [ { "id": "p", "type": "image", "config": { "image": { "kind": "sprite", "sheet": { "kind": "asset", "mediaId": "{{Private}}" }, "columns": 2, "rows": 2, "index": 1 }, "alt": "y" } } ]
             """);
 
         Assert.Equal("blueprint.media.unavailable",
             (await Assert.ThrowsAsync<DomainException>(() => BlueprintMedia.EnsurePublicAsync(hint, Media(), Ct))).Code);
         Assert.Equal("blueprint.media.unavailable",
             (await Assert.ThrowsAsync<DomainException>(() => BlueprintMedia.EnsurePublicAsync(setup, Media(), Ct))).Code);
+        // A private sprite sheet is as private as a private picture.
+        Assert.Equal("blueprint.media.unavailable",
+            (await Assert.ThrowsAsync<DomainException>(() => BlueprintMedia.EnsurePublicAsync(sprite, Media(), Ct))).Code);
     }
 
     [Fact]

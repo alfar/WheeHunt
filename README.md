@@ -157,7 +157,9 @@ the application is the claim: a signed-in request carries the user's GUID as the
 
 A separate bounded context that owns every uploaded file; other contexts store only the asset's GUID. Design:
 `docs/design.md` 4.2. In WheeHunts an image is a block on a Scene, not a field of it: the `image` and `hint-card`
-blocks and the `image` setup block take a `mediaId` instead of a `url` (exactly one of the two). A Blueprint is
+blocks and the `image` setup block take an `image` that is a **`MediaReference`**: `{kind: "asset", mediaId}`,
+`{kind: "url", url}`, `{kind: "sprite", sheet, columns, rows, index}` or `{kind: "slot", slot}` (the Hunt supplies the
+photo; not served yet). A Blueprint is
 shareable, so its blocks may only use **public** images (upload with `visibility=public`; anyone may use a public image,
 whoever uploaded it, so a copy keeps the original's images). Private images are for Hunts: they are served only to the
 owner or through a signed, short-lived address, which the play endpoints add to the player view in

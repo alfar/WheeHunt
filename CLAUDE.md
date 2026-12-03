@@ -43,8 +43,9 @@ Run `dotnet ef` against the Infrastructure project itself, not the API project.
 - **Errors are codes, not strings.** The domain throws `DomainException` (or `AccessException`, `MediaException`,
   `RuleParseException`) with a stable code and parameters. The host turns them into localised problem responses.
 - **Images are referenced by asset id, never by URL, and a Blueprint may only use public ones.** A Blueprint is
-  shareable, so its blocks (`image`, `hint-card`, the `image` setup block) take a public asset's `mediaId` (or an
-  external `url`). Private images belong to a Hunt and reach phones only as signed, short-lived addresses, which the
+  shareable, so its blocks (`image`, `hint-card`, the `image` setup block) take a `MediaReference` (`WheeHunts.Domain/Puzzles/MediaReference.cs`): a public asset (`mediaId`), an
+  external `url`, a sprite cell or a slot. The property name `mediaId` is reserved for references to an upload, because
+  the sweep query looks for it. Private images belong to a Hunt and reach phones only as signed, short-lived addresses, which the
   API layer adds to the player view (`WheeHunts.Api/Attachments`); the domain never knows about Media.
   Media keeps no reference count: its sweep asks the host what is still used. **Anything new that stores an image id
   must be added to the query in `WheeHuntsMediaReferences`**, or its images are deleted after 24 hours.

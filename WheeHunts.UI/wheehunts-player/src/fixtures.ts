@@ -7,13 +7,49 @@ export const textBlock = (content: string, style: 'body' | 'heading' | 'hint' = 
 
 export const imageBlock: BlockView = {
   id: 'image-1', type: 'image', interactive: false, solved: false,
-  content: { url: 'https://placehold.co/600x300?text=A+picture', alt: 'A grey placeholder picture', caption: 'The old oak' },
+  content: { image: { url: 'https://placehold.co/600x300?text=A+picture' }, alt: 'A grey placeholder picture', caption: 'The old oak' },
+}
+
+/** An image block whose slot the Hunt has no photo for yet: the server sends no image, and the block shows nothing. */
+export const emptySlotImageBlock: BlockView = {
+  id: 'image-2', type: 'image', interactive: false, solved: false,
+  content: { image: null, alt: 'The screwdriver', caption: null },
 }
 
 export const hintCardBlock: BlockView = {
   id: 'hint-1', type: 'hint-card', interactive: false, solved: false,
-  content: { title: 'A hint', text: 'Look under the third flowerpot.', image: { url: 'https://placehold.co/400x200?text=Flowerpots', alt: 'Three flowerpots' } },
+  content: { title: 'A hint', text: 'Look under the third flowerpot.', image: { url: 'https://placehold.co/400x200?text=Flowerpots' }, imageAlt: 'Three flowerpots' },
 }
+
+/** A 2x2 sprite sheet drawn inline so stories need no network: four coloured cells, A to D. */
+const spriteSheet = (() => {
+  const cells = [['#ef4444', 'A'], ['#3b82f6', 'B'], ['#eab308', 'C'], ['#22c55e', 'D']]
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">${cells
+    .map(([fill, letter], i) => `<rect x="${(i % 2) * 100}" y="${Math.floor(i / 2) * 100}" width="100" height="100" fill="${fill}"/><text x="${(i % 2) * 100 + 50}" y="${Math.floor(i / 2) * 100 + 68}" font-size="56" text-anchor="middle" fill="white">${letter}</text>`)
+    .join('')}</svg>`
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`
+})()
+
+/** One cell of a sprite sheet: the server sends the whole sheet's address and which cell to show. */
+export const spriteImageBlock = (index: number): BlockView => ({
+  id: `sprite-${index}`, type: 'image', interactive: false, solved: false,
+  content: { image: { url: spriteSheet, sprite: { columns: 2, rows: 2, index } }, alt: `Sprite cell ${index}`, caption: null },
+})
+
+export const sequenceMemoryBlock = (round = 3, solved = false): BlockView => ({
+  id: 'sequence-1', type: 'sequence-memory', interactive: true, solved,
+  content: { prompt: 'Repeat the lights.', pads: 4, speedMs: 600, round, rounds: 5, show: [0, 2, 1, 3, 3].slice(0, round) },
+})
+
+export const wireCutBlock = (cut: number[] = [], solved = false): BlockView => ({
+  id: 'wire-1', type: 'wire-cut', interactive: true, solved,
+  content: { prompt: 'Cut the wires in the order the manual says.', wires: ['red', 'blue', 'yellow', 'green', 'white'], cut },
+})
+
+export const colourMatchBlock = (solved = false): BlockView => ({
+  id: 'colour-1', type: 'colour-match', interactive: true, solved,
+  content: { prompt: 'Mix the colour of the garden gate.' },
+})
 
 export const codeWordBlock = (solved = false): BlockView => ({
   id: 'code-1', type: 'code-word', interactive: true, solved, content: { prompt: 'What does the lock say?' },
@@ -26,7 +62,7 @@ export const morseLampBlock: BlockView = {
 }
 
 export const unknownBlock: BlockView = {
-  id: 'wire-1', type: 'wire-cut', interactive: true, solved: false, content: {},
+  id: 'hologram-1', type: 'hologram', interactive: true, solved: false, content: {},
 }
 
 export const sampleView = (patch: Partial<PlayerView> = {}): PlayerView => ({

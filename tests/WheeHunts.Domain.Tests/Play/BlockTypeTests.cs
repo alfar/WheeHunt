@@ -8,21 +8,21 @@ namespace WheeHunts.Domain.Tests.Play;
 
 internal static class PuzzleHelpers
 {
-    public static readonly PuzzleStatus Fresh = new(false, null);
+    public static readonly BlockStatus Fresh = new(false, null);
 
-    public static IPuzzleType Type(string id) => PuzzleTypes.Find(id)!;
+    public static IBlockType Type(string id) => BlockTypes.Find(id)!;
 
     public static string ConfigError(string type, string config) =>
         Assert.Throws<RuleParseException>(() => Type(type).ValidateConfig(J(config), "$")).Code;
 
-    public static string InputError(string type, string config, string input, PuzzleStatus? status = null) =>
+    public static string InputError(string type, string config, string input, BlockStatus? status = null) =>
         Assert.Throws<DomainException>(() => Type(type).Attempt(J(config), J(input), status ?? Fresh)).Code;
 
     /// <summary>Plays an attempt and carries the stored state forward, as the Session does.</summary>
-    public static (AttemptResult Result, PuzzleStatus Status) Play(string type, string config, string input, PuzzleStatus status)
+    public static (AttemptResult Result, BlockStatus Status) Play(string type, string config, string input, BlockStatus status)
     {
         var result = Type(type).Attempt(J(config), J(input), status);
-        return (result, result.NewState is { } s ? new PuzzleStatus(false, s) : status);
+        return (result, result.NewState is { } s ? new BlockStatus(false, s) : status);
     }
 }
 
@@ -32,25 +32,26 @@ public class HintCardTests
     public void A_hint_card_shows_text_and_an_optional_image_and_is_not_interactive()
     {
         var type = PuzzleHelpers.Type("hint-card");
-        var config = J("""{ "title": "Clue", "text": "Look under the red pot.", "imageUrl": "https://example.com/pot.png", "imageAlt": "A red pot" }""");
+        var config = J("""{ "title": "Clue", "text": "Look under the red pot.", "image": { "kind": "url", "url": "https://example.com/pot.png" }, "imageAlt": "A red pot" }""");
         type.ValidateConfig(config, "$");
 
         var view = type.View(config, PuzzleHelpers.Fresh);
 
         Assert.False(type.Interactive);
         Assert.Equal("Look under the red pot.", (string?)view["text"]);
-        Assert.Equal("A red pot", (string?)view["image"]!["alt"]);
+        Assert.Equal("https://example.com/pot.png", (string?)view["image"]!["url"]);
+        Assert.Equal("A red pot", (string?)view["imageAlt"]);
         Assert.Null(type.View(J("""{ "text": "x" }"""), PuzzleHelpers.Fresh)["image"]);
         Assert.Equal("play.puzzle.not-interactive", PuzzleHelpers.InputError("hint-card", """{ "text": "x" }""", "\"x\""));
     }
 
     [Theory]
     [InlineData("""{ }""")]
-    [InlineData("""{ "text": "x", "imageUrl": "https://e.com/a.png" }""")] // alt text is required with an image
+    [InlineData("""{ "text": "x", "image": { "kind": "url", "url": "https://e.com/a.png" } }""")] // alt text is required with an image
     [InlineData("""{ "text": "x", "imageAlt": "orphan" }""")]
-    [InlineData("""{ "text": "x", "imageUrl": "javascript:alert(1)", "imageAlt": "a" }""")]
-    [InlineData("""{ "text": "x", "imageUrl": "//evil.example/a.png", "imageAlt": "a" }""")]
-    [InlineData("""{ "text": "x", "imageUrl": "data:image/png;base64,AAAA", "imageAlt": "a" }""")]
+    [InlineData("""{ "text": "x", "image": { "kind": "url", "url": "javascript:alert(1)" }, "imageAlt": "a" }""")]
+    [InlineData("""{ "text": "x", "image": { "kind": "url", "url": "//evil.example/a.png" }, "imageAlt": "a" }""")]
+    [InlineData("""{ "text": "x", "image": { "kind": "url", "url": "data:image/png;base64,AAAA" }, "imageAlt": "a" }""")]
     [InlineData("""{ "text": "x", "extra": 1 }""")]
     public void Invalid_hint_cards_are_rejected(string config) =>
         Assert.StartsWith("rules.", PuzzleHelpers.ConfigError("hint-card", config));
@@ -177,7 +178,7 @@ public class SequenceMemoryTests
     [Fact]
     public void Tampered_stored_state_falls_back_to_the_first_round()
     {
-        var bad = new PuzzleStatus(false, J("""{ "round": 99 }"""));
+        var bad = new BlockStatus(false, J("""{ "round": 99 }"""));
 
         Assert.Equal(1, (int?)PuzzleHelpers.Type("sequence-memory").View(J(Config), bad)["round"]);
     }
@@ -274,7 +275,7 @@ public class WireCutTests
     [Fact]
     public void Tampered_stored_state_is_ignored()
     {
-        var bad = new PuzzleStatus(false, J("""{ "cut": [9, "x"] }"""));
+        var bad = new BlockStatus(false, J("""{ "cut": [9, "x"] }"""));
 
         Assert.Empty(PuzzleHelpers.Type("wire-cut").View(J(Config), bad)["cut"]!.AsArray());
     }

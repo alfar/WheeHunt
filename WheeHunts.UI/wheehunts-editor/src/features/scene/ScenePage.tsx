@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { useApi } from '../../api/ApiContext'
+import { ApiError } from '../../api/ApiError'
 import type { Scene } from '../../api/types'
 import { ConfirmButton, ErrorBanner, Loading, SaveBar } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
@@ -9,7 +10,17 @@ import { useT } from '../../i18n/I18n'
 import { Link, navigate } from '../../router'
 import { SceneEditor, toDraft, type SceneDraft } from './SceneEditor'
 
-const fieldsOf = ({ title, description, medium, place }: SceneDraft) => JSON.stringify({ title, description, medium, place })
+/** Both block lists report errors as `$[n]`, so say which list a failed save was about. */
+async function tagged(source: NonNullable<ApiError['source']>, save: () => Promise<unknown>) {
+  try {
+    await save()
+  } catch (e) {
+    if (e instanceof ApiError) e.source = source
+    throw e
+  }
+}
+
+const fieldsOf =({ title, description, medium, place }: SceneDraft) => JSON.stringify({ title, description, medium, place })
 
 export function ScenePage({ blueprintId, sceneId }: { blueprintId: string; sceneId: string }) {
   const api = useApi()
@@ -45,8 +56,12 @@ function SceneForm({ blueprintId, scene }: { blueprintId: string; scene: Scene }
       saved.current = { ...saved.current, title, description, medium, place }
     }
     if (JSON.stringify(draft.blocks) !== JSON.stringify(saved.current.blocks)) {
-      await api.setBlocks(blueprintId, scene.id, draft.blocks)
+      await tagged('blocks', () => api.setBlocks(blueprintId, scene.id, draft.blocks))
       saved.current = { ...saved.current, blocks: draft.blocks }
+    }
+    if (JSON.stringify(draft.setupBlocks) !== JSON.stringify(saved.current.setupBlocks)) {
+      await tagged('setup', () => api.setSetupBlocks(blueprintId, scene.id, draft.setupBlocks))
+      saved.current = { ...saved.current, setupBlocks: draft.setupBlocks }
     }
   })
 
