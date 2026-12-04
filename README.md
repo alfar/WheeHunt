@@ -54,13 +54,17 @@ A parent (signed in) authors a plan, turns it into a hunt, and starts a game. Ki
 PUT  /api/blueprints/{id}/scenes/{sceneId}/blocks    [ {id, type, config, visibleWhen?, children?}, ... ]   types: text, image, hint-card, morse-lamp (display); code-word, sequence-memory, wire-cut, colour-match (interactive); box, columns, divider (layout; box and columns hold `children` by area, at most 3 levels, 50 blocks in all); current-character, character-picker, inventory, room-items (status: show the game for the phone, no settings)
 PUT  /api/blueprints/{id}/scenes/{sceneId}/setup-blocks   [ {id, section, type, config}, ... ]   for the parent only; section: setup | runbook | reset; types: text, image
 POST /api/blueprints/{id}/scenes/{sceneId}/recipes   { recipeId, language? }      copies a catalogue recipe into the scene's setup blocks
-PUT  /api/blueprints/{id}/characters                 [ {id, name, attributes?}, ... ]
-PUT  /api/blueprints/{id}/items                      [ {id, name, description?, icon?}, ... ]   icon is a MediaReference (a public image only)
+PUT  /api/blueprints/{id}/characters                 [ {id, name, attributes?, startScene?}, ... ]
+PUT  /api/blueprints/{id}/items                      [ {id, name, description?, icon?, start?}, ... ]   icon is a MediaReference (a public image only)
 PUT  /api/blueprints/{id}/rules                      { stateDefaults?, interactions }
+POST /api/blueprints/{id}/connections                { fromSceneId, toSceneId, enforced, unlockWhen? }   unlockWhen is a rules condition and needs enforced
+PUT  /api/blueprints/{id}/connections/{connectionId} { enforced, unlockWhen? }          replaces both settings; no unlockWhen removes the condition
+GET  /api/blueprints/{id}/validation                 { issues: [ {severity, code, subject?, parameters?} ] }   unreachable scenes, locks that can never open, unknown items
 
 # Make a hunt, print its cards, start a game
-POST /api/hunts                                      { blueprintId, name? }     -> one card (token) per scene
+POST /api/hunts                                      { blueprintId, name? }     -> one card (token) per scene, plus `slots` and `issues`
 POST /api/hunts/{id}/entry-points                    brings the cards up to date after the plan changed
+PUT  /api/hunts/{id}/slots/{slot}                    { mediaId }  this hunt's photo of a picture slot: a private image of the signed-in owner (DELETE removes it)
 POST /api/hunts/{id}/sessions                        -> { id, joinCode }         (GET lists them)
 POST /api/sessions/{id}/end
 

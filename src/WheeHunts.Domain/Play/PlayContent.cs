@@ -58,18 +58,35 @@ public sealed class PlayContent
 
     public PlayScene? FindScene(string sceneId) => Scenes.FirstOrDefault(s => s.Id == sceneId);
 
-    /// <summary>Freezes a Blueprint into the JSON stored with the Session.</summary>
-    public static string Snapshot(Blueprint blueprint)
+    /// <summary>The connections that point at a Scene.</summary>
+    public IEnumerable<PlayConnection> ConnectionsTo(string sceneId) => Connections.Where(c => c.To == sceneId);
+
+    /// <summary>The connections between Scenes. A game started before connections were enforced has none, so it is not gated.</summary>
+    public IReadOnlyList<PlayConnection> Connections { get; private init; } = [];
+
+    /// <summary>
+    /// Freezes a Blueprint into the JSON stored with the Session. A slot (a picture the Hunt fills with its own photo) is
+    /// replaced by the Hunt's photo of it; one without a photo stays a slot and shows no image.
+    /// </summary>
+    public static string Snapshot(Blueprint blueprint, IReadOnlyDictionary<string, Guid>? slotPhotos = null)
     {
+        var photos = slotPhotos ?? new Dictionary<string, Guid>();
         var scenes = new JsonArray();
         foreach (var scene in blueprint.Scenes)
         {
             scenes.Add(new JsonObject
             {
                 ["id"] = scene.Id.ToString(),
-                ["blocks"] = JsonNode.Parse(scene.BlocksJson),
+                ["blocks"] = SubstituteSlots(JsonNode.Parse(scene.BlocksJson), photos),
             });
         }
+
+        var connections = new JsonArray(blueprint.Connections.Select(c =>
+        {
+            var node = new JsonObject { ["from"] = c.FromSceneId.ToString(), ["to"] = c.ToSceneId.ToString(), ["enforced"] = c.Enforced };
+            if (c.UnlockWhenJson is not null) node["unlockWhen"] = JsonNode.Parse(c.UnlockWhenJson);
+            return (JsonNode)node;
+        }).ToArray());
 
         // The roles, plus the default role when players need one: no roles at all, or every role starts in a Scene.
         var characters = JsonNode.Parse(blueprint.CharactersJson)!.AsArray();
@@ -88,9 +105,41 @@ public sealed class PlayContent
             ["startSceneId"] = blueprint.StartSceneId?.ToString(),
             ["scenes"] = scenes,
             ["characters"] = characters,
-            ["items"] = JsonNode.Parse(blueprint.ItemsJson),
+            ["items"] = SubstituteSlots(JsonNode.Parse(blueprint.ItemsJson), photos),
+            ["connections"] = connections,
             ["rules"] = JsonNode.Parse(blueprint.RulesJson),
         }.ToJsonString();
+    }
+
+    private static string? TextOf(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    /// <summary>Swaps every <c>{ "kind": "slot", "slot": "x" }</c> that has a photo for <c>{ "kind": "asset", "mediaId": "..." }</c>.</summary>
+    private static JsonNode? SubstituteSlots(JsonNode? node, IReadOnlyDictionary<string, Guid> photos)
+    {
+        switch (node)
+        {
+            case JsonObject obj when TextOf(obj["kind"]) == "slot" && TextOf(obj["slot"]) is { } slot && photos.TryGetValue(slot, out var photo):
+                return new JsonObject { ["kind"] = "asset", ["mediaId"] = photo.ToString() };
+            case JsonObject obj:
+                foreach (var (key, child) in obj.ToList())
+                {
+                    var replaced = SubstituteSlots(child, photos);
+                    if (!ReferenceEquals(replaced, child)) obj[key] = replaced;
+                }
+
+                return obj;
+            case JsonArray array:
+                for (var i = 0; i < array.Count; i++)
+                {
+                    var child = array[i];
+                    var replaced = SubstituteSlots(child, photos);
+                    if (!ReferenceEquals(replaced, child)) array[i] = replaced;
+                }
+
+                return array;
+            default:
+                return node;
+        }
     }
 
     public static PlayContent Parse(string snapshotJson)
@@ -115,6 +164,21 @@ public sealed class PlayContent
             characters,
             // A game started before items existed has no "items" in its snapshot.
             root.TryGetProperty("items", out var items) ? ItemParser.Parse(items) : [],
-            rules);
+            rules)
+        {
+            Connections = root.TryGetProperty("connections", out var connections)
+                ? connections.EnumerateArray().Select(ParseConnection).ToList()
+                : [],
+        };
     }
+
+    private static PlayConnection ParseConnection(JsonElement c) =>
+        new(
+            c.GetProperty("from").GetString()!,
+            c.GetProperty("to").GetString()!,
+            c.GetProperty("enforced").GetBoolean(),
+            c.TryGetProperty("unlockWhen", out var when) ? RuleParser.ParseCondition(when) : null);
 }
+
+/// <summary>A link between two Scenes as the game plays it. <see cref="UnlockWhen"/> only applies when it is <see cref="Enforced"/>.</summary>
+public sealed record PlayConnection(string From, string To, bool Enforced, Condition? UnlockWhen);

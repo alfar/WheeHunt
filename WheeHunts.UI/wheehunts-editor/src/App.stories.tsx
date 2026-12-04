@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useEffect, type ReactNode } from 'react'
+import { expect, userEvent, within } from 'storybook/test'
 import { useApi } from './api/ApiContext'
 import { AppShell } from './components/AppShell'
 import { Loading } from './components/ui'
@@ -61,6 +62,39 @@ export const HuntWithGame: Story = {
   render: () => (
     <WithPlan>{(plan) => <HuntLoader blueprintId={plan.id} />}</WithPlan>
   ),
+}
+
+/** A plan with a picture slot: the hunt asks for a photo, takes one, and then says everything is ready. */
+export const HuntTakesAPhotoForASlot: Story = {
+  parameters: { mockApi: { delay: 0 } },
+  render: () => <WithPlan>{(plan) => <SlotHuntLoader blueprintId={plan.id} sceneId={plan.scenes[0].id} />}</WithPlan>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const input = await canvas.findByLabelText(/vælg et foto til "screwdriver"|choose a photo for "screwdriver"/i)
+    await expect(canvas.getByText(/billedet "screwdriver" har endnu intet foto|picture "screwdriver" has no photo/i)).toBeInTheDocument()
+
+    await userEvent.upload(input, new File(['x'], 'screwdriver.png', { type: 'image/png' }))
+
+    await expect(await canvas.findByRole('img', { name: /foto af screwdriver|photo of screwdriver/i })).toBeInTheDocument()
+    await expect(await canvas.findByText(/alt er klar|everything is ready/i)).toBeInTheDocument()
+
+    await userEvent.click(canvas.getByRole('button', { name: /fjern fotoet|remove the photo/i }))
+    await expect(await canvas.findByText(/billedet "screwdriver" har endnu intet foto|picture "screwdriver" has no photo/i)).toBeInTheDocument()
+  },
+}
+
+function SlotHuntLoader({ blueprintId, sceneId }: { blueprintId: string; sceneId: string }) {
+  const api = useApi()
+  const [huntId, setHuntId] = useState<string | null>(null)
+  useEffect(() => {
+    void (async () => {
+      await api.setBlocks(blueprintId, sceneId, [
+        { id: 'tool', type: 'image', config: { image: { kind: 'slot', slot: 'screwdriver' }, alt: 'The screwdriver' } },
+      ])
+      setHuntId((await api.createHunt(blueprintId, null)).id)
+    })()
+  }, [api, blueprintId, sceneId])
+  return huntId ? <HuntPage huntId={huntId} /> : <Loading />
 }
 
 function HuntLoader({ blueprintId }: { blueprintId: string }) {

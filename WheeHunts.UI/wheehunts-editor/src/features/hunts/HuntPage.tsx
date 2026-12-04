@@ -9,6 +9,8 @@ import { useAction } from '../../hooks/useAction'
 import { useLoad } from '../../hooks/useLoad'
 import { useT } from '../../i18n/I18n'
 import { Link, navigate } from '../../router'
+import { ValidationList } from '../flow/ValidationList'
+import { HuntSlots } from './HuntSlots'
 
 export function HuntPage({ huntId }: { huntId: string }) {
   const api = useApi()
@@ -16,6 +18,8 @@ export function HuntPage({ huntId }: { huntId: string }) {
   const hunt = useLoad(() => api.getHunt(huntId), huntId)
   const sessions = useLoad(() => api.listSessions(huntId), huntId)
   const action = useAction()
+  const photoAction = useAction()
+  const [busySlot, setBusySlot] = useState<string | null>(null)
   const [playerUrl, setPlayerUrl] = useState(readPlayerUrl)
   // At most one join QR is on screen, and only when asked for: a phone camera picks the wrong one when there are two.
   const [qrSessionId, setQrSessionId] = useState<string | null>(null)
@@ -32,6 +36,42 @@ export function HuntPage({ huntId }: { huntId: string }) {
       </div>
 
       {action.error && <ErrorBanner error={action.error} />}
+
+      <div>
+        <SectionTitle>{t('hunt.checks')}</SectionTitle>
+        <ValidationList issues={data.issues} emptyText={t('hunt.ready')} />
+      </div>
+
+      <div>
+        <SectionTitle>{t('hunt.slots')}</SectionTitle>
+        <p className="mb-3 text-sm text-slate-600">{t('hunt.slotsHelp')}</p>
+        <HuntSlots
+          slots={data.slots}
+          photoUrl={(id) => api.mediaUrl(id, 'thumb')}
+          busySlot={busySlot}
+          error={photoAction.error}
+          onUpload={(slot, file) => void photoAction.run(async () => {
+            setBusySlot(slot)
+            try {
+              // The photo is a private upload (it shows a real home); the hunt only ever holds its id.
+              const photo = await api.uploadImage(file, 'private')
+              await api.setHuntSlotPhoto(huntId, slot, photo.id)
+              hunt.reload()
+            } finally {
+              setBusySlot(null)
+            }
+          })}
+          onClear={(slot) => void photoAction.run(async () => {
+            setBusySlot(slot)
+            try {
+              await api.clearHuntSlotPhoto(huntId, slot)
+              hunt.reload()
+            } finally {
+              setBusySlot(null)
+            }
+          })}
+        />
+      </div>
 
       <div>
         <SectionTitle action={

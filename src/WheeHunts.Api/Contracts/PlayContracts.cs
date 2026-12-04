@@ -1,4 +1,5 @@
 using System.Text.Json;
+using WheeHunts.Domain.Blueprints;
 using WheeHunts.Domain.Hunts;
 using WheeHunts.Domain.Play;
 
@@ -14,11 +15,29 @@ public sealed record EntryPointDto(Guid Id, Guid SceneId, string SceneTitle, str
 
 public sealed record HuntSummaryDto(Guid Id, Guid BlueprintId, string Name, int EntryPointCount, DateTimeOffset UpdatedAt);
 
+/// <summary>
+/// A picture slot of the plan and this Hunt's photo of it. <see cref="MediaId"/> is a private image of the parent: the
+/// editor shows it through the address Media gives the signed-in owner, and it never reaches anyone else this way.
+/// </summary>
+public sealed record HuntSlotDto(string Slot, Guid? MediaId);
+
+public sealed record HuntSlotRequest(Guid MediaId);
+
 public sealed record HuntDto(
-    Guid Id, Guid BlueprintId, string Name, IReadOnlyList<EntryPointDto> EntryPoints, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt)
+    Guid Id,
+    Guid BlueprintId,
+    string Name,
+    IReadOnlyList<EntryPointDto> EntryPoints,
+    IReadOnlyList<HuntSlotDto> Slots,
+    IReadOnlyList<ValidationIssue> Issues,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt)
 {
-    public static HuntDto From(Hunt hunt, IReadOnlyDictionary<Guid, string> sceneTitles) =>
-        new(
+    public static HuntDto From(Hunt hunt, Blueprint blueprint)
+    {
+        var sceneTitles = blueprint.Scenes.ToDictionary(s => s.Id, s => s.Title);
+        var photos = hunt.SlotPhotos;
+        return new(
             hunt.Id,
             hunt.BlueprintId,
             hunt.Name,
@@ -26,8 +45,11 @@ public sealed record HuntDto(
                 .Select(e => new EntryPointDto(e.Id, e.SceneId, sceneTitles.GetValueOrDefault(e.SceneId, ""), e.Token, e.Code))
                 .OrderBy(e => e.SceneTitle, StringComparer.CurrentCulture)
                 .ToList(),
+            blueprint.SlotIds().Select(slot => new HuntSlotDto(slot, photos.TryGetValue(slot, out var photo) ? photo : null)).ToList(),
+            HuntValidator.Validate(hunt, blueprint),
             hunt.CreatedAt,
             hunt.UpdatedAt);
+    }
 }
 
 /// <summary>A play-through as the parent sees it: the code to read out, and how many phones joined.</summary>

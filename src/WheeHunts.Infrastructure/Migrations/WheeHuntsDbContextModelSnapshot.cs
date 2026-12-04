@@ -88,6 +88,9 @@ namespace WheeHunts.Infrastructure.Migrations
                     b.Property<Guid>("ToSceneId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("UnlockWhenJson")
+                        .HasColumnType("jsonb");
+
                     b.HasKey("Id");
 
                     b.HasIndex("FromSceneId");
@@ -193,6 +196,10 @@ namespace WheeHunts.Infrastructure.Migrations
 
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("SlotsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

@@ -20,6 +20,44 @@ public static class MediaReferences
         return ids;
     }
 
+    /// <summary>
+    /// The ids of the slots a document uses: every <c>{ "kind": "slot", "slot": "..." }</c> reference in it, wherever it
+    /// sits. A Hunt supplies a private photo for each (design document, section 4.2).
+    /// </summary>
+    public static IReadOnlySet<string> SlotsIn(JsonElement document)
+    {
+        var slots = new SortedSet<string>(StringComparer.Ordinal);
+        CollectSlots(document, slots);
+        return slots;
+    }
+
+    private static void CollectSlots(JsonElement element, SortedSet<string> slots)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                if (element.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String && kind.GetString() == "slot"
+                    && element.TryGetProperty("slot", out var slot) && slot.ValueKind == JsonValueKind.String && slot.GetString() is { } id)
+                {
+                    slots.Add(id);
+                }
+
+                foreach (var property in element.EnumerateObject())
+                {
+                    CollectSlots(property.Value, slots);
+                }
+
+                break;
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray())
+                {
+                    CollectSlots(item, slots);
+                }
+
+                break;
+        }
+    }
+
     private static void Collect(JsonElement element, HashSet<Guid> ids)
     {
         switch (element.ValueKind)

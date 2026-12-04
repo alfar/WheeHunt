@@ -38,6 +38,7 @@ public static class BlueprintEndpoints
 
         group.MapPost("/{id:guid}/connections", Connect);
         group.MapPut("/{id:guid}/connections/{connectionId:guid}", SetConnectionEnforced);
+        group.MapGet("/{id:guid}/validation", Validate);
         group.MapDelete("/{id:guid}/connections/{connectionId:guid}", Disconnect);
 
         return app;
@@ -241,7 +242,7 @@ public static class BlueprintEndpoints
         var blueprint = await Load(db, id, user, ct);
         if (blueprint is null) return Results.NotFound();
 
-        var connection = blueprint.Connect(request.FromSceneId, request.ToSceneId, request.Enforced, clock.GetUtcNow());
+        var connection = blueprint.Connect(request.FromSceneId, request.ToSceneId, request.Enforced, clock.GetUtcNow(), request.UnlockWhen);
         await db.SaveChangesAsync(ct);
         return Results.Created($"/api/blueprints/{id}/connections/{connection.Id}", ConnectionDto.From(connection));
     }
@@ -253,9 +254,16 @@ public static class BlueprintEndpoints
         var blueprint = await Load(db, id, user, ct);
         if (blueprint is null) return Results.NotFound();
 
-        blueprint.SetConnectionEnforced(connectionId, request.Enforced, clock.GetUtcNow());
+        blueprint.SetConnection(connectionId, request.Enforced, request.UnlockWhen, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         return Results.Ok(ConnectionDto.From(blueprint.Connections.Single(c => c.Id == connectionId)));
+    }
+
+    /// <summary>What the validator finds in the Blueprint: scenes nobody can reach, locks that cannot open, unknown items.</summary>
+    private static async Task<IResult> Validate(Guid id, ClaimsPrincipal user, WheeHuntsDbContext db, CancellationToken ct)
+    {
+        var blueprint = await Load(db, id, user, ct);
+        return blueprint is null ? Results.NotFound() : Results.Ok(new ValidationDto(BlueprintValidator.Validate(blueprint)));
     }
 
     private static async Task<IResult> Disconnect(

@@ -1,5 +1,7 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using WheeHunts.Domain.Blueprints;
 
 namespace WheeHunts.Domain.Hunts;
@@ -84,6 +86,67 @@ public sealed class Hunt
 
     public IReadOnlyList<EntryPoint> EntryPoints => _entryPoints;
 
+    /// <summary>
+    /// The photo of each slot the Blueprint uses, as JSON: <c>{ "screwdriver": { "mediaId": "..." } }</c>. The photos
+    /// are private assets of the Hunt's owner. Each one is written as an object with a <c>mediaId</c>, like every other
+    /// reference to an upload, so the search for images that are still used finds them. Stored as jsonb.
+    /// </summary>
+    public string SlotsJson { get; private set; } = "{}";
+
+    /// <summary>The photo (a Media asset id) by slot id.</summary>
+    public IReadOnlyDictionary<string, Guid> SlotPhotos
+    {
+        get
+        {
+            using var doc = JsonDocument.Parse(SlotsJson);
+            return doc.RootElement.EnumerateObject().ToDictionary(
+                p => p.Name, p => Guid.ParseExact(p.Value.GetProperty("mediaId").GetString()!, "D"), StringComparer.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// Sets the photo of a slot the Blueprint uses. The host has already checked that the asset is a private image of
+    /// the owner (the domain does not know Media). An unknown slot is refused and changes nothing.
+    /// </summary>
+    public void SetSlotPhoto(Blueprint blueprint, string slot, Guid mediaId, DateTimeOffset now)
+    {
+        RequireSlot(blueprint, slot);
+        if (mediaId == Guid.Empty)
+        {
+            throw new DomainException("hunt.slot.photo-unavailable", "That photo does not exist or is not yours.");
+        }
+
+        WriteSlots(SlotPhotos.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal), slots => slots[slot] = mediaId, now);
+    }
+
+    /// <summary>Takes a slot's photo away (the Blueprint must still use the slot). Nothing happens when it has none.</summary>
+    public void ClearSlotPhoto(Blueprint blueprint, string slot, DateTimeOffset now)
+    {
+        RequireSlot(blueprint, slot);
+        if (SlotPhotos.ContainsKey(slot))
+        {
+            WriteSlots(SlotPhotos.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal), slots => slots.Remove(slot), now);
+        }
+    }
+
+    private static void RequireSlot(Blueprint blueprint, string slot)
+    {
+        if (!blueprint.SlotIds().Contains(slot))
+        {
+            throw new DomainException("hunt.slot.unknown", "This plan has no such picture slot.", kind: DomainErrorKind.NotFound);
+        }
+    }
+
+    private void WriteSlots(Dictionary<string, Guid> slots, Action<Dictionary<string, Guid>> change, DateTimeOffset now)
+    {
+        change(slots);
+        SlotsJson = new JsonObject(slots
+            .OrderBy(p => p.Key, StringComparer.Ordinal)
+            .Select(p => KeyValuePair.Create(p.Key, (JsonNode?)new JsonObject { ["mediaId"] = p.Value.ToString() })))
+            .ToJsonString();
+        UpdatedAt = now;
+    }
+
     /// <summary>Creates a Hunt for the Blueprint's owner, with an entry point for every Scene.</summary>
     public static Hunt Create(Blueprint blueprint, string? name, DateTimeOffset now)
     {
@@ -129,12 +192,21 @@ public sealed class Hunt
             added++;
         }
 
+        // A photo of a slot the Blueprint no longer uses is a private picture nobody needs: let it go, so it can be swept.
+        var used = blueprint.SlotIds().ToHashSet(StringComparer.Ordinal);
+        var photos = SlotPhotos.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+        var stale = photos.Keys.Where(slot => !used.Contains(slot)).ToList();
+        if (stale.Count > 0)
+        {
+            WriteSlots(photos, slots => stale.ForEach(s => slots.Remove(s)), now);
+        }
+
         if (removed + added > 0)
         {
             UpdatedAt = now;
         }
 
-        return removed + added > 0;
+        return removed + added + stale.Count > 0;
     }
 
     public EntryPoint? FindEntryPoint(string token) => _entryPoints.FirstOrDefault(e => e.Token == token);

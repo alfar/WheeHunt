@@ -7,9 +7,14 @@ public sealed record BlueprintRequest(string Title, string? Description, string?
 
 public sealed record SceneRequest(string Title, string? Description, SceneMedium Medium, string? Place);
 
-public sealed record ConnectionRequest(Guid FromSceneId, Guid ToSceneId, bool Enforced);
+/// <summary><see cref="UnlockWhen"/> is a condition in the rules language; it needs <see cref="Enforced"/>.</summary>
+public sealed record ConnectionRequest(Guid FromSceneId, Guid ToSceneId, bool Enforced, JsonElement? UnlockWhen = null);
 
-public sealed record ConnectionEnforcedRequest(bool Enforced);
+/// <summary>
+/// Replaces both settings of a connection: whether it is enforced and the condition that unlocks it. A request without
+/// <see cref="UnlockWhen"/> removes the condition.
+/// </summary>
+public sealed record ConnectionEnforcedRequest(bool Enforced, JsonElement? UnlockWhen = null);
 
 public sealed record StartSceneRequest(Guid SceneId);
 
@@ -30,11 +35,16 @@ public sealed record SceneDto(
     }
 }
 
-public sealed record ConnectionDto(Guid Id, Guid FromSceneId, Guid ToSceneId, bool Enforced)
+public sealed record ConnectionDto(Guid Id, Guid FromSceneId, Guid ToSceneId, bool Enforced, JsonElement? UnlockWhen)
 {
     public static ConnectionDto From(Connection connection) =>
-        new(connection.Id, connection.FromSceneId, connection.ToSceneId, connection.Enforced);
+        new(
+            connection.Id, connection.FromSceneId, connection.ToSceneId, connection.Enforced,
+            connection.UnlockWhenJson is null ? null : SceneDto.Raw(connection.UnlockWhenJson));
 }
+
+/// <summary>What the validator found in a Blueprint or a Hunt. The editor words each code in the author's language.</summary>
+public sealed record ValidationDto(IReadOnlyList<ValidationIssue> Issues);
 
 public sealed record BlueprintSummaryDto(
     Guid Id, string Title, string? Description, string? Language, int SceneCount, DateTimeOffset UpdatedAt);

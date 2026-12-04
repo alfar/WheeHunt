@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using Media.Domain.Assets;
+using Media.Domain.Services;
 using Microsoft.EntityFrameworkCore;
 using WheeHunts.Api.Auth;
 using WheeHunts.Api.Contracts;
@@ -27,6 +29,8 @@ public static class HuntEndpoints
         hunts.MapGet("/{id:guid}", Get);
         hunts.MapDelete("/{id:guid}", Delete);
         hunts.MapPost("/{id:guid}/entry-points", SyncEntryPoints);
+        hunts.MapPut("/{id:guid}/slots/{slot}", SetSlotPhoto);
+        hunts.MapDelete("/{id:guid}/slots/{slot}", ClearSlotPhoto);
         hunts.MapPost("/{id:guid}/sessions", StartSession);
         hunts.MapGet("/{id:guid}/sessions", ListSessions);
 
@@ -58,7 +62,7 @@ public static class HuntEndpoints
         var hunt = Hunt.Create(blueprint, request.Name, clock.GetUtcNow());
         db.Hunts.Add(hunt);
         await db.SaveChangesAsync(ct);
-        return Results.Created($"/api/hunts/{hunt.Id}", HuntDto.From(hunt, SceneTitles(blueprint)));
+        return Results.Created($"/api/hunts/{hunt.Id}", HuntDto.From(hunt, blueprint));
     }
 
     private static async Task<IResult> Get(Guid id, ClaimsPrincipal user, WheeHuntsDbContext db, CancellationToken ct)
@@ -66,7 +70,47 @@ public static class HuntEndpoints
         var hunt = await LoadHunt(db, id, user, ct);
         if (hunt is null) return Results.NotFound();
 
-        return Results.Ok(HuntDto.From(hunt, await SceneTitles(db, hunt.BlueprintId, ct)));
+        var blueprint = await LoadBlueprint(db, hunt.BlueprintId, user.GetAuthorId(), ct);
+        return blueprint is null ? Results.NotFound() : Results.Ok(HuntDto.From(hunt, blueprint));
+    }
+
+    /// <summary>
+    /// Sets this Hunt's photo of a picture slot. The photo must be a private image of the signed-in owner: a missing
+    /// image, someone else's and a public one all get the same answer, so ids cannot be probed.
+    /// </summary>
+    private static async Task<IResult> SetSlotPhoto(
+        Guid id, string slot, HuntSlotRequest request, ClaimsPrincipal user, WheeHuntsDbContext db, IMediaService media,
+        TimeProvider clock, CancellationToken ct)
+    {
+        var hunt = await LoadHunt(db, id, user, ct);
+        if (hunt is null) return Results.NotFound();
+
+        var blueprint = await LoadBlueprint(db, hunt.BlueprintId, user.GetAuthorId(), ct);
+        if (blueprint is null) return Results.NotFound();
+
+        var asset = await media.FindAsync(MediaId.From(request.MediaId), ct);
+        if (asset is null || !asset.IsOwnedBy(user.GetAuthorId()) || asset.Visibility != MediaVisibility.Private)
+        {
+            throw new DomainException("hunt.slot.photo-unavailable", "That photo does not exist or is not yours.");
+        }
+
+        hunt.SetSlotPhoto(blueprint, slot, request.MediaId, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(HuntDto.From(hunt, blueprint));
+    }
+
+    private static async Task<IResult> ClearSlotPhoto(
+        Guid id, string slot, ClaimsPrincipal user, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct)
+    {
+        var hunt = await LoadHunt(db, id, user, ct);
+        if (hunt is null) return Results.NotFound();
+
+        var blueprint = await LoadBlueprint(db, hunt.BlueprintId, user.GetAuthorId(), ct);
+        if (blueprint is null) return Results.NotFound();
+
+        hunt.ClearSlotPhoto(blueprint, slot, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(HuntDto.From(hunt, blueprint));
     }
 
     private static async Task<IResult> Delete(Guid id, ClaimsPrincipal user, WheeHuntsDbContext db, CancellationToken ct)
@@ -94,7 +138,7 @@ public static class HuntEndpoints
 
         hunt.SyncEntryPoints(blueprint, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
-        return Results.Ok(HuntDto.From(hunt, SceneTitles(blueprint)));
+        return Results.Ok(HuntDto.From(hunt, blueprint));
     }
 
     /// <summary>Starts a play-through. The Blueprint is frozen into it: later edits do not affect this game.</summary>
@@ -109,7 +153,7 @@ public static class HuntEndpoints
 
         for (var attempt = 0; attempt < JoinCodeAttempts; attempt++)
         {
-            var session = Session.Start(hunt.Id, blueprint, JoinCodes.Generate(), clock.GetUtcNow());
+            var session = Session.Start(hunt.Id, blueprint, JoinCodes.Generate(), clock.GetUtcNow(), hunt.SlotPhotos);
             db.Sessions.Add(session);
             try
             {
@@ -185,12 +229,4 @@ public static class HuntEndpoints
     private static Task<Blueprint?> LoadBlueprint(WheeHuntsDbContext db, Guid id, Guid owner, CancellationToken ct) =>
         db.Blueprints.Include(b => b.Scenes).Include(b => b.Connections).FirstOrDefaultAsync(b => b.Id == id && b.OwnerId == owner, ct);
 
-    private static Dictionary<Guid, string> SceneTitles(Blueprint blueprint) =>
-        blueprint.Scenes.ToDictionary(s => s.Id, s => s.Title);
-
-    private static async Task<Dictionary<Guid, string>> SceneTitles(WheeHuntsDbContext db, Guid blueprintId, CancellationToken ct) =>
-        await db.Set<Scene>()
-            .AsNoTracking()
-            .Where(s => EF.Property<Guid>(s, "BlueprintId") == blueprintId)
-            .ToDictionaryAsync(s => s.Id, s => s.Title, ct);
 }

@@ -66,11 +66,25 @@ export interface SceneInput {
   place: string | null
 }
 
+/** A condition in the rules language (`{ "type": "state", ... }`). The server checks it; the editor passes it on. */
+export type Condition = Record<string, unknown>
+
 export interface Connection {
   id: string
   fromSceneId: string
   toSceneId: string
+  /** A scene with an enforced connection pointing at it can only be entered from a scene that leads to it. */
   enforced: boolean
+  /** Only on an enforced connection: the way through stays locked until this holds. */
+  unlockWhen?: Condition | null
+}
+
+/** What the validator found. `code` is stable; `subject` is the id of the scene, connection, item or slot it is about. */
+export interface ValidationIssue {
+  severity: 'error' | 'warning'
+  code: string
+  subject?: string | null
+  parameters?: Record<string, string> | null
 }
 
 export interface BlueprintSummary {
@@ -147,11 +161,20 @@ export interface HuntSummary {
   updatedAt: string
 }
 
+/** A picture slot of the plan and this hunt's photo of it (a private image of the parent), or null when it has none. */
+export interface HuntSlot {
+  slot: string
+  mediaId: string | null
+}
+
 export interface Hunt {
   id: string
   blueprintId: string
   name: string
   entryPoints: EntryPoint[]
+  slots: HuntSlot[]
+  /** What is still missing before the hunt can be played (the validator). */
+  issues: ValidationIssue[]
   createdAt: string
   updatedAt: string
 }
@@ -184,6 +207,13 @@ export interface Api {
   /** Replaces the item definitions. */
   setItems(id: string, items: ItemDefinition[]): Promise<Blueprint>
 
+  connect(blueprintId: string, fromSceneId: string, toSceneId: string, enforced: boolean): Promise<Connection>
+  disconnect(blueprintId: string, connectionId: string): Promise<void>
+  /** Sets both settings of a connection at once. Without a condition, any condition it had is removed. */
+  updateConnection(blueprintId: string, connectionId: string, settings: { enforced: boolean; unlockWhen: Condition | null }): Promise<Connection>
+  /** What the validator finds in the plan: scenes nobody can reach, locks that cannot open, unknown items. */
+  validateBlueprint(blueprintId: string): Promise<ValidationIssue[]>
+
   addScene(blueprintId: string, input: SceneInput): Promise<Scene>
   updateScene(blueprintId: string, sceneId: string, input: SceneInput): Promise<Scene>
   removeScene(blueprintId: string, sceneId: string): Promise<void>
@@ -200,6 +230,9 @@ export interface Api {
   getHunt(id: string): Promise<Hunt>
   deleteHunt(id: string): Promise<void>
   syncEntryPoints(id: string): Promise<Hunt>
+  /** Sets the hunt's photo of a slot. The image must be a private upload of the signed-in parent. */
+  setHuntSlotPhoto(huntId: string, slot: string, mediaId: string): Promise<Hunt>
+  clearHuntSlotPhoto(huntId: string, slot: string): Promise<Hunt>
   listSessions(huntId: string): Promise<Session[]>
   startSession(huntId: string): Promise<Session>
   endSession(sessionId: string): Promise<void>

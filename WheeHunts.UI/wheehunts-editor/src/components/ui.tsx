@@ -39,8 +39,8 @@ export function TextInput({ label, hint, ...props }: InputHTMLAttributes<HTMLInp
   return <Field label={label} hint={hint}>{(id) => <input id={id} className={inputClass} {...props} />}</Field>
 }
 
-export function TextArea({ label, hint, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; hint?: string }) {
-  return <Field label={label} hint={hint}>{(id) => <textarea id={id} rows={4} className={inputClass} {...props} />}</Field>
+export function TextArea({ label, hint, className = '', ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; hint?: string }) {
+  return <Field label={label} hint={hint}>{(id) => <textarea id={id} rows={4} className={`${inputClass} ${className}`} {...props} />}</Field>
 }
 
 export function Select({ label, children, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { label: string }) {

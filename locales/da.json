@@ -19,6 +19,7 @@
   "connection.not-found": "Forbindelsen findes ikke i denne plan.",
   "connection.self": "En scene kan ikke forbindes med sig selv.",
   "connection.duplicate": "Disse scener er allerede forbundet i den retning.",
+  "connection.unlock.not-enforced": "Kun en håndhævet forbindelse kan have en betingelse for at låse op.",
 
   "access.email.invalid": "E-mailadressen er ikke gyldig.",
   "access.email.too-long": "E-mailadressen må højst være på {max} tegn.",
@@ -43,6 +44,8 @@
 
   "blueprint.in-use": "Planen bruges af en jagt. Slet jagten først.",
   "hunt.blueprint.empty": "Planen skal have mindst én scene.",
+  "hunt.slot.unknown": "Planen har ingen billedplads med det navn.",
+  "hunt.slot.photo-unavailable": "Det foto findes ikke, eller det er ikke dit.",
   "hunt.name.too-long": "Navnet må højst være på {max} tegn.",
 
   "rules.expected-object": "Forventede et objekt ved {path}.",
@@ -61,6 +64,8 @@
   "play.conflict": "Spillet havde travlt. Prøv igen.",
   "play.entry.unknown": "Koden hører ikke til dette spil.",
   "play.character.elsewhere": "Den rolle er et andet sted i spillet.",
+  "play.scene.not-reachable": "Du kan ikke komme dertil herfra.",
+  "play.scene.locked": "Den vej er låst indtil videre.",
   "play.character.required": "Vælg først en rolle.",
   "play.character.unknown": "Den rolle findes ikke i dette spil.",
   "play.scene.unknown": "Den scene hører ikke til dette spil.",

@@ -89,6 +89,8 @@ internal sealed class ConnectionConfiguration : IEntityTypeConfiguration<Connect
         builder.Property(c => c.Id).ValueGeneratedNever();
         builder.Property<Guid>("BlueprintId"); // required, for the same reason as on scenes
         builder.Property(c => c.Enforced).IsRequired();
+        builder.Property(c => c.UnlockWhenJson).HasColumnType("jsonb"); // null: nothing unlocks it but being connected
+        builder.Ignore(c => c.UnlockWhen);
 
         // NoAction (checked at the end of the statement) so deleting a whole blueprint can cascade to
         // both tables without the connection -> scene reference blocking the scene deletes.

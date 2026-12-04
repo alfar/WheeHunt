@@ -87,7 +87,12 @@ public sealed class Session
 
     private Journal Reveals => _journal ??= Journal.Parse(JournalJson);
 
-    public static Session Start(Guid huntId, Blueprint blueprint, string joinCode, DateTimeOffset now)
+    /// <summary>
+    /// Starts a game on a Blueprint. <paramref name="slotPhotos"/> are the Hunt's photos by slot id (Media asset ids);
+    /// they take the place of the slots in the content the game plays.
+    /// </summary>
+    public static Session Start(
+        Guid huntId, Blueprint blueprint, string joinCode, DateTimeOffset now, IReadOnlyDictionary<string, Guid>? slotPhotos = null)
     {
         if (blueprint.Scenes.Count == 0)
         {
@@ -103,7 +108,7 @@ public sealed class Session
             Status = SessionStatus.Active,
             Version = 1,
             CreatedAt = now,
-            SnapshotJson = PlayContent.Snapshot(blueprint),
+            SnapshotJson = PlayContent.Snapshot(blueprint, slotPhotos),
             StateJson = SessionStateJson.ToJson(StartingState(blueprint)).ToJsonString(),
             JournalJson = Journal.Empty.ToJson(),
         };
@@ -250,7 +255,47 @@ public sealed class Session
             throw new DomainException("play.scene.unknown", "That scene is not part of this game.", kind: DomainErrorKind.NotFound);
         }
 
+        switch (InspectScene(device, sceneId, now).Access)
+        {
+            case SceneAccess.NotReachable:
+                throw new DomainException("play.scene.not-reachable", "You cannot get to that scene from where you are.", kind: DomainErrorKind.Conflict);
+            case SceneAccess.Locked:
+                throw new DomainException("play.scene.locked", "That way is locked for now.", kind: DomainErrorKind.Conflict);
+        }
+
         return Apply(RulesEngine.Handle(Content.Rules, State, new SceneOpenedEvent(now, character, sceneId)), character, now);
+    }
+
+    /// <summary>
+    /// Whether the Character of this phone may enter a Scene right now, and if not, why. A Scene with an enforced
+    /// connection pointing at it can only be entered from a Scene that has a connection to it, and then only if that
+    /// connection's unlock condition holds. The Scene the Character is already in, the game's start Scene for a
+    /// Character that has not been anywhere, and Scenes with no enforced connection pointing at them are always open.
+    /// The explanation is for the author; a phone is only told "locked", never the rule.
+    /// </summary>
+    public SceneAccessInspection InspectScene(Device device, string sceneId, DateTimeOffset now)
+    {
+        var character = RequireCharacter(device);
+        var from = CurrentScene(character);
+        var incoming = Content.ConnectionsTo(sceneId).ToList();
+        if (from == sceneId || !incoming.Any(c => c.Enforced) || (from is null && sceneId == Content.StartSceneId))
+        {
+            return new SceneAccessInspection(SceneAccess.Open, null);
+        }
+
+        var via = incoming.Where(c => c.From == from).ToList();
+        if (via.Count == 0)
+        {
+            return new SceneAccessInspection(
+                SceneAccess.NotReachable,
+                Explanation.Leaf(false, "connection", from is null ? "this scene can only be entered from another scene" : "no connection leads here from the current scene"));
+        }
+
+        var context = new EvaluationContext(Content.Rules, State, character, now);
+        var explanations = via.Select(c => c.UnlockWhen is null ? null : ConditionEvaluator.Evaluate(c.UnlockWhen, context)).ToList();
+        return explanations.Any(e => e is null or { Passed: true })
+            ? new SceneAccessInspection(SceneAccess.Open, null)
+            : new SceneAccessInspection(SceneAccess.Locked, explanations[0]);
     }
 
     /// <summary>Tries an answer on a puzzle block in the Character's current Scene.</summary>

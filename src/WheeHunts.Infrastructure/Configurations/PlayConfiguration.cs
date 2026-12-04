@@ -18,6 +18,8 @@ internal sealed class HuntConfiguration : IEntityTypeConfiguration<Hunt>
         builder.Property(h => h.CreatedAt).IsRequired();
         builder.Property(h => h.UpdatedAt).IsRequired();
         builder.HasIndex(h => h.OwnerId);
+        builder.Property(h => h.SlotsJson).HasColumnType("jsonb").IsRequired();
+        builder.Ignore(h => h.SlotPhotos);
 
         // A blueprint that has hunts cannot be deleted by accident (the API answers 409 first); a game in
         // progress must never silently lose its definition.

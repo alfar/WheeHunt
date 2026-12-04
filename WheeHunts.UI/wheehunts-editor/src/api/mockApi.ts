@@ -1,5 +1,5 @@
 import { ApiError } from './ApiError'
-import type { Api, Block, Blueprint, BlueprintSummary, CurrentUser, Hunt, HuntSummary, Scene, Session, SetupBlock } from './types'
+import type { Api, Block, Blueprint, BlueprintSummary, Connection, CurrentUser, Hunt, HuntSummary, Scene, Session, SetupBlock } from './types'
 
 /** A grey 2x2 sprite-friendly picture (coloured quarters) shown for an uploaded image the mock does not know. */
 export const placeholderImage = `data:image/svg+xml,${encodeURIComponent(
@@ -15,6 +15,11 @@ export interface MockApiOptions {
   /** Makes saving blocks fail with a content error on the first block, like the real validator would. */
   failBlocks?: boolean
 }
+
+/** The condition types the server knows (RuleParser), so the mock can refuse an unknown one like the real server does. */
+const knownConditions = [
+  'all', 'any', 'not', 'state', 'hasItem', 'characterAttribute', 'previousScene', 'characterAt', 'dateWindow', 'elapsed', 'secretPresented',
+]
 
 const id = () => crypto.randomUUID()
 const now = () => new Date().toISOString()
@@ -59,6 +64,8 @@ export function createMockApi(options: MockApiOptions = {}): Api {
   const hunts = new Map((options.hunts ?? []).map((h) => [h.id, h]))
   const sessions: Session[] = []
   const uploads = new Map<string, string>()
+  const privateUploads = new Set<string>()
+  const photos = new Map<string, string>() // `${huntId}/${slot}` -> media id
 
   const wait = () => new Promise((resolve) => setTimeout(resolve, delay))
   const notFound = () => new ApiError(404, null, 'Not found')
@@ -66,6 +73,27 @@ export function createMockApi(options: MockApiOptions = {}): Api {
   const scene = (bid: string, sid: string) => blueprint(bid).scenes.find((s) => s.id === sid) ?? (() => { throw notFound() })()
   const hunt = (hid: string) => hunts.get(hid) ?? (() => { throw notFound() })()
   const touch = (b: Blueprint) => { b.updatedAt = now(); return structuredClone(b) }
+  /** The slots of a plan: every `{ kind: 'slot', slot }` in a scene's blocks or an item's icon. */
+  const slotsOf = (b: Blueprint): string[] => {
+    const found = new Set<string>()
+    const walk = (node: unknown) => {
+      if (Array.isArray(node)) node.forEach(walk)
+      else if (node && typeof node === 'object') {
+        const o = node as Record<string, unknown>
+        if (o.kind === 'slot' && typeof o.slot === 'string') found.add(o.slot)
+        Object.values(o).forEach(walk)
+      }
+    }
+    walk(b.scenes.map((s) => s.blocks))
+    walk(b.items)
+    return [...found].sort()
+  }
+  /** Brings a hunt's slots and issues up to date with its plan and its photos. */
+  const withSlots = (h: Hunt): Hunt => {
+    h.slots = slotsOf(blueprint(h.blueprintId)).map((slot) => ({ slot, mediaId: photos.get(`${h.id}/${slot}`) ?? null }))
+    h.issues = h.slots.filter((s) => s.mediaId === null).map((s) => ({ severity: 'warning', code: 'hunt.slot.missing', subject: s.slot }))
+    return h
+  }
   const cards = (b: Blueprint, existing: Hunt['entryPoints'] = []) =>
     b.scenes.map((s) => existing.find((e) => e.sceneId === s.id) ?? { id: id(), sceneId: s.id, sceneTitle: s.title, token: id().replaceAll('-', ''), code: id().replaceAll('-', '').slice(0, 8).toUpperCase() })
 
@@ -106,6 +134,54 @@ export function createMockApi(options: MockApiOptions = {}): Api {
       b.characters = structuredClone(characters)
       return touch(b)
     },
+    async connect(bid, from, to, enforced) {
+      await wait()
+      const b = blueprint(bid)
+      scene(bid, from)
+      scene(bid, to)
+      if (from === to) throw new ApiError(400, 'connection.self', 'A scene cannot connect to itself.')
+      if (b.connections.some((c) => c.fromSceneId === from && c.toSceneId === to)) {
+        throw new ApiError(400, 'connection.duplicate', 'These scenes are already connected in that direction.')
+      }
+      const c: Connection = { id: id(), fromSceneId: from, toSceneId: to, enforced, unlockWhen: null }
+      b.connections.push(c)
+      touch(b)
+      return structuredClone(c)
+    },
+    async disconnect(bid, cid) {
+      await wait()
+      const b = blueprint(bid)
+      b.connections = b.connections.filter((c) => c.id !== cid)
+      touch(b)
+    },
+    async updateConnection(bid, cid, settings) {
+      await wait()
+      const b = blueprint(bid)
+      const c = b.connections.find((x) => x.id === cid) ?? (() => { throw notFound() })()
+      if (settings.unlockWhen && !settings.enforced) {
+        throw new ApiError(400, 'connection.unlock.not-enforced', 'Only an enforced connection can have an unlock condition.')
+      }
+      const type = settings.unlockWhen?.type
+      if (settings.unlockWhen && !knownConditions.includes(String(type))) {
+        throw new ApiError(400, type === undefined ? 'rules.missing-property' : 'rules.unknown-type', `Unknown condition type '${String(type)}'.`, { path: '$.unlockWhen.type' })
+      }
+      c.enforced = settings.enforced
+      c.unlockWhen = settings.unlockWhen ? structuredClone(settings.unlockWhen) : null
+      touch(b)
+      return structuredClone(c)
+    },
+    async validateBlueprint(bid) {
+      await wait()
+      // The real validator also judges locks and items; the mock only finds scenes nobody can reach.
+      const b = blueprint(bid)
+      const gated = new Set(b.connections.filter((c) => c.enforced).map((c) => c.toSceneId))
+      const reached = new Set(b.scenes.filter((s) => !gated.has(s.id) || s.id === b.startSceneId).map((s) => s.id))
+      for (let grew = true; grew;) {
+        grew = false
+        for (const c of b.connections) if (reached.has(c.fromSceneId) && !reached.has(c.toSceneId)) { reached.add(c.toSceneId); grew = true }
+      }
+      return b.scenes.filter((s) => !reached.has(s.id)).map((s) => ({ severity: 'warning' as const, code: 'scene.unreachable', subject: s.id }))
+    },
     async setItems(bid, items) {
       await wait()
       const ids = items.map((i) => i.id)
@@ -140,11 +216,12 @@ export function createMockApi(options: MockApiOptions = {}): Api {
       touch(blueprint(bid))
       return structuredClone(s)
     },
-    async uploadImage(file) {
+    async uploadImage(file, visibility) {
       await wait()
       // A story has no Media: remember the file in the browser so the preview shows what was picked.
       const mediaId = id()
       uploads.set(mediaId, URL.createObjectURL(file))
+      if (visibility === 'private') privateUploads.add(mediaId)
       return { id: mediaId, width: 0, height: 0, thumb: uploads.get(mediaId)!, display: uploads.get(mediaId)! }
     },
     mediaUrl: (mediaId) => uploads.get(mediaId) ?? placeholderImage,
@@ -166,17 +243,32 @@ export function createMockApi(options: MockApiOptions = {}): Api {
     async createHunt(bid, name) {
       await wait()
       const b = blueprint(bid)
-      const h: Hunt = { id: id(), blueprintId: bid, name: name || b.title, entryPoints: cards(b), createdAt: now(), updatedAt: now() }
+      const h: Hunt = { id: id(), blueprintId: bid, name: name || b.title, entryPoints: cards(b), slots: [], issues: [], createdAt: now(), updatedAt: now() }
       hunts.set(h.id, h)
-      return structuredClone(h)
+      return structuredClone(withSlots(h))
     },
-    async getHunt(hid) { await wait(); return structuredClone(hunt(hid)) },
+    async getHunt(hid) { await wait(); return structuredClone(withSlots(hunt(hid))) },
     async deleteHunt(hid) { await wait(); hunts.delete(hid) },
     async syncEntryPoints(hid) {
       await wait()
       const h = hunt(hid)
       h.entryPoints = cards(blueprint(h.blueprintId), h.entryPoints)
-      return structuredClone(h)
+      return structuredClone(withSlots(h))
+    },
+    async setHuntSlotPhoto(hid, slot, mediaId) {
+      await wait()
+      const h = hunt(hid)
+      if (!slotsOf(blueprint(h.blueprintId)).includes(slot)) throw new ApiError(404, 'hunt.slot.unknown', 'The plan has no picture slot with that name.')
+      if (!privateUploads.has(mediaId)) throw new ApiError(400, 'hunt.slot.photo-unavailable', 'That photo does not exist or is not yours.')
+      photos.set(`${hid}/${slot}`, mediaId)
+      return structuredClone(withSlots(h))
+    },
+    async clearHuntSlotPhoto(hid, slot) {
+      await wait()
+      const h = hunt(hid)
+      if (!slotsOf(blueprint(h.blueprintId)).includes(slot)) throw new ApiError(404, 'hunt.slot.unknown', 'The plan has no picture slot with that name.')
+      photos.delete(`${hid}/${slot}`)
+      return structuredClone(withSlots(h))
     },
     async listSessions(hid) { await wait(); return structuredClone(sessions.filter((s) => s.huntId === hid)) },
     async startSession(hid) {

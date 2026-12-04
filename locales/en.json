@@ -19,6 +19,7 @@
   "connection.not-found": "The connection does not exist in this blueprint.",
   "connection.self": "A scene cannot connect to itself.",
   "connection.duplicate": "These scenes are already connected in that direction.",
+  "connection.unlock.not-enforced": "Only an enforced connection can have an unlock condition.",
 
   "access.email.invalid": "The email address is not valid.",
   "access.email.too-long": "The email address must be at most {max} characters.",
@@ -43,6 +44,8 @@
 
   "blueprint.in-use": "The blueprint is used by a hunt. Delete the hunt first.",
   "hunt.blueprint.empty": "The blueprint needs at least one scene.",
+  "hunt.slot.unknown": "The plan has no picture slot with that name.",
+  "hunt.slot.photo-unavailable": "That photo does not exist or is not yours.",
   "hunt.name.too-long": "The name must be at most {max} characters.",
 
   "rules.expected-object": "Expected an object at {path}.",
@@ -61,6 +64,8 @@
   "play.conflict": "The game was busy. Try again.",
   "play.entry.unknown": "That code does not belong to this game.",
   "play.character.elsewhere": "That character is somewhere else in the game.",
+  "play.scene.not-reachable": "You cannot get to that place from where you are.",
+  "play.scene.locked": "That way is locked for now.",
   "play.character.required": "Choose a character first.",
   "play.character.unknown": "There is no such character in this game.",
   "play.scene.unknown": "That scene is not part of this game.",

@@ -1,13 +1,16 @@
 import { useState } from 'react'
 import { useApi } from '../../api/ApiContext'
 import type { ApiError } from '../../api/ApiError'
-import type { Blueprint, BlueprintInput, CharacterDefinition, ItemDefinition } from '../../api/types'
+import type { Blueprint, BlueprintInput, CharacterDefinition, ItemDefinition, ValidationIssue } from '../../api/types'
 import { Button, Card, ConfirmButton, ErrorBanner, Loading, SaveBar, SectionTitle, TextArea, TextInput } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
 import { useAutosave } from '../../hooks/useAutosave'
 import { useLoad } from '../../hooks/useLoad'
 import { useT } from '../../i18n/I18n'
 import { Link, navigate } from '../../router'
+import { FlowSection } from '../flow/FlowSection'
+import type { Selection } from '../flow/SceneGraph'
+import { ValidationList } from '../flow/ValidationList'
 import { CharactersEditor } from './CharactersEditor'
 import { ItemsEditor } from './ItemsEditor'
 
@@ -41,11 +44,14 @@ interface BodyProps {
 function PlanBody({ plan, onChanged, hunts, huntsError }: BodyProps) {
   // The items editor offers the roles as they are being edited, not as last loaded.
   const [roles, setRoles] = useState(plan.characters)
+  const [selection, setSelection] = useState<Selection | null>(null)
 
   return (
     <div className="flex flex-col gap-8">
       <PlanDetails plan={plan} />
       <SceneList plan={plan} onChanged={onChanged} />
+      <FlowSection plan={plan} onChanged={onChanged} selected={selection} onSelect={setSelection} />
+      <ChecksSection plan={plan} onShow={(issue) => setSelection(selectionFor(issue))} />
       <CharactersSection plan={plan} onDraft={setRoles} />
       <ItemsSection plan={plan} roles={roles} />
 
@@ -83,6 +89,35 @@ function PlanDetails({ plan }: { plan: Blueprint }) {
         />
         {error && <ErrorBanner error={error} />}
       </Card>
+    </div>
+  )
+}
+
+/** What an issue points at on the graph: the scene itself, or the connection a lock is on (found by its scenes). */
+function selectionFor(issue: ValidationIssue): Selection | null {
+  if (issue.code === 'scene.unreachable' && issue.subject) return { kind: 'scene', id: issue.subject }
+  if (issue.code === 'connection.lock.unsatisfiable' && issue.subject) return { kind: 'connection', id: issue.subject }
+  return null
+}
+
+/** What the validator finds in the plan. It looks again whenever the plan was saved, and on request. */
+function ChecksSection({ plan, onShow }: { plan: Blueprint; onShow: (issue: ValidationIssue) => void }) {
+  const api = useApi()
+  const t = useT()
+  const checks = useLoad(() => api.validateBlueprint(plan.id), `${plan.id}:${plan.updatedAt}`)
+  return (
+    <div>
+      <SectionTitle action={<Button onClick={checks.reload}>{t('check.again')}</Button>}>{t('check.title')}</SectionTitle>
+      <p className="mb-3 text-sm text-slate-500">{t('check.help')}</p>
+      {checks.state === 'loading' && <Loading />}
+      {checks.state === 'error' && <ErrorBanner error={checks.error} title={t('common.loadFailed')} onRetry={checks.reload} />}
+      {checks.state === 'ready' && (
+        <ValidationList
+          issues={checks.data}
+          sceneTitle={(id) => plan.scenes.find((s) => s.id === id)?.title || t('common.untitled')}
+          onShow={onShow}
+        />
+      )}
     </div>
   )
 }

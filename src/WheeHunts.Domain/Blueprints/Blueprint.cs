@@ -147,7 +147,7 @@ public sealed class Blueprint
         Touch(now);
     }
 
-    public Connection Connect(Guid fromSceneId, Guid toSceneId, bool enforced, DateTimeOffset now)
+    public Connection Connect(Guid fromSceneId, Guid toSceneId, bool enforced, DateTimeOffset now, JsonElement? unlockWhen = null)
     {
         GetScene(fromSceneId);
         GetScene(toSceneId);
@@ -162,16 +162,59 @@ public sealed class Blueprint
             throw new DomainException("connection.duplicate", "These scenes are already connected in that direction.");
         }
 
-        var connection = new Connection(Guid.CreateVersion7(), fromSceneId, toSceneId, enforced);
+        var connection = new Connection(Guid.CreateVersion7(), fromSceneId, toSceneId, enforced, ParseUnlockWhen(unlockWhen, enforced));
         _connections.Add(connection);
         Touch(now);
         return connection;
     }
 
+    /// <summary>
+    /// Turns enforcement on or off. Turning it off drops the unlock condition, which only guards an enforced
+    /// connection; turning it on keeps the condition the connection already has.
+    /// </summary>
     public void SetConnectionEnforced(Guid connectionId, bool enforced, DateTimeOffset now)
     {
-        GetConnection(connectionId).Enforced = enforced;
+        var connection = GetConnection(connectionId);
+        connection.Enforced = enforced;
+        if (!enforced)
+        {
+            connection.UnlockWhenJson = null;
+        }
+
         Touch(now);
+    }
+
+    /// <summary>
+    /// Sets whether a connection is enforced and the condition that unlocks it (null for none) in one step. A condition
+    /// needs an enforced connection. An invalid condition throws a <see cref="RuleParseException"/> naming the path
+    /// (<c>$.unlockWhen...</c>) and changes nothing.
+    /// </summary>
+    public void SetConnection(Guid connectionId, bool enforced, JsonElement? unlockWhen, DateTimeOffset now)
+    {
+        var connection = GetConnection(connectionId);
+        var json = ParseUnlockWhen(unlockWhen, enforced);
+        connection.Enforced = enforced;
+        connection.UnlockWhenJson = json;
+        Touch(now);
+    }
+
+    private static string? ParseUnlockWhen(JsonElement? unlockWhen, bool enforced)
+    {
+        if (unlockWhen is not { } element || element.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        {
+            return null;
+        }
+
+        if (!enforced)
+        {
+            throw new DomainException("connection.unlock.not-enforced", "Only an enforced connection can have an unlock condition.");
+        }
+
+        RuleParser.ParseCondition(element, "$.unlockWhen");
+        var json = JsonSerializer.Serialize(element);
+        return json.Length <= Connection.MaxUnlockWhenJsonLength
+            ? json
+            : throw new RuleParseException("rules.invalid-value", "$.unlockWhen", $"The condition is too large (at most {Connection.MaxUnlockWhenJsonLength} characters).");
     }
 
     public void Disconnect(Guid connectionId, DateTimeOffset now)
@@ -295,6 +338,22 @@ public sealed class Blueprint
 
         ItemsJson = Compact(items, MaxItemsJsonLength);
         Touch(now);
+    }
+
+    /// <summary>
+    /// The slots the players can see: the pictures that a Hunt fills with its own photo, used by a Scene's blocks
+    /// (including the ones inside containers) or by an item's icon. Setup blocks are for the parent and are left out.
+    /// </summary>
+    public IReadOnlyList<string> SlotIds()
+    {
+        var slots = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var document in _scenes.Select(s => s.BlocksJson).Append(ItemsJson))
+        {
+            using var doc = JsonDocument.Parse(document);
+            slots.UnionWith(Puzzles.MediaReferences.SlotsIn(doc.RootElement));
+        }
+
+        return slots.ToList();
     }
 
     /// <summary>The Scenes and Characters an item may start with, including the default role when players need it.</summary>

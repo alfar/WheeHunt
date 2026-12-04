@@ -1,5 +1,5 @@
 import { ApiError } from './ApiError'
-import type { Api, Blueprint, CurrentUser, Hunt, Scene, Session, UploadedImage } from './types'
+import type { Api, Blueprint, Connection, CurrentUser, Hunt, Scene, Session, UploadedImage, ValidationIssue } from './types'
 
 export interface HttpApiOptions {
   /** Sent as Accept-Language so server messages come back in the UI language. */
@@ -63,6 +63,11 @@ export function createHttpApi({ getLanguage, onUnauthorized, baseUrl = '' }: Htt
     setCharacters: (id, characters) => request<Blueprint>('PUT', `${bp(id)}/characters`, characters),
     setItems: (id, items) => request<Blueprint>('PUT', `${bp(id)}/items`, items),
 
+    connect: (id, fromSceneId, toSceneId, enforced) => request<Connection>('POST', `${bp(id)}/connections`, { fromSceneId, toSceneId, enforced }),
+    disconnect: (id, connectionId) => request('DELETE', `${bp(id)}/connections/${connectionId}`),
+    updateConnection: (id, connectionId, settings) => request<Connection>('PUT', `${bp(id)}/connections/${connectionId}`, settings),
+    validateBlueprint: async (id) => (await request<{ issues: ValidationIssue[] }>('GET', `${bp(id)}/validation`)).issues,
+
     addScene: (id, input) => request<Scene>('POST', `${bp(id)}/scenes`, input),
     updateScene: (id, sceneId, input) => request<Scene>('PUT', `${bp(id)}/scenes/${sceneId}`, input),
     removeScene: (id, sceneId) => request('DELETE', `${bp(id)}/scenes/${sceneId}`),
@@ -82,6 +87,8 @@ export function createHttpApi({ getLanguage, onUnauthorized, baseUrl = '' }: Htt
     getHunt: (id) => request<Hunt>('GET', `/api/hunts/${id}`),
     deleteHunt: (id) => request('DELETE', `/api/hunts/${id}`),
     syncEntryPoints: (id) => request<Hunt>('POST', `/api/hunts/${id}/entry-points`),
+    setHuntSlotPhoto: (id, slot, mediaId) => request<Hunt>('PUT', `/api/hunts/${id}/slots/${encodeURIComponent(slot)}`, { mediaId }),
+    clearHuntSlotPhoto: (id, slot) => request<Hunt>('DELETE', `/api/hunts/${id}/slots/${encodeURIComponent(slot)}`),
     listSessions: (huntId) => request<Session[]>('GET', `/api/hunts/${huntId}/sessions`),
     startSession: (huntId) => request<Session>('POST', `/api/hunts/${huntId}/sessions`),
     endSession: (sessionId) => request('POST', `/api/sessions/${sessionId}/end`),
