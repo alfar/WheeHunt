@@ -347,7 +347,7 @@ public class PuzzleTypeTests
     public void The_registry_has_the_built_in_types()
     {
         Assert.Equal(
-            ["code-word", "colour-match", "hint-card", "image", "morse-lamp", "sequence-memory", "text", "wire-cut"],
+            ["box", "code-word", "colour-match", "columns", "divider", "hint-card", "image", "morse-lamp", "sequence-memory", "text", "wire-cut"],
             BlockTypes.Ids.Order());
         Assert.Null(BlockTypes.Find("nope"));
     }

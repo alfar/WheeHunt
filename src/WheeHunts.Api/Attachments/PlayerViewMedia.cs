@@ -22,10 +22,7 @@ internal static class PlayerViewMedia
         }
 
         var references = new List<(JsonObject Node, Guid Id)>();
-        foreach (var block in view.Scene.Blocks)
-        {
-            Collect(block.Content, references);
-        }
+        CollectBlocks(view.Scene.Blocks, references);
 
         if (references.Count == 0)
         {
@@ -41,6 +38,19 @@ internal static class PlayerViewMedia
             node.Remove("mediaId");
             // An image that has since been deleted gets no address; the block still shows its description.
             node["url"] = urls.TryGetValue(id, out var url) ? url : null;
+        }
+    }
+
+    // Blocks inside containers carry images too.
+    private static void CollectBlocks(IEnumerable<BlockView> blocks, List<(JsonObject, Guid)> references)
+    {
+        foreach (var block in blocks)
+        {
+            Collect(block.Content, references);
+            foreach (var area in block.Children.Values)
+            {
+                CollectBlocks(area, references);
+            }
         }
     }
 

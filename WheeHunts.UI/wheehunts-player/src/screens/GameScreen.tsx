@@ -50,7 +50,12 @@ export function GameScreen({ view, offline, notice, ...actions }: Props) {
           {view.scene ? (
             <section className="flex flex-col gap-4">
               {view.scene.blocks.map((block) => (
-                <BlockRenderer key={block.id} block={block} onAttempt={(input) => actions.onAttempt(block.id, input)} />
+                <BlockRenderer
+                  key={block.id}
+                  block={block}
+                  onAttempt={(input) => actions.onAttempt(block.id, input)}
+                  attemptChild={actions.onAttempt}
+                />
               ))}
             </section>
           ) : (

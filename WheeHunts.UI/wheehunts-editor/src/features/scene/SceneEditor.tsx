@@ -61,6 +61,7 @@ export function SceneEditor({ draft, onChange, error }: Props) {
           allowedTypes={playerTypes}
           create={newBlock}
           error={aboutSetup ? null : error}
+          tree={{ root: draft.blocks, onChange: (blocks) => set({ blocks }) }}
         />
       </div>
 

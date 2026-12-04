@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
 import type { ApiError } from '../../api/ApiError'
-import { Button, Card, ErrorBanner } from '../../components/ui'
+import type { Block } from '../../api/types'
+import { Button, Card, ErrorBanner, Select } from '../../components/ui'
 import { useT } from '../../i18n/I18n'
-import { blockTypes, findBlockType } from '../blocks/blockTypes'
+import { destinationKey, destinationsFor, maxDepth, moveBlock } from '../blocks/blockTree'
+import { blockTypes, findBlockType, newBlock } from '../blocks/blockTypes'
 import { ConfigForm } from '../blocks/ConfigForm'
 
 /** What a scene's blocks and a scene's setup blocks have in common. */
@@ -10,6 +12,7 @@ export interface BlockLike {
   id: string
   type: string
   config: Record<string, unknown>
+  children?: Record<string, Block[]>
 }
 
 interface Props<T extends BlockLike> {
@@ -24,10 +27,24 @@ interface Props<T extends BlockLike> {
   emptyText?: string
   /** A save error; when its path points at an item (`$[1].text`), the message shows on that item. */
   error?: ApiError | null
+  /** For a list inside a container: the path of this list (`$[0].children.left`), to find its errors. */
+  path?: string
+  /** For a list inside a container: how deep it is (a top-level list is level 1). */
+  depth?: number
+  /**
+   * Set for the lists that can have containers: the whole tree of the scene, and how to replace it. It is what lets
+   * a block move into or out of a container wherever it sits.
+   */
+  tree?: { root: Block[]; onChange: (root: Block[]) => void }
 }
 
-/** Adds, edits, reorders and removes blocks. Shared by a scene's player blocks and its setup blocks. */
-export function BlockListEditor<T extends BlockLike>({ items, onChange, allowedTypes, create, extra, emptyText, error }: Props<T>) {
+/**
+ * Adds, edits, reorders and removes blocks. Shared by a scene's player blocks and its setup blocks. A container
+ * block shows one list per area, and so on down to the level the server allows.
+ */
+export function BlockListEditor<T extends BlockLike>({
+  items, onChange, allowedTypes, create, extra, emptyText, error, path = '$', depth = 1, tree,
+}: Props<T>) {
   const t = useT()
 
   const replace = (index: number, item: T) => onChange(items.map((b, i) => (i === index ? item : b)))
@@ -39,6 +56,7 @@ export function BlockListEditor<T extends BlockLike>({ items, onChange, allowedT
     ;[next[index], next[target]] = [next[target], next[index]]
     onChange(next)
   }
+  const errorIndex = error?.blockIndexIn(path) ?? null
 
   return (
     <div className="flex flex-col gap-3">
@@ -46,6 +64,7 @@ export function BlockListEditor<T extends BlockLike>({ items, onChange, allowedT
 
       {items.map((item, index) => {
         const info = findBlockType(item.type)
+        const destinations = tree ? destinationsFor(tree.root, item.id) : []
         return (
           <Card key={item.id} className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
@@ -62,11 +81,56 @@ export function BlockListEditor<T extends BlockLike>({ items, onChange, allowedT
 
             {extra?.(item, (next) => replace(index, next))}
 
-            {info
-              ? <ConfigForm fields={info.fields} config={item.config} onChange={(config) => replace(index, { ...item, config })} />
-              : <p className="rounded bg-slate-50 p-2 text-sm text-slate-600">{t('block.unknown', { type: item.type })}</p>}
+            {tree && destinations.length > 0 && (
+              <Select
+                label={t('block.moveTo')}
+                value=""
+                onChange={(e) => {
+                  const to = destinations.find((d) => destinationKey(d) === e.target.value)
+                  if (to) tree.onChange(moveBlock(tree.root, item.id, to))
+                }}
+              >
+                <option value="" />
+                {destinations.map((d) => (
+                  <option key={destinationKey(d)} value={destinationKey(d)}>
+                    {d.parent
+                      ? t('block.moveTo.in', {
+                        container: containerName(d.parent),
+                        area: t(findBlockType(d.parent.type)?.areas?.find((a) => a.name === d.area)?.label ?? 'block.area.default'),
+                      })
+                      : t('block.moveTo.top')}
+                  </option>
+                ))}
+              </Select>
+            )}
 
-            {error?.blockIndex === index && <ErrorBanner error={error} />}
+            {!info && <p className="rounded bg-slate-50 p-2 text-sm text-slate-600">{t('block.unknown', { type: item.type })}</p>}
+            {info && info.fields.length > 0 && (
+              <ConfigForm fields={info.fields} config={item.config} onChange={(config) => replace(index, { ...item, config })} />
+            )}
+
+            {info?.areas && tree && (
+              depth >= maxDepth
+                ? <p className="text-sm text-slate-500">{t('block.area.maxDepth')}</p>
+                : info.areas.map((area) => (
+                  <fieldset key={area.name} className="flex flex-col gap-2 rounded-lg border border-dashed border-slate-300 p-3">
+                    <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{t(area.label)}</legend>
+                    <BlockListEditor<Block>
+                      items={item.children?.[area.name] ?? []}
+                      onChange={(list) => replace(index, { ...item, children: { ...item.children, [area.name]: list } })}
+                      allowedTypes={allowedTypes.filter((type) => !info.cannotHold?.includes(type))}
+                      create={newBlock}
+                      emptyText={t('block.area.empty')}
+                      error={error}
+                      path={`${path}[${index}].children.${area.name}`}
+                      depth={depth + 1}
+                      tree={tree}
+                    />
+                  </fieldset>
+                ))
+            )}
+
+            {errorIndex === index && error && <ErrorBanner error={error} />}
           </Card>
         )
       })}
@@ -78,4 +142,10 @@ export function BlockListEditor<T extends BlockLike>({ items, onChange, allowedT
       </div>
     </div>
   )
+}
+
+/** What to call a container in a list of places to move to: its title, or else its kind. */
+const containerName = (block: Block): string => {
+  const title = block.config.title
+  return typeof title === 'string' && title !== '' ? title : block.type
 }

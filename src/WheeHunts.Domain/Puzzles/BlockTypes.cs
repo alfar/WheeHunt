@@ -34,6 +34,15 @@ public interface IBlockType
     JsonObject View(JsonElement config, BlockStatus status);
 
     AttemptResult Attempt(JsonElement config, JsonElement input, BlockStatus status);
+
+    /// <summary>
+    /// The named areas of a container type (<c>default</c> for a wrapper, <c>left</c> and <c>right</c> for two columns).
+    /// Empty for every other type, which cannot hold children.
+    /// </summary>
+    IReadOnlyList<string> Areas => [];
+
+    /// <summary>Whether a block of <paramref name="child"/> may sit inside this container.</summary>
+    bool AllowsChild(IBlockType child) => true;
 }
 
 /// <summary>The built-in puzzle types. Third-party types are designed for but not exposed (section 5).</summary>
@@ -49,6 +58,9 @@ public static class BlockTypes
         new SequenceMemory(),
         new WireCut(),
         new ColourMatch(),
+        new BoxBlock(),
+        new ColumnsBlock(),
+        new DividerBlock(),
     }.ToDictionary(t => t.Id, StringComparer.Ordinal);
 
     public static IReadOnlyCollection<string> Ids => Types.Keys;

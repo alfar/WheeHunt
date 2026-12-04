@@ -232,7 +232,7 @@ public sealed class Session
         var scene = CurrentScene(character);
         var here = scene is not null && (target.Kind == UseTargetKind.Scene
             ? target.Id == scene
-            : Content.FindScene(scene)!.Blocks.Any(b => b.Id == target.Id));
+            : Content.FindScene(scene)!.Blocks.Flatten().Any(b => b.Id == target.Id));
         if (!here)
         {
             throw new DomainException("play.use.not-here", "That can only be used where you are.", kind: DomainErrorKind.Conflict);
@@ -252,16 +252,7 @@ public sealed class Session
         SceneView? sceneView = null;
         if (scene is not null && Content.FindScene(scene) is { } playScene)
         {
-            var blocks = playScene.Blocks
-                .Where(b => b.VisibleWhen is null || ConditionEvaluator.Evaluate(b.VisibleWhen, context).Passed)
-                .Select(b =>
-                {
-                    var type = BlockTypes.Find(b.Type)!;
-                    var status = StatusOf(b.Id);
-                    return new BlockView(b.Id, b.Type, type.Interactive, status.Solved, type.View(b.Config, status));
-                })
-                .ToList();
-            sceneView = new SceneView(scene, blocks);
+            sceneView = new SceneView(scene, ViewBlocks(playScene.Blocks, context));
         }
 
         return new PlayerView(
@@ -279,6 +270,21 @@ public sealed class Session
 
     // ---- Internals ----
 
+    /// <summary>The blocks this phone may see. A hidden container takes everything inside it along.</summary>
+    private List<BlockView> ViewBlocks(IEnumerable<ContentBlock> blocks, EvaluationContext context) =>
+        blocks
+            .Where(b => b.VisibleWhen is null || ConditionEvaluator.Evaluate(b.VisibleWhen, context).Passed)
+            .Select(b =>
+            {
+                var type = BlockTypes.Find(b.Type)!;
+                var status = StatusOf(b.Id);
+                var children = b.Children.Count == 0
+                    ? BlockView.NoChildren
+                    : b.Children.ToDictionary(a => a.Key, a => (IReadOnlyList<BlockView>)ViewBlocks(a.Value, context));
+                return new BlockView(b.Id, b.Type, type.Interactive, status.Solved, type.View(b.Config, status), children);
+            })
+            .ToList();
+
     private IReadOnlyList<ItemStack> Stacks(string holder) =>
         State.Holdings.TryGetValue(holder, out var items)
             ? items.OrderBy(i => i.Key, StringComparer.Ordinal).Select(i => new ItemStack(i.Key, i.Value)).ToList()
@@ -287,17 +293,40 @@ public sealed class Session
     private ContentBlock FindVisibleBlock(string character, string blockId, DateTimeOffset now)
     {
         var scene = CurrentScene(character);
-        var block = scene is null ? null : Content.FindScene(scene)?.Blocks.FirstOrDefault(b => b.Id == blockId);
+        var context = new EvaluationContext(Content.Rules, State, character, now);
+        var block = scene is null ? null : FindShown(Content.FindScene(scene)?.Blocks ?? [], blockId, context);
 
-        // A block that is hidden from this Character is answered exactly like one that is not here.
-        if (block is null
-            || (block.VisibleWhen is not null
-                && !ConditionEvaluator.Evaluate(block.VisibleWhen, new EvaluationContext(Content.Rules, State, character, now)).Passed))
+        // A block that is hidden from this Character, or sits inside a hidden container, is answered exactly like
+        // one that is not here.
+        return block
+            ?? throw new DomainException("play.puzzle.not-here", "There is no such puzzle where you are.", kind: DomainErrorKind.Conflict);
+    }
+
+    /// <summary>Finds a block by id among the blocks that are shown, looking inside containers that are shown.</summary>
+    private static ContentBlock? FindShown(IEnumerable<ContentBlock> blocks, string blockId, EvaluationContext context)
+    {
+        foreach (var block in blocks)
         {
-            throw new DomainException("play.puzzle.not-here", "There is no such puzzle where you are.", kind: DomainErrorKind.Conflict);
+            if (block.VisibleWhen is not null && !ConditionEvaluator.Evaluate(block.VisibleWhen, context).Passed)
+            {
+                continue;
+            }
+
+            if (block.Id == blockId)
+            {
+                return block;
+            }
+
+            foreach (var area in block.Children.Values)
+            {
+                if (FindShown(area, blockId, context) is { } found)
+                {
+                    return found;
+                }
+            }
         }
 
-        return block;
+        return null;
     }
 
     private BlockStatus StatusOf(string blockId) =>

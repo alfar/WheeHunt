@@ -31,9 +31,11 @@ A Secret is a value that players bring from the physical world to the system, su
 - Before each build or test run, remind the user to stop the C# debugger.
 - To continue in a new chat: read this file, then start the next unchecked milestone. Tick milestones here when done.
 
-Progress: [x] M1 (backend tests pass; `tsc -b` clean in both apps; oxlint has no errors; story tests not reported yet)  [ ] M2  [ ] M3  [ ] M4  [ ] M5  [ ] M6
+Progress: [x] M1 (backend tests pass; `tsc -b` clean in both apps; oxlint has no errors; story tests not reported yet)  [x] M2 (all four .NET test projects pass, build has 0 warnings; `tsc -b` clean in both apps; story tests pass through `npx vitest run --project storybook`, since `storybook tools test run` could not start its runner)  [ ] M3  [ ] M4  [ ] M5  [ ] M6
 
 M1 notes: the existing `mediaId`/`url` block shapes were replaced, not migrated (nothing is released). The editor's block forms are generated from a field list per type (`WheeHunts.UI/wheehunts-editor/src/features/blocks/blockTypes.ts`); a type can get its own editor component later. The `slot` kind of `MediaReference` is accepted and renders as "no image" until M4 adds the Hunt side.
+
+M2 notes: no new error codes (the nesting errors reuse `rules.invalid-value`, `rules.not-allowed` and `rules.duplicate-id` with the path, e.g. `$[0].children.left[1].id`), so no locale changes. The media sweep needed no change: it matches `"mediaId"` anywhere in the stored JSON, and a test now pins that for nested images. `box` has a `style` (plain, card, machine) instead of one fixed look. Added `divider`; `spacer` was left out. Editor: a block's "Move to" menu moves it into or out of any container area that fits (`features/blocks/blockTree.ts`). Player: `BlockRenderer` builds the children and hands them to the container as `areas`, and `attemptChild` routes a nested puzzle's attempt.
 
 ## Milestones (each is shippable and has tests and stories)
 

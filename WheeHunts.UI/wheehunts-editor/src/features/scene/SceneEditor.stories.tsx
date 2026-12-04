@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, userEvent, within } from 'storybook/test'
 import { ApiError } from '../../api/ApiError'
 import { SceneEditor, type SceneDraft } from './SceneEditor'
 
@@ -57,6 +58,66 @@ export const AllImageKinds: Story = {
       }}
     />
   ),
+}
+
+const containerDraft: SceneDraft = {
+  ...draft,
+  blocks: [
+    { id: 'intro', type: 'text', config: { text: 'Welcome!', style: 'heading' } },
+    {
+      id: 'cols', type: 'columns', config: {},
+      children: {
+        left: [{ id: 'left-text', type: 'text', config: { text: 'On the left.', style: 'body' } }],
+        right: [
+          {
+            id: 'machine', type: 'box', config: { title: 'The machine', style: 'machine' },
+            children: { default: [{ id: 'machine-code', type: 'code-word', config: { answer: 'sesam' } }] },
+          },
+        ],
+      },
+    },
+    { id: 'line', type: 'divider', config: {} },
+  ],
+}
+
+/** Columns with a box in one of them: each area is its own list of blocks. */
+export const Containers: Story = { args, render: () => <Stateful initial={containerDraft} /> }
+
+/** A block can be moved into any container area it fits in, and back out to the top level. */
+export const MovingABlockIntoAContainer: Story = {
+  args,
+  render: () => <Stateful initial={containerDraft} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    // The stories show the Danish editor by default.
+    const leftColumn = () => within(canvas.getByRole('group', { name: /venstre kolonne|left column/i }))
+    await expect(leftColumn().queryByDisplayValue('Welcome!')).toBeNull()
+
+    // "Welcome!" is the first card; its move menu lists the areas of the columns and of the box.
+    const [menu] = canvas.getAllByLabelText(/flyt til|move to/i)
+    await userEvent.selectOptions(menu, 'cols/left')
+
+    // It now sits in the left column, after the text that was already there.
+    await expect(leftColumn().getByDisplayValue('Welcome!')).toBeInTheDocument()
+  },
+}
+
+/** The server rejected a block inside a container: the message shows on that block, not on the container. */
+export const ServerRejectedANestedBlock: Story = {
+  args,
+  render: () => (
+    <Stateful
+      initial={containerDraft}
+      error={new ApiError(400, 'rules.invalid-value', 'The answer cannot be empty.', { path: '$[1].children.right[0].children.default[0].config.answer' })}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    // Once, on the code-word block, and not again on the box or the columns around it.
+    const alert = within(canvasElement).getByRole('alert')
+    await expect(alert).toHaveTextContent('The answer cannot be empty.')
+    await expect(within(canvasElement).getAllByRole('alert')).toHaveLength(1)
+    await expect(within(alert.closest('section')!).queryByDisplayValue('sesam')).toBeInTheDocument()
+  },
 }
 
 export const ServerRejectedABlock: Story = {

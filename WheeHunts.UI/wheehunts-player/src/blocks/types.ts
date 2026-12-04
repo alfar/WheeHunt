@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { AttemptResult, BlockView } from '../api/types'
 
 /**
@@ -8,6 +9,8 @@ export interface BlockProps {
   block: BlockView
   /** Sends the player's attempt. Resolves with the outcome, or null when it could not be sent. */
   onAttempt: (input: unknown) => Promise<AttemptResult | null>
+  /** For a container: its children, already drawn, by area. The renderer prepares them, so a container never recurses itself. */
+  areas?: Record<string, ReactNode>
 }
 
 /** Reads a string from a block's loosely typed content. */

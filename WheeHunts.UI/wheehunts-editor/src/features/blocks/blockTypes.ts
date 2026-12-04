@@ -24,6 +24,10 @@ export interface BlockTypeInfo {
   interactive: boolean
   create: () => Record<string, unknown>
   fields: Field[]
+  /** Only for containers: the named areas that hold blocks (the same names as `Areas` on the server). */
+  areas?: { name: string; label: MessageKey }[]
+  /** Types a container refuses to hold, such as columns inside columns. */
+  cannotHold?: string[]
 }
 
 const prompt: Field = { kind: 'text', name: 'prompt', label: 'block.prompt', multiline: true, maxLength: 500 }
@@ -136,6 +140,34 @@ export const blockTypes: BlockTypeInfo[] = [
       prompt,
     ],
   },
+  {
+    type: 'box',
+    label: 'block.type.box',
+    interactive: false,
+    create: () => ({ style: 'plain' }),
+    areas: [{ name: 'default', label: 'block.area.default' }],
+    fields: [
+      { kind: 'text', name: 'title', label: 'block.title', maxLength: 100 },
+      {
+        kind: 'select', name: 'style', label: 'block.style', defaultValue: 'plain',
+        options: [
+          { value: 'plain', label: 'block.style.plain' },
+          { value: 'card', label: 'block.style.card' },
+          { value: 'machine', label: 'block.style.machine' },
+        ],
+      },
+    ],
+  },
+  {
+    type: 'columns',
+    label: 'block.type.columns',
+    interactive: false,
+    create: () => ({}),
+    areas: [{ name: 'left', label: 'block.area.left' }, { name: 'right', label: 'block.area.right' }],
+    cannotHold: ['columns'],
+    fields: [],
+  },
+  { type: 'divider', label: 'block.type.divider', interactive: false, create: () => ({}), fields: [] },
 ]
 
 export const findBlockType = (type: string): BlockTypeInfo | undefined => blockTypes.find((b) => b.type === type)

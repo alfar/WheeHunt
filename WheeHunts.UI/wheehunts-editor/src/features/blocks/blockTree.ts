@@ -1,0 +1,90 @@
+import type { Block } from '../../api/types'
+import { findBlockType } from './blockTypes'
+
+/** The server allows this many levels of containers (BlockParser.MaxDepth): a top-level block is level 1. */
+export const maxDepth = 3
+
+/** A place a block can be moved to: the top level, or one area of a container. */
+export interface Destination {
+  /** The container's id, or null for the top level of the scene. */
+  parentId: string | null
+  area: string
+  /** The container itself; null for the top level. */
+  parent: Block | null
+}
+
+export const destinationKey = (d: Pick<Destination, 'parentId' | 'area'>) => `${d.parentId ?? ''}/${d.area}`
+
+/** Every block of a tree with its level, depth first. */
+function* walk(blocks: Block[], depth = 1): Generator<{ block: Block; depth: number }> {
+  for (const block of blocks) {
+    yield { block, depth }
+    for (const list of Object.values(block.children ?? {})) yield* walk(list, depth + 1)
+  }
+}
+
+const find = (root: Block[], id: string): Block | undefined => {
+  for (const { block } of walk(root)) if (block.id === id) return block
+  return undefined
+}
+
+/** How many levels a block takes, itself included: 1 for a plain block, more with containers inside it. */
+export const heightOf = (block: Block): number =>
+  1 + Math.max(0, ...Object.values(block.children ?? {}).flatMap((list) => list.map(heightOf)))
+
+/** The container a block sits in and the area it is in, or null at the top level. */
+function placeOf(root: Block[], blockId: string): { parent: Block; area: string } | null {
+  for (const { block } of walk(root)) {
+    for (const [area, list] of Object.entries(block.children ?? {})) {
+      if (list.some((c) => c.id === blockId)) return { parent: block, area }
+    }
+  }
+  return null
+}
+
+/** The container areas a block may be moved to, other than where it already is. Never into itself or its own content. */
+export function destinationsFor(root: Block[], blockId: string): Destination[] {
+  const moving = find(root, blockId)
+  if (!moving) return []
+
+  const inside = new Set([...walk([moving])].map((w) => w.block.id))
+  const types = new Set([...walk([moving])].map((w) => w.block.type))
+  const height = heightOf(moving)
+  const here = placeOf(root, blockId)
+
+  const result: Destination[] = here ? [{ parentId: null, area: 'top', parent: null }] : []
+  for (const { block: container, depth } of walk(root)) {
+    const info = findBlockType(container.type)
+    if (!info?.areas || inside.has(container.id)) continue
+    if (depth + height > maxDepth) continue // the moved block, and what it holds, would end up too deep
+    if (info.cannotHold?.some((type) => types.has(type))) continue
+    for (const area of info.areas) {
+      if (here?.parent.id === container.id && here.area === area.name) continue
+      result.push({ parentId: container.id, area: area.name, parent: container })
+    }
+  }
+  return result
+}
+
+/** Moves a block to the end of a destination. Returns a new tree; the input is not changed. */
+export function moveBlock(root: Block[], blockId: string, to: Pick<Destination, 'parentId' | 'area'>): Block[] {
+  const moving = find(root, blockId)
+  if (!moving) return root
+
+  const mapAreas = (block: Block, f: (list: Block[]) => Block[]): Block =>
+    block.children ? { ...block, children: Object.fromEntries(Object.entries(block.children).map(([a, list]) => [a, f(list)])) } : block
+
+  const without = (blocks: Block[]): Block[] =>
+    blocks.filter((b) => b.id !== blockId).map((b) => mapAreas(b, without))
+
+  const insert = (blocks: Block[]): Block[] =>
+    blocks.map((b) => {
+      const next = mapAreas(b, insert)
+      return b.id === to.parentId
+        ? { ...next, children: { ...next.children, [to.area]: [...(next.children?.[to.area] ?? []), moving] } }
+        : next
+    })
+
+  const rest = without(root)
+  return to.parentId === null ? [...rest, moving] : insert(rest)
+}

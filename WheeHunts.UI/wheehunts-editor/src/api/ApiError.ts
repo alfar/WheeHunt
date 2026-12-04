@@ -23,9 +23,24 @@ export class ApiError extends Error {
     return typeof path === 'string' ? path : null
   }
 
-  /** The index of the block this error is about, when the path is `$[n]...`. */
+  /** The index of the top-level block this error is about, or about something inside it, when the path is `$[n]...`. */
   get blockIndex(): number | null {
     const match = this.path?.match(/^\$\[(\d+)\]/)
     return match ? Number(match[1]) : null
+  }
+
+  /**
+   * The index, in the list at `prefix`, of the block this error is about: `$` for the top level, or for the blocks
+   * inside a container `$[0].children.left`. Null when it is about a block inside that block, which belongs to the
+   * list nested in it, or about something else.
+   */
+  blockIndexIn(prefix: string): number | null {
+    const path = this.path
+    if (!path?.startsWith(`${prefix}[`)) return null
+    const rest = path.slice(prefix.length + 1)
+    const close = rest.indexOf(']')
+    const index = Number(rest.slice(0, close))
+    if (close < 1 || !Number.isInteger(index)) return null
+    return /^\.children\.[^.[\]]+\[/.test(rest.slice(close + 1)) ? null : index
   }
 }

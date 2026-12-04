@@ -16,6 +16,8 @@ export interface Block {
   type: string
   config: Record<string, unknown>
   visibleWhen?: unknown
+  /** For a container (`box`, `columns`): the blocks inside it, by area. Other types never have any. */
+  children?: Record<string, Block[]>
 }
 
 /**

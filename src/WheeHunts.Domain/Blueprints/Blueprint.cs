@@ -168,12 +168,13 @@ public sealed class Blueprint
         var parsed = BlockParser.Parse(blocks);
 
         // Block ids double as puzzle ids in rules and in State, so they are unique across the whole Blueprint.
-        var used = _scenes.Where(s => s.Id != sceneId).SelectMany(s => s.Blocks).Select(b => b.Id).ToHashSet();
-        for (var i = 0; i < parsed.Count; i++)
+        // That includes the blocks inside containers.
+        var used = _scenes.Where(s => s.Id != sceneId).SelectMany(s => s.Blocks.Flatten()).Select(b => b.Id).ToHashSet();
+        foreach (var (block, path) in parsed.FlattenWithPath())
         {
-            if (used.Contains(parsed[i].Id))
+            if (used.Contains(block.Id))
             {
-                throw new RuleParseException("rules.duplicate-id", $"$[{i}].id", $"Block id '{parsed[i].Id}' is already used in another scene.");
+                throw new RuleParseException("rules.duplicate-id", $"{path}.id", $"Block id '{block.Id}' is already used in another scene.");
             }
         }
 

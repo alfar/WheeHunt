@@ -61,6 +61,17 @@ export const morseLampBlock: BlockView = {
   content: { prompt: 'The lamp is trying to tell you something.', unitMs: 300, units: [1, 1, 1, 1, 1, 3, 3, 1, 3, 1, 3, 3, 1, 1, 1, 1, 1] },
 }
 
+/** A container with blocks in its areas. A box has the area `default`, columns have `left` and `right`. */
+export const boxBlock = (style: 'plain' | 'card' | 'machine', title: string | null, children: BlockView[], id = 'box-1'): BlockView => ({
+  id, type: 'box', interactive: false, solved: false, content: { title, style }, children: { default: children },
+})
+
+export const columnsBlock = (left: BlockView[], right: BlockView[], id = 'columns-1'): BlockView => ({
+  id, type: 'columns', interactive: false, solved: false, content: {}, children: { left, right },
+})
+
+export const dividerBlock: BlockView = { id: 'divider-1', type: 'divider', interactive: false, solved: false, content: {} }
+
 export const unknownBlock: BlockView = {
   id: 'hologram-1', type: 'hologram', interactive: true, solved: false, content: {},
 }

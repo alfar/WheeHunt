@@ -1,7 +1,7 @@
 import preview from '../../.storybook/preview'
 import type { AttemptResult } from '../api/types'
 import {
-  codeWordBlock, colourMatchBlock, emptySlotImageBlock, hintCardBlock, imageBlock, morseLampBlock, sequenceMemoryBlock,
+  boxBlock, columnsBlock, dividerBlock, codeWordBlock, colourMatchBlock, emptySlotImageBlock, hintCardBlock, imageBlock, morseLampBlock, sequenceMemoryBlock,
   spriteImageBlock, textBlock, unknownBlock, wireCutBlock,
 } from '../fixtures'
 import { BlockRenderer } from './BlockRenderer'
@@ -10,6 +10,11 @@ import { BlockRenderer } from './BlockRenderer'
 // answer you choose with the "nextResult" control, to see how the block reacts to each outcome.
 
 const noAttempt = async () => null
+
+// A function declaration, so the stories below can use it before the `answerWith` helper further down is defined.
+function answerWithLater(status: AttemptResult['status']) {
+  return async (): Promise<AttemptResult> => ({ status, feedback: status === 'wrong' ? 'wrong' : null })
+}
 
 const meta = preview.meta({
   title: 'Blocks',
@@ -27,6 +32,28 @@ export const SpriteImage = meta.story({ args: { block: spriteImageBlock(3) } })
 export const ImageSlotWithoutPhoto = meta.story({ args: { block: emptySlotImageBlock } })
 export const HintCard = meta.story({ args: { block: hintCardBlock } })
 export const MorseLamp = meta.story({ args: { block: morseLampBlock } })
+
+/** A card around a few blocks, with a title. */
+export const BoxCard = meta.story({
+  args: { block: boxBlock('card', 'In the shed', [textBlock('Two things are in here.', 'body', 'bt1'), hintCardBlock]) },
+})
+/** The grey machine with the slit the reward slides out of. */
+export const BoxMachine = meta.story({
+  args: { block: boxBlock('machine', null, [codeWordBlock()]), attemptChild: answerWithLater('wrong') },
+})
+/** A container inside a container, and a puzzle in the inner one that still reports its attempts. */
+export const BoxInsideBox = meta.story({
+  args: {
+    block: boxBlock('card', 'Outer', [textBlock('Before', 'body', 'bt2'), boxBlock('plain', 'Inner', [codeWordBlock()], 'box-2')]),
+    attemptChild: answerWithLater('wrong'),
+  },
+})
+export const EmptyBox = meta.story({ args: { block: boxBlock('plain', 'Nothing here yet', []) } })
+/** Two columns on a wide screen; on a phone they stack, left first. */
+export const Columns = meta.story({
+  args: { block: columnsBlock([textBlock('Left side', 'heading', 'ct1'), textBlock('Some text.', 'body', 'ct2')], [imageBlock]) },
+})
+export const Divider = meta.story({ args: { block: dividerBlock } })
 
 /** A block type this version of the app does not know: the rest of the scene must still work. */
 export const UnknownType = meta.story({ args: { block: unknownBlock } })

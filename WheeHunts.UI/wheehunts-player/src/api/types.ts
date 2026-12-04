@@ -21,6 +21,8 @@ export interface BlockView {
   interactive: boolean
   solved: boolean
   content: Record<string, unknown>
+  /** For a container (`box`, `columns`): the blocks this phone may see, by area. A hidden child is not here at all. */
+  children?: Record<string, BlockView[]>
 }
 
 export interface SceneView {
