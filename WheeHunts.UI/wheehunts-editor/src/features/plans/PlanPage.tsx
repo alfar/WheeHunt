@@ -20,20 +20,37 @@ export function PlanPage({ blueprintId }: { blueprintId: string }) {
   if (loaded.state === 'loading') return <Loading />
   if (loaded.state === 'error') return <ErrorBanner error={loaded.error} title={t('common.loadFailed')} onRetry={loaded.reload} />
 
-  const plan = loaded.data
+  return (
+    <PlanBody
+      key={loaded.data.id}
+      plan={loaded.data}
+      onChanged={loaded.reload}
+      hunts={hunts.state === 'ready' ? hunts.data.filter((h) => h.blueprintId === loaded.data.id) : []}
+      huntsError={hunts.state === 'error' ? hunts.error : null}
+    />
+  )
+}
+
+interface BodyProps {
+  plan: Blueprint
+  onChanged: () => void
+  hunts: { id: string; name: string; entryPointCount: number }[]
+  huntsError: ApiError | null
+}
+
+function PlanBody({ plan, onChanged, hunts, huntsError }: BodyProps) {
+  // The items editor offers the roles as they are being edited, not as last loaded.
+  const [roles, setRoles] = useState(plan.characters)
+
   return (
     <div className="flex flex-col gap-8">
-      <PlanDetails key={plan.id} plan={plan} />
-      <SceneList plan={plan} onChanged={loaded.reload} />
-      <CharactersSection key={`c-${plan.id}`} plan={plan} />
-      <ItemsSection key={`i-${plan.id}`} plan={plan} />
+      <PlanDetails plan={plan} />
+      <SceneList plan={plan} onChanged={onChanged} />
+      <CharactersSection plan={plan} onDraft={setRoles} />
+      <ItemsSection plan={plan} roles={roles} />
 
       <div>
-        <HuntsSection
-          blueprintId={plan.id}
-          hunts={hunts.state === 'ready' ? hunts.data.filter((h) => h.blueprintId === plan.id) : []}
-          error={hunts.state === 'error' ? hunts.error : null}
-        />
+        <HuntsSection blueprintId={plan.id} hunts={hunts} error={huntsError} />
       </div>
 
       <DeletePlan blueprintId={plan.id} />
@@ -70,7 +87,7 @@ function PlanDetails({ plan }: { plan: Blueprint }) {
   )
 }
 
-function CharactersSection({ plan }: { plan: Blueprint }) {
+function CharactersSection({ plan, onDraft }: { plan: Blueprint; onDraft: (characters: CharacterDefinition[]) => void }) {
   const api = useApi()
   const t = useT()
   const { value, update, status, error, saveNow } = useAutosave<CharacterDefinition[]>(plan.characters, async (characters) => {
@@ -80,12 +97,12 @@ function CharactersSection({ plan }: { plan: Blueprint }) {
     <div>
       <SectionTitle action={<SaveBar status={status} onSave={() => void saveNow()} />}>{t('plan.characters')}</SectionTitle>
       <p className="mb-3 text-sm text-slate-500">{t('plan.characters.help')}</p>
-      <CharactersEditor characters={value} onChange={update} error={error} />
+      <CharactersEditor characters={value} onChange={(next) => { update(next); onDraft(next) }} scenes={plan.scenes} error={error} />
     </div>
   )
 }
 
-function ItemsSection({ plan }: { plan: Blueprint }) {
+function ItemsSection({ plan, roles }: { plan: Blueprint; roles: CharacterDefinition[] }) {
   const api = useApi()
   const t = useT()
   const { value, update, status, error, saveNow } = useAutosave<ItemDefinition[]>(plan.items, async (items) => {
@@ -95,7 +112,7 @@ function ItemsSection({ plan }: { plan: Blueprint }) {
     <div>
       <SectionTitle action={<SaveBar status={status} onSave={() => void saveNow()} />}>{t('plan.items')}</SectionTitle>
       <p className="mb-3 text-sm text-slate-500">{t('plan.items.help')}</p>
-      <ItemsEditor items={value} onChange={update} error={error} />
+      <ItemsEditor items={value} onChange={update} scenes={plan.scenes} characters={roles} error={error} />
     </div>
   )
 }

@@ -18,10 +18,11 @@ public sealed record ItemStack(string Item, int Count, string Name, string? Desc
 public sealed record SessionFacts(
     CharacterView? Character,
     IReadOnlyList<CharacterView> Characters,
+    IReadOnlyList<CharacterView> SwitchableCharacters,
     IReadOnlyList<ItemStack> Inventory,
     IReadOnlyList<ItemStack> SceneItems)
 {
-    public static readonly SessionFacts None = new(null, [], [], []);
+    public static readonly SessionFacts None = new(null, [], [], [], []);
 }
 
 /// <summary>
@@ -54,6 +55,7 @@ public sealed record PlayerView(
     long Version,
     string Title,
     CharacterView? Character,
+    // The roles a phone with no role may pick: the ones that do not start in a Scene. A phone with a role ignores this.
     IReadOnlyList<CharacterView> Characters,
     SceneView? Scene,
     IReadOnlyList<ItemStack> Inventory,

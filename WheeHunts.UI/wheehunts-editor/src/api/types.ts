@@ -87,13 +87,24 @@ export interface CharacterDefinition {
   id: string
   name: string
   attributes?: Record<string, unknown>
+  /** The id of the scene this role is in when the game starts. Such a role cannot be picked at the start. */
+  startScene?: string
 }
 
 /** A kind of thing players carry or find. Rules refer to it by `id`; players see the name, description and icon. */
+/** Where some of an item lies when a game starts: on a scene's floor or with a role. Exactly one of `scene` and `character`. */
+export interface ItemPlacement {
+  scene?: string
+  character?: string
+  count: number
+}
+
 export interface ItemDefinition {
   id: string
   name: string
   description?: string
+  /** Where it starts. Empty when the item only turns up through rules. */
+  start?: ItemPlacement[]
   /** A public image, an address, a cell of a sprite sheet, or a slot the Hunt fills with a photo of the real object. */
   icon?: MediaReference
 }

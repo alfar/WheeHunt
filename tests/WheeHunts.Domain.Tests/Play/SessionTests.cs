@@ -54,7 +54,7 @@ public class SessionTests
 
         Assert.Equal("team", device.CharacterId);
         Assert.Equal("Holdet", view.Character!.Name); // the blueprint is Danish
-        Assert.Single(view.Characters);
+        Assert.Empty(view.Characters); // nothing to pick: the phone already is the team
     }
 
     [Fact]

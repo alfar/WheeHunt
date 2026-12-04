@@ -70,6 +70,14 @@ export const CharacterPicker = meta.story({ args: { block: characterPickerBlock(
 export const CharacterPickerWithOneRole = meta.story({
   args: { block: characterPickerBlock('knight', [{ id: 'knight', name: 'The Knight' }]) },
 })
+/** A phone that plays the default role ("The team") sees it marked, next to the real roles that are in this scene. */
+export const CharacterPickerForTheDefaultRole = meta.story({
+  args: { block: characterPickerBlock('team', [{ id: 'team', name: 'The team' }, { id: 'thief', name: 'The Thief' }]) },
+})
+/** The default role and nobody else in the scene: nothing to swap to, so the block hides itself. */
+export const CharacterPickerWithNoOneToSwapTo = meta.story({
+  args: { block: characterPickerBlock('team', [{ id: 'team', name: 'The team' }]) },
+})
 /** An icon from a public asset, an icon from a sprite sheet and an item with no icon, plus a count and a description. */
 export const Inventory = meta.story({ args: { block: inventoryBlock([rope, coins, spriteTorch]) } })
 export const InventoryEmpty = meta.story({ args: { block: inventoryBlock([]) } })

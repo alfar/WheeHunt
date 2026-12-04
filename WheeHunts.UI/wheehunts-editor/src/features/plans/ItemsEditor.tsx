@@ -3,10 +3,14 @@ import type { ItemDefinition } from '../../api/types'
 import { Button, Card, ErrorBanner, TextInput } from '../../components/ui'
 import { useT } from '../../i18n/I18n'
 import { MediaReferenceField } from '../blocks/MediaReferenceField'
+import { StartingPlaces } from './StartingPlaces'
 
 interface Props {
   items: ItemDefinition[]
   onChange: (items: ItemDefinition[]) => void
+  /** The scenes and roles of the plan, for choosing where an item starts. */
+  scenes: { id: string; title: string }[]
+  characters: { id: string; name: string }[]
   /** A save error; one whose path points at an item (`$[1].icon.mediaId`) shows on that item. */
   error?: ApiError | null
 }
@@ -18,7 +22,7 @@ export const newItem = (): ItemDefinition => ({ id: `item-${crypto.randomUUID().
  * breaks rules that use it); players see the name, description and icon. The icon is any picture the blocks can
  * use, including a slot the parent fills with a photo of the real object.
  */
-export function ItemsEditor({ items, onChange, error }: Props) {
+export function ItemsEditor({ items, onChange, scenes, characters, error }: Props) {
   const t = useT()
   const replace = (index: number, next: ItemDefinition) => onChange(items.map((c, i) => (i === index ? next : c)))
 
@@ -52,6 +56,15 @@ export function ItemsEditor({ items, onChange, error }: Props) {
             onChange={(icon) => {
               const { icon: _removed, ...rest } = item
               replace(index, icon ? { ...rest, icon } : rest)
+            }}
+          />
+          <StartingPlaces
+            places={item.start ?? []}
+            scenes={scenes}
+            characters={characters}
+            onChange={(places) => {
+              const { start: _removed, ...rest } = item
+              replace(index, places.length > 0 ? { ...rest, start: places } : rest)
             }}
           />
           {error?.blockIndex === index && <ErrorBanner error={error} />}

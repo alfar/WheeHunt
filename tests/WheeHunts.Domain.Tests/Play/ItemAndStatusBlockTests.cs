@@ -229,9 +229,12 @@ public class ItemAndStatusBlockTests
     }
 
     [Fact]
-    public void The_character_picker_lists_the_roles_and_marks_the_one_taken()
+    public void The_character_picker_lists_the_roles_in_this_scene_and_marks_the_one_taken()
     {
-        var (session, device, _) = Playing("[]", "[ " + Status("pick", "character-picker") + " ]", twoCharacters: true);
+        var (session, device, f) = Playing("[]", "[ " + Status("pick", "character-picker") + " ]", twoCharacters: true);
+        var other = session.Join("hash-2", T0);
+        session.ChooseCharacter(other, "priest");
+        session.OpenScene(other, f.Hall.Id.ToString(), T0); // the priest is in the hall too
 
         var content = Only(session.View(device, T0), "pick").Content;
 

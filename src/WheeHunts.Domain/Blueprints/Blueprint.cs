@@ -124,7 +124,20 @@ public sealed class Blueprint
             StartSceneId = _scenes.Count > 0 ? _scenes[0].Id : null;
         }
 
+        PruneRoleStartScenes();
+        PruneItemPlacements();
         Touch(now);
+    }
+
+    /// <summary>A role that started in a Scene which is now gone starts nowhere.</summary>
+    private void PruneRoleStartScenes()
+    {
+        var characters = Characters;
+        var sceneIds = _scenes.Select(s => s.Id.ToString()).ToHashSet(StringComparer.Ordinal);
+        if (characters.Any(c => c.StartScene is { } s && !sceneIds.Contains(s)))
+        {
+            CharactersJson = CharacterParser.ToJson(characters.Select(c => c.StartScene is { } s && !sceneIds.Contains(s) ? c with { StartScene = null } : c));
+        }
     }
 
     public void SetStartScene(Guid sceneId, DateTimeOffset now)
@@ -232,8 +245,24 @@ public sealed class Blueprint
     /// <summary>Replaces the Characters players can take.</summary>
     public void SetCharacters(JsonElement characters, DateTimeOffset now)
     {
-        CharacterParser.Parse(characters);
+        var parsed = CharacterParser.Parse(characters);
+        var sceneIds = _scenes.Select(s => s.Id.ToString()).ToHashSet(StringComparer.Ordinal);
+        for (var i = 0; i < parsed.Count; i++)
+        {
+            // "team" is the default role a phone plays when no role can be picked at the start.
+            if (parsed[i].Id == Play.PlayContent.ImplicitCharacterId)
+            {
+                throw new RuleParseException("rules.invalid-value", $"$[{i}].id", $"'{Play.PlayContent.ImplicitCharacterId}' is reserved for the default role.");
+            }
+
+            if (parsed[i].StartScene is { } start && !sceneIds.Contains(start))
+            {
+                throw new RuleParseException("rules.invalid-value", $"$[{i}].startScene", "That scene is not part of this blueprint.");
+            }
+        }
+
         CharactersJson = Compact(characters, MaxCharactersJsonLength);
+        PruneItemPlacements();
         Touch(now);
     }
 
@@ -243,9 +272,64 @@ public sealed class Blueprint
     /// </summary>
     public void SetItems(JsonElement items, DateTimeOffset now)
     {
-        ItemParser.Parse(items);
+        var parsed = ItemParser.Parse(items);
+
+        // Where an item starts must be a Scene of this Blueprint or one of its Characters.
+        var (scenes, characters) = PlacementHolders();
+        for (var i = 0; i < parsed.Count; i++)
+        {
+            for (var j = 0; j < parsed[i].Start.Count; j++)
+            {
+                var place = parsed[i].Start[j];
+                if (place.SceneId is not null && !scenes.Contains(place.SceneId))
+                {
+                    throw new RuleParseException("rules.invalid-value", $"$[{i}].start[{j}].scene", "That scene is not part of this blueprint.");
+                }
+
+                if (place.CharacterId is not null && !characters.Contains(place.CharacterId))
+                {
+                    throw new RuleParseException("rules.invalid-value", $"$[{i}].start[{j}].character", "That character is not part of this blueprint.");
+                }
+            }
+        }
+
         ItemsJson = Compact(items, MaxItemsJsonLength);
         Touch(now);
+    }
+
+    /// <summary>The Scenes and Characters an item may start with, including the default role when players need it.</summary>
+    private (HashSet<string> Scenes, HashSet<string> Characters) PlacementHolders()
+    {
+        var roles = Characters;
+        var characters = roles.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        if (CharacterParser.NeedsDefaultRole(roles))
+        {
+            characters.Add(Play.PlayContent.ImplicitCharacterId);
+        }
+
+        return (_scenes.Select(s => s.Id.ToString()).ToHashSet(StringComparer.Ordinal), characters);
+    }
+
+    /// <summary>Drops the starting places of Scenes and Characters that no longer exist, so no item points at nothing.</summary>
+    private void PruneItemPlacements()
+    {
+        var items = Items;
+        if (items.All(i => i.Start.Count == 0))
+        {
+            return;
+        }
+
+        var (scenes, characters) = PlacementHolders();
+        var pruned = items
+            .Select(i => i with
+            {
+                Start = i.Start.Where(p => p.SceneId is null ? characters.Contains(p.CharacterId!) : scenes.Contains(p.SceneId)).ToList(),
+            })
+            .ToList();
+        if (pruned.Zip(items).Any(pair => pair.First.Start.Count != pair.Second.Start.Count))
+        {
+            ItemsJson = ItemParser.ToJson(pruned);
+        }
     }
 
     /// <summary>

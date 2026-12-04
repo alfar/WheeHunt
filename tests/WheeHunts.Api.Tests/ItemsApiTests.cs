@@ -137,6 +137,95 @@ public class ItemsApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.DoesNotContain("mediaId", text);
     }
 
+    // --- where items start ---
+
+    [Fact]
+    public async Task A_new_game_starts_with_items_on_the_floor_and_with_a_role()
+    {
+        var s = await PlayScenario.CreateAsync(factory, twoCharacters: true, startSession: false);
+        Assert.Equal(HttpStatusCode.OK, (await PutItems(s, $$"""
+            [ { "id": "nøgle", "name": "Nøglen", "start": [ { "scene": "{{s.HallId}}", "count": 2 }, { "character": "thief" } ] } ]
+            """)).StatusCode);
+        await s.StartSession();
+        var thief = await s.JoinAsync(character: "thief");
+        var priest = await s.JoinAsync(character: "priest");
+        (await thief.Open(s.HallCard)).EnsureSuccessStatusCode();
+        (await priest.Open(s.HallCard)).EnsureSuccessStatusCode();
+
+        var thiefView = await thief.CurrentView();
+        var priestView = await priest.CurrentView();
+
+        Assert.Equal(1, thiefView.GetProperty("inventory")[0].GetProperty("count").GetInt32());
+        Assert.Equal(0, priestView.GetProperty("inventory").GetArrayLength()); // the thief's alone
+        Assert.Equal(2, priestView.GetProperty("sceneItems")[0].GetProperty("count").GetInt32());
+        Assert.Equal("Nøglen", priestView.GetProperty("sceneItems")[0].GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task A_starting_place_must_belong_to_this_blueprint()
+    {
+        var s = await PlayScenario.CreateAsync(factory, startSession: false);
+        var elsewhere = await PlayScenario.CreateAsync(factory, startSession: false); // someone else's scene
+        Assert.Equal(HttpStatusCode.OK, (await PutItems(s, """[ { "id": "a", "name": "Kept" } ]""")).StatusCode);
+
+        foreach (var (place, path) in new[]
+        {
+            ($$"""{ "scene": "{{elsewhere.HallId}}" }""", "$[0].start[0].scene"),
+            ($$"""{ "scene": "{{Guid.NewGuid()}}" }""", "$[0].start[0].scene"),
+            ("""{ "character": "wizard" }""", "$[0].start[0].character"),
+        })
+        {
+            var response = await PutItems(s, $$"""[ { "id": "b", "name": "B", "start": [ {{place}} ] } ]""");
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var body = await Body(response);
+            Assert.Equal("rules.invalid-value", body.GetProperty("code").GetString());
+            Assert.Equal(path, body.GetProperty("parameters").GetProperty("path").GetString());
+        }
+
+        var read = await Body(await s.Parent.GetAsync($"/api/blueprints/{s.BlueprintId}", Ct));
+        Assert.Equal(["a"], read.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetString()));
+    }
+
+    [Fact]
+    public async Task Removing_a_scene_removes_the_items_that_started_in_it_from_the_blueprint()
+    {
+        var s = await PlayScenario.CreateAsync(factory, startSession: false);
+        Assert.Equal(HttpStatusCode.OK, (await PutItems(s, $$"""
+            [ { "id": "a", "name": "A", "start": [ { "scene": "{{s.BoxId}}" }, { "scene": "{{s.HallId}}" } ] } ]
+            """)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await s.Parent.DeleteAsync($"/api/blueprints/{s.BlueprintId}/scenes/{s.BoxId}", Ct)).StatusCode);
+
+        var start = (await Body(await s.Parent.GetAsync($"/api/blueprints/{s.BlueprintId}", Ct))).GetProperty("items")[0].GetProperty("start");
+        Assert.Equal(1, start.GetArrayLength());
+        Assert.Equal(s.HallId.ToString(), start[0].GetProperty("scene").GetString());
+    }
+
+    // --- swapping roles ---
+
+    [Fact]
+    public async Task A_phone_cannot_swap_to_a_role_that_is_in_another_scene_but_can_once_it_is_here()
+    {
+        var s = await PlayScenario.CreateAsync(factory, twoCharacters: true);
+        var thief = await s.JoinAsync(character: "thief");
+        var priest = await s.JoinAsync(character: "priest");
+        (await thief.Open(s.HallCard)).EnsureSuccessStatusCode();
+        (await priest.Open(s.BoxCard)).EnsureSuccessStatusCode();
+
+        var refused = await thief.Choose("priest");
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("play.character.elsewhere", (await Body(refused)).GetProperty("code").GetString());
+        var view = await thief.CurrentView();
+        Assert.Equal("thief", view.GetProperty("character").GetProperty("id").GetString());
+        Assert.Equal(s.HallId.ToString(), view.GetProperty("scene").GetProperty("id").GetString());
+
+        (await priest.Open(s.HallCard)).EnsureSuccessStatusCode();
+        (await thief.Choose("priest")).EnsureSuccessStatusCode();
+        Assert.Equal("priest", (await thief.CurrentView()).GetProperty("character").GetProperty("id").GetString());
+    }
+
     // --- sweeping ---
 
     private async Task<int> Sweep()

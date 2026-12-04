@@ -104,14 +104,59 @@ public sealed class Session
             Version = 1,
             CreatedAt = now,
             SnapshotJson = PlayContent.Snapshot(blueprint),
-            StateJson = SessionStateJson.ToJson(new SessionState()).ToJsonString(),
+            StateJson = SessionStateJson.ToJson(StartingState(blueprint)).ToJsonString(),
             JournalJson = Journal.Empty.ToJson(),
         };
     }
 
+    /// <summary>
+    /// The state a game starts in: the items the Blueprint places on a Scene's floor or in a Character's inventory.
+    /// A place that no longer exists is skipped (the Blueprint drops those itself, this is only a safeguard).
+    /// </summary>
+    private static SessionState StartingState(Blueprint blueprint)
+    {
+        var state = new SessionState();
+        var scenes = blueprint.Scenes.Select(s => s.Id.ToString()).ToHashSet(StringComparer.Ordinal);
+        var roles = blueprint.Characters;
+        var characters = roles.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        if (CharacterParser.NeedsDefaultRole(roles))
+        {
+            characters.Add(PlayContent.ImplicitCharacterId);
+        }
+
+        // A role that starts in a Scene is already there.
+        foreach (var role in roles)
+        {
+            if (role.StartScene is { } start && scenes.Contains(start))
+            {
+                state.PlaceCharacter(role.Id, start);
+            }
+        }
+
+        foreach (var item in blueprint.Items)
+        {
+            foreach (var place in item.Start)
+            {
+                if (place.SceneId is not null && scenes.Contains(place.SceneId))
+                {
+                    state.Add($"scene/{place.SceneId}", item.Id, place.Count);
+                }
+                else if (place.CharacterId is not null && characters.Contains(place.CharacterId))
+                {
+                    state.Add($"character/{place.CharacterId}", item.Id, place.Count);
+                }
+            }
+        }
+
+        return state;
+    }
+
     // ---- Joining ----
 
-    /// <summary>Adds a phone. When the game has a single Character, the phone starts as that Character.</summary>
+    /// <summary>
+    /// Adds a phone. It starts as the one role that can be picked at the start when there is only one, and as the
+    /// default role when there is none (no roles, or every role starts in a Scene). With a choice it has no role yet.
+    /// </summary>
     public Device Join(string tokenHash, DateTimeOffset now)
     {
         RequireActive();
@@ -120,7 +165,13 @@ public sealed class Session
             throw new DomainException("play.session.full", "This session already has the maximum number of phones.", kind: DomainErrorKind.Conflict);
         }
 
-        var only = Content.Characters.Count == 1 ? Content.Characters[0].Id : null;
+        var pickable = Content.PickableAtStart;
+        var only = pickable.Count switch
+        {
+            0 => Content.Characters.Any(c => c.Id == PlayContent.ImplicitCharacterId) ? PlayContent.ImplicitCharacterId : null,
+            1 => pickable[0].Id,
+            _ => null,
+        };
         var device = new Device(Guid.CreateVersion7(), tokenHash, only, now);
         _devices.Add(device);
         return device;
@@ -129,12 +180,54 @@ public sealed class Session
     public void ChooseCharacter(Device device, string characterId)
     {
         RequireActive();
-        if (Content.Characters.All(c => c.Id != characterId))
+        var target = Content.Characters.FirstOrDefault(c => c.Id == characterId);
+        // The default role is given to a phone, never chosen: it is not a role players can take or go back to.
+        if (target is null || (Content.IsDefaultRole(characterId) && device.CharacterId != characterId))
         {
             throw new DomainException("play.character.unknown", "There is no such character in this game.");
         }
 
+        if (device.CharacterId is not { } current)
+        {
+            // From the start, only the roles that do not start in a Scene can be picked.
+            if (target.StartScene is not null)
+            {
+                throw new DomainException("play.character.elsewhere", "That character is somewhere else in the game.", kind: DomainErrorKind.Conflict);
+            }
+        }
+        else if (current != characterId && CurrentScene(characterId) != CurrentScene(current))
+        {
+            // A phone that already plays someone can only swap with a Character who is where it is: taking a role that
+            // is elsewhere would move the phone to a different Scene.
+            throw new DomainException("play.character.elsewhere", "That character is somewhere else in the game.", kind: DomainErrorKind.Conflict);
+        }
+
+        // The default role is shared by every phone on it and nobody can go back to it, so whatever it carried is put
+        // down where it stands. The new role starts from its own inventory and the items wait on the floor.
+        if (device.CharacterId is { } leaving && leaving != characterId && Content.IsDefaultRole(leaving))
+        {
+            PutDownEverythingHeldBy(leaving);
+        }
+
         device.CharacterId = characterId;
+    }
+
+    /// <summary>Moves everything a Character carries to the floor of the Scene they are in, and saves the change.</summary>
+    private void PutDownEverythingHeldBy(string character)
+    {
+        var holder = $"character/{character}";
+        if (CurrentScene(character) is not { } scene || !State.Holdings.TryGetValue(holder, out var items))
+        {
+            return;
+        }
+
+        foreach (var (item, count) in items.ToList())
+        {
+            State.Remove(holder, item, count);
+            State.Add($"scene/{scene}", item, count);
+        }
+
+        Commit();
     }
 
     public void End(DateTimeOffset now)
@@ -250,9 +343,16 @@ public sealed class Session
         var context = new EvaluationContext(Content.Rules, State, character, now);
 
         var characters = Content.Characters.Select(c => new CharacterView(c.Id, c.Name)).ToList();
+        // Who this phone could swap to: the roles in the same Scene (the current one included), never the default role.
+        var switchable = character is null
+            ? []
+            : characters.Where(c => CurrentScene(c.Id) == scene && (!Content.IsDefaultRole(c.Id) || c.Id == character)).ToList();
+        // What a phone with no role may pick: the roles that do not start in a Scene.
+        var pickable = Content.PickableAtStart.Select(c => new CharacterView(c.Id, c.Name)).ToList();
         var facts = new SessionFacts(
             characters.FirstOrDefault(c => c.Id == character),
-            characters,
+            pickable,
+            switchable,
             character is null ? [] : Stacks($"character/{character}"),
             scene is null ? [] : Stacks($"scene/{scene}"));
 
@@ -263,7 +363,7 @@ public sealed class Session
         }
 
         return new PlayerView(
-            Id, Status, Version, Content.Title, facts.Character, characters, sceneView, facts.Inventory, facts.SceneItems,
+            Id, Status, Version, Content.Title, facts.Character, facts.Characters, sceneView, facts.Inventory, facts.SceneItems,
             Reveals.VisibleTo(character));
     }
 

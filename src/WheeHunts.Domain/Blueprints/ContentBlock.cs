@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using WheeHunts.Domain.Puzzles;
 using WheeHunts.Domain.Rules;
 
@@ -180,8 +181,13 @@ public static class BlockParser
     }
 }
 
-/// <summary>A role a player can take. Names are shown to players; attributes are for rules.</summary>
-public sealed record CharacterDefinition(string Id, string Name, IReadOnlyDictionary<string, JsonElement> Attributes);
+/// <summary>
+/// A role a player can take. Names are shown to players; attributes are for rules. A role with a
+/// <see cref="StartScene"/> (the id of a Scene) is in that Scene when the game starts, and so cannot be picked at the
+/// start: players reach it in play, from a character picker in the same Scene.
+/// </summary>
+public sealed record CharacterDefinition(
+    string Id, string Name, IReadOnlyDictionary<string, JsonElement> Attributes, string? StartScene = null);
 
 public static class CharacterParser
 {
@@ -225,15 +231,42 @@ public static class CharacterParser
                 foreach (var a in Obj.Of(attrs, $"{p}.attributes").Properties()) attributes[a.Name] = a.Value.Clone();
             }
 
+            var startScene = o.OptionalString("startScene");
+            if (startScene is not null && !Guid.TryParseExact(startScene, "D", out _))
+            {
+                throw new RuleParseException("rules.invalid-value", $"{p}.startScene", "Expected the id of a scene.");
+            }
+
             o.Finish();
             if (characters.Any(c => c.Id == id))
             {
                 throw new RuleParseException("rules.duplicate-id", $"{p}.id", $"Character id '{id}' is used twice.");
             }
 
-            characters.Add(new CharacterDefinition(id, name, attributes));
+            characters.Add(new CharacterDefinition(id, name, attributes, startScene));
         }
 
         return characters;
     }
+
+    /// <summary>
+    /// True when players need the implicit default role (<c>team</c>): the plan has no roles, or every role starts in a
+    /// Scene so none can be picked at the start. The default role is who a phone plays until it swaps to a real role.
+    /// </summary>
+    public static bool NeedsDefaultRole(IReadOnlyList<CharacterDefinition> characters) =>
+        characters.Count == 0 || characters.All(c => c.StartScene is not null);
+
+    /// <summary>Writes roles back as the JSON the parser reads.</summary>
+    public static string ToJson(IEnumerable<CharacterDefinition> characters) =>
+        new JsonArray(characters.Select(c =>
+        {
+            var node = new JsonObject { ["id"] = c.Id, ["name"] = c.Name };
+            if (c.Attributes.Count > 0)
+            {
+                node["attributes"] = new JsonObject(c.Attributes.Select(a => KeyValuePair.Create(a.Key, JsonNode.Parse(a.Value.GetRawText()))));
+            }
+
+            if (c.StartScene is not null) node["startScene"] = c.StartScene;
+            return (JsonNode)node;
+        }).ToArray()).ToJsonString();
 }

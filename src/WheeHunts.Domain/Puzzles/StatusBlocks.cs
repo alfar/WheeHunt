@@ -49,7 +49,10 @@ internal sealed class CurrentCharacterBlock : StatusBlock
         new() { ["character"] = facts.Character is { } c ? Character(c) : null };
 }
 
-/// <summary>Lets the phone take another role. Shows the roles of the game and which one is taken.</summary>
+/// <summary>
+/// Lets the phone take another role. Lists only the roles that are in the same scene as the phone's own, because
+/// taking a role that is elsewhere would move the phone (the server refuses it too), and marks the one taken.
+/// </summary>
 internal sealed class CharacterPickerBlock : StatusBlock
 {
     public override string Id => "character-picker";
@@ -57,7 +60,7 @@ internal sealed class CharacterPickerBlock : StatusBlock
     public override JsonObject View(JsonElement config, BlockStatus status, SessionFacts facts) => new()
     {
         ["currentId"] = facts.Character?.Id,
-        ["characters"] = new JsonArray(facts.Characters.Select(c => (JsonNode)Character(c)).ToArray()),
+        ["characters"] = new JsonArray(facts.SwitchableCharacters.Select(c => (JsonNode)Character(c)).ToArray()),
     };
 }
 

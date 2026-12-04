@@ -13,7 +13,10 @@ public sealed record PlayScene(string Id, IReadOnlyList<ContentBlock> Blocks);
 /// </summary>
 public sealed class PlayContent
 {
-    /// <summary>Used when a Blueprint defines no Characters: everyone on the team is the same Character.</summary>
+    /// <summary>
+    /// The default role: used when a Blueprint defines no Characters (everyone on the team is the same Character), and
+    /// when every Character starts in a Scene so none can be picked at the start. "team" is reserved for it.
+    /// </summary>
     public const string ImplicitCharacterId = "team";
 
     private PlayContent(
@@ -41,6 +44,16 @@ public sealed class PlayContent
 
     public IReadOnlyList<CharacterDefinition> Characters { get; }
 
+    /// <summary>
+    /// The default role is the implicit "team" when there are real roles besides it. It is never offered as a choice:
+    /// a phone is given it when no role can be picked at the start, and cannot go back to it.
+    /// </summary>
+    public bool IsDefaultRole(string characterId) => characterId == ImplicitCharacterId && Characters.Count > 1;
+
+    /// <summary>The roles a phone with no role may pick: those that do not start in a Scene (and not the default role).</summary>
+    public IReadOnlyList<CharacterDefinition> PickableAtStart =>
+        Characters.Where(c => c.StartScene is null && c.Id != ImplicitCharacterId).ToList();
+
     public RuleSet Rules { get; }
 
     public PlayScene? FindScene(string sceneId) => Scenes.FirstOrDefault(s => s.Id == sceneId);
@@ -58,13 +71,16 @@ public sealed class PlayContent
             });
         }
 
-        var characters = blueprint.Characters.Count > 0
-            ? JsonNode.Parse(blueprint.CharactersJson)
-            : new JsonArray(new JsonObject
+        // The roles, plus the default role when players need one: no roles at all, or every role starts in a Scene.
+        var characters = JsonNode.Parse(blueprint.CharactersJson)!.AsArray();
+        if (CharacterParser.NeedsDefaultRole(blueprint.Characters))
+        {
+            characters.Add(new JsonObject
             {
                 ["id"] = ImplicitCharacterId,
                 ["name"] = blueprint.Language?.StartsWith("da", StringComparison.OrdinalIgnoreCase) == true ? "Holdet" : "Team",
             });
+        }
 
         return new JsonObject
         {

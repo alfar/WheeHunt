@@ -25,13 +25,16 @@ export function CurrentCharacterBlock({ block }: BlockProps) {
   return <p className="text-sm text-slate-500">{t('character.playing', { name: character.name })}</p>
 }
 
-/** The roles of the game, with the one this phone plays marked. Hidden when there is nothing to choose between. */
+/**
+ * The roles this phone can swap to (the server lists only those in the same scene), with the one it plays marked.
+ * Hidden when there is no other role to swap to.
+ */
 export function CharacterPickerBlock({ block }: BlockProps) {
   const t = useT()
   const { onChooseCharacter } = usePlayActions()
   const characters = (block.content.characters as CharacterRef[] | undefined) ?? []
   const currentId = block.content.currentId as string | null | undefined
-  if (characters.length < 2) return null
+  if (characters.every((c) => c.id === currentId)) return null
   return (
     <section className="flex flex-col gap-2">
       <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t('character.change')}</h2>

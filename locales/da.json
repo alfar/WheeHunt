@@ -60,6 +60,7 @@
   "play.session.ended": "Spillet er afsluttet.",
   "play.conflict": "Spillet havde travlt. Prøv igen.",
   "play.entry.unknown": "Koden hører ikke til dette spil.",
+  "play.character.elsewhere": "Den rolle er et andet sted i spillet.",
   "play.character.required": "Vælg først en rolle.",
   "play.character.unknown": "Den rolle findes ikke i dette spil.",
   "play.scene.unknown": "Den scene hører ikke til dette spil.",

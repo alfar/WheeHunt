@@ -60,6 +60,7 @@
   "play.session.ended": "The game has ended.",
   "play.conflict": "The game was busy. Try again.",
   "play.entry.unknown": "That code does not belong to this game.",
+  "play.character.elsewhere": "That character is somewhere else in the game.",
   "play.character.required": "Choose a character first.",
   "play.character.unknown": "There is no such character in this game.",
   "play.scene.unknown": "That scene is not part of this game.",
