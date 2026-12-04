@@ -168,6 +168,11 @@ export const blockTypes: BlockTypeInfo[] = [
     fields: [],
   },
   { type: 'divider', label: 'block.type.divider', interactive: false, create: () => ({}), fields: [] },
+  // The status blocks have no settings: they show the game for the phone that looks at them.
+  { type: 'current-character', label: 'block.type.current-character', interactive: false, create: () => ({}), fields: [] },
+  { type: 'character-picker', label: 'block.type.character-picker', interactive: false, create: () => ({}), fields: [] },
+  { type: 'inventory', label: 'block.type.inventory', interactive: false, create: () => ({}), fields: [] },
+  { type: 'room-items', label: 'block.type.room-items', interactive: false, create: () => ({}), fields: [] },
 ]
 
 export const findBlockType = (type: string): BlockTypeInfo | undefined => blockTypes.find((b) => b.type === type)

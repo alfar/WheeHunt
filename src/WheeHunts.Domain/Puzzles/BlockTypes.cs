@@ -43,6 +43,12 @@ public interface IBlockType
 
     /// <summary>Whether a block of <paramref name="child"/> may sit inside this container.</summary>
     bool AllowsChild(IBlockType child) => true;
+
+    /// <summary>
+    /// What the player app is given when the block also shows something about the game (who the phone plays, what is
+    /// carried). Only the status blocks override this; every other type ignores <paramref name="facts"/>.
+    /// </summary>
+    JsonObject View(JsonElement config, BlockStatus status, Play.SessionFacts facts) => View(config, status);
 }
 
 /// <summary>The built-in puzzle types. Third-party types are designed for but not exposed (section 5).</summary>
@@ -61,6 +67,10 @@ public static class BlockTypes
         new BoxBlock(),
         new ColumnsBlock(),
         new DividerBlock(),
+        new CurrentCharacterBlock(),
+        new CharacterPickerBlock(),
+        new InventoryBlock(),
+        new RoomItemsBlock(),
     }.ToDictionary(t => t.Id, StringComparer.Ordinal);
 
     public static IReadOnlyCollection<string> Ids => Types.Keys;

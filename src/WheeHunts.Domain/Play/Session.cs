@@ -249,29 +249,28 @@ public sealed class Session
         var scene = character is null ? null : CurrentScene(character);
         var context = new EvaluationContext(Content.Rules, State, character, now);
 
+        var characters = Content.Characters.Select(c => new CharacterView(c.Id, c.Name)).ToList();
+        var facts = new SessionFacts(
+            characters.FirstOrDefault(c => c.Id == character),
+            characters,
+            character is null ? [] : Stacks($"character/{character}"),
+            scene is null ? [] : Stacks($"scene/{scene}"));
+
         SceneView? sceneView = null;
         if (scene is not null && Content.FindScene(scene) is { } playScene)
         {
-            sceneView = new SceneView(scene, ViewBlocks(playScene.Blocks, context));
+            sceneView = new SceneView(scene, ViewBlocks(playScene.Blocks, context, facts));
         }
 
         return new PlayerView(
-            Id,
-            Status,
-            Version,
-            Content.Title,
-            character is null ? null : Content.Characters.Where(c => c.Id == character).Select(c => new CharacterView(c.Id, c.Name)).FirstOrDefault(),
-            Content.Characters.Select(c => new CharacterView(c.Id, c.Name)).ToList(),
-            sceneView,
-            character is null ? [] : Stacks($"character/{character}"),
-            scene is null ? [] : Stacks($"scene/{scene}"),
+            Id, Status, Version, Content.Title, facts.Character, characters, sceneView, facts.Inventory, facts.SceneItems,
             Reveals.VisibleTo(character));
     }
 
     // ---- Internals ----
 
     /// <summary>The blocks this phone may see. A hidden container takes everything inside it along.</summary>
-    private List<BlockView> ViewBlocks(IEnumerable<ContentBlock> blocks, EvaluationContext context) =>
+    private List<BlockView> ViewBlocks(IEnumerable<ContentBlock> blocks, EvaluationContext context, SessionFacts facts) =>
         blocks
             .Where(b => b.VisibleWhen is null || ConditionEvaluator.Evaluate(b.VisibleWhen, context).Passed)
             .Select(b =>
@@ -280,15 +279,24 @@ public sealed class Session
                 var status = StatusOf(b.Id);
                 var children = b.Children.Count == 0
                     ? BlockView.NoChildren
-                    : b.Children.ToDictionary(a => a.Key, a => (IReadOnlyList<BlockView>)ViewBlocks(a.Value, context));
-                return new BlockView(b.Id, b.Type, type.Interactive, status.Solved, type.View(b.Config, status), children);
+                    : b.Children.ToDictionary(a => a.Key, a => (IReadOnlyList<BlockView>)ViewBlocks(a.Value, context, facts));
+                return new BlockView(b.Id, b.Type, type.Interactive, status.Solved, type.View(b.Config, status, facts), children);
             })
             .ToList();
 
     private IReadOnlyList<ItemStack> Stacks(string holder) =>
         State.Holdings.TryGetValue(holder, out var items)
-            ? items.OrderBy(i => i.Key, StringComparer.Ordinal).Select(i => new ItemStack(i.Key, i.Value)).ToList()
+            ? items.OrderBy(i => i.Key, StringComparer.Ordinal).Select(i => StackOf(i.Key, i.Value)).ToList()
             : [];
+
+    /// <summary>An item the Blueprint defines shows its name, description and icon; any other shows its id.</summary>
+    private ItemStack StackOf(string item, int count)
+    {
+        var definition = Content.FindItem(item);
+        return definition is null
+            ? new ItemStack(item, count, item, null, null)
+            : new ItemStack(item, count, definition.Name, definition.Description, definition.Icon is { } icon ? MediaReference.ToView(icon) : null);
+    }
 
     private ContentBlock FindVisibleBlock(string character, string blockId, DateTimeOffset now)
     {

@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { useApi } from '../../api/ApiContext'
 import type { ApiError } from '../../api/ApiError'
-import type { Blueprint, BlueprintInput } from '../../api/types'
+import type { Blueprint, BlueprintInput, CharacterDefinition, ItemDefinition } from '../../api/types'
 import { Button, Card, ConfirmButton, ErrorBanner, Loading, SaveBar, SectionTitle, TextArea, TextInput } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
 import { useAutosave } from '../../hooks/useAutosave'
 import { useLoad } from '../../hooks/useLoad'
 import { useT } from '../../i18n/I18n'
 import { Link, navigate } from '../../router'
+import { CharactersEditor } from './CharactersEditor'
+import { ItemsEditor } from './ItemsEditor'
 
 export function PlanPage({ blueprintId }: { blueprintId: string }) {
   const api = useApi()
@@ -23,6 +25,8 @@ export function PlanPage({ blueprintId }: { blueprintId: string }) {
     <div className="flex flex-col gap-8">
       <PlanDetails key={plan.id} plan={plan} />
       <SceneList plan={plan} onChanged={loaded.reload} />
+      <CharactersSection key={`c-${plan.id}`} plan={plan} />
+      <ItemsSection key={`i-${plan.id}`} plan={plan} />
 
       <div>
         <HuntsSection
@@ -62,6 +66,36 @@ function PlanDetails({ plan }: { plan: Blueprint }) {
         />
         {error && <ErrorBanner error={error} />}
       </Card>
+    </div>
+  )
+}
+
+function CharactersSection({ plan }: { plan: Blueprint }) {
+  const api = useApi()
+  const t = useT()
+  const { value, update, status, error, saveNow } = useAutosave<CharacterDefinition[]>(plan.characters, async (characters) => {
+    await api.setCharacters(plan.id, characters)
+  })
+  return (
+    <div>
+      <SectionTitle action={<SaveBar status={status} onSave={() => void saveNow()} />}>{t('plan.characters')}</SectionTitle>
+      <p className="mb-3 text-sm text-slate-500">{t('plan.characters.help')}</p>
+      <CharactersEditor characters={value} onChange={update} error={error} />
+    </div>
+  )
+}
+
+function ItemsSection({ plan }: { plan: Blueprint }) {
+  const api = useApi()
+  const t = useT()
+  const { value, update, status, error, saveNow } = useAutosave<ItemDefinition[]>(plan.items, async (items) => {
+    await api.setItems(plan.id, items)
+  })
+  return (
+    <div>
+      <SectionTitle action={<SaveBar status={status} onSave={() => void saveNow()} />}>{t('plan.items')}</SectionTitle>
+      <p className="mb-3 text-sm text-slate-500">{t('plan.items.help')}</p>
+      <ItemsEditor items={value} onChange={update} error={error} />
     </div>
   )
 }

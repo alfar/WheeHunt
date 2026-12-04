@@ -17,14 +17,21 @@ public sealed class PlayContent
     public const string ImplicitCharacterId = "team";
 
     private PlayContent(
-        string title, string? startSceneId, IReadOnlyList<PlayScene> scenes, IReadOnlyList<CharacterDefinition> characters, RuleSet rules)
+        string title, string? startSceneId, IReadOnlyList<PlayScene> scenes, IReadOnlyList<CharacterDefinition> characters,
+        IReadOnlyList<ItemDefinition> items, RuleSet rules)
     {
         Title = title;
         StartSceneId = startSceneId;
         Scenes = scenes;
         Characters = characters;
+        Items = items;
         Rules = rules;
     }
+
+    /// <summary>The items the Blueprint defines (name, description, icon). Rules may use ids that are not listed.</summary>
+    public IReadOnlyList<ItemDefinition> Items { get; }
+
+    public ItemDefinition? FindItem(string id) => Items.FirstOrDefault(i => i.Id == id);
 
     public string Title { get; }
 
@@ -65,6 +72,7 @@ public sealed class PlayContent
             ["startSceneId"] = blueprint.StartSceneId?.ToString(),
             ["scenes"] = scenes,
             ["characters"] = characters,
+            ["items"] = JsonNode.Parse(blueprint.ItemsJson),
             ["rules"] = JsonNode.Parse(blueprint.RulesJson),
         }.ToJsonString();
     }
@@ -89,6 +97,8 @@ public sealed class PlayContent
             root.TryGetProperty("startSceneId", out var start) ? start.GetString() : null,
             scenes,
             characters,
+            // A game started before items existed has no "items" in its snapshot.
+            root.TryGetProperty("items", out var items) ? ItemParser.Parse(items) : [],
             rules);
     }
 }

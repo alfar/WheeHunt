@@ -102,6 +102,24 @@ export const MovingABlockIntoAContainer: Story = {
   },
 }
 
+/** The status blocks have no settings: they only say what the player will see there. */
+export const StatusBlocks: Story = {
+  args,
+  render: () => (
+    <Stateful
+      initial={{
+        ...draft,
+        blocks: [
+          { id: 'me', type: 'current-character', config: {} },
+          { id: 'pick', type: 'character-picker', config: {} },
+          { id: 'bag', type: 'inventory', config: {} },
+          { id: 'floor', type: 'room-items', config: {} },
+        ],
+      }}
+    />
+  ),
+}
+
 /** The server rejected a block inside a container: the message shows on that block, not on the container. */
 export const ServerRejectedANestedBlock: Story = {
   args,

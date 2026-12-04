@@ -10,8 +10,14 @@ export interface CharacterView {
 }
 
 export interface ItemStack {
+  /** The id rules use. */
   item: string
   count: number
+  /** What the Blueprint defines for the item (the id stands in for the name when it defines nothing). */
+  name: string
+  description: string | null
+  /** A resolved picture, or null for none (no icon, or a slot the Hunt has no photo for). */
+  icon: { url?: string | null; sprite?: { columns: number; rows: number; index: number } } | null
 }
 
 /** A drawn block. `content` is whatever the block's puzzle type shows; its shape depends on `type`. */

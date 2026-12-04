@@ -44,6 +44,8 @@ export function sampleBlueprint(): Blueprint {
     startSceneId: scenes[0].id,
     scenes,
     connections: [],
+    characters: [],
+    items: [],
     createdAt: now(),
     updatedAt: now(),
   }
@@ -81,7 +83,7 @@ export function createMockApi(options: MockApiOptions = {}): Api {
     },
     async createBlueprint(input) {
       await wait()
-      const b: Blueprint = { id: id(), ...input, startSceneId: null, scenes: [], connections: [], createdAt: now(), updatedAt: now() }
+      const b: Blueprint = { id: id(), ...input, startSceneId: null, scenes: [], connections: [], characters: [], items: [], createdAt: now(), updatedAt: now() }
       blueprints.set(b.id, b)
       return structuredClone(b)
     },
@@ -95,6 +97,24 @@ export function createMockApi(options: MockApiOptions = {}): Api {
       blueprints.delete(bid)
     },
     async setStartScene(bid, sid) { await wait(); const b = blueprint(bid); b.startSceneId = sid; return touch(b) },
+    async setCharacters(bid, characters) {
+      await wait()
+      const ids = characters.map((c) => c.id)
+      const dup = ids.findIndex((x, i) => ids.indexOf(x) !== i)
+      if (dup >= 0) throw new ApiError(400, 'rules.duplicate-id', `Character id '${ids[dup]}' is used twice.`, { path: `$[${dup}].id` })
+      const b = blueprint(bid)
+      b.characters = structuredClone(characters)
+      return touch(b)
+    },
+    async setItems(bid, items) {
+      await wait()
+      const ids = items.map((i) => i.id)
+      const dup = ids.findIndex((x, i) => ids.indexOf(x) !== i)
+      if (dup >= 0) throw new ApiError(400, 'rules.duplicate-id', `Item id '${ids[dup]}' is used twice.`, { path: `$[${dup}].id` })
+      const b = blueprint(bid)
+      b.items = structuredClone(items)
+      return touch(b)
+    },
 
     async addScene(bid, input) {
       await wait()

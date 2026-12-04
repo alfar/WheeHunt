@@ -27,6 +27,8 @@ internal sealed class BlueprintConfiguration : IEntityTypeConfiguration<Blueprin
         // parsed views (Characters, Rules) are computed from the JSON and are not columns.
         builder.Property(b => b.CharactersJson).HasColumnType("jsonb").IsRequired();
         builder.Property(b => b.RulesJson).HasColumnType("jsonb").IsRequired();
+        builder.Property(b => b.ItemsJson).HasColumnType("jsonb").IsRequired();
+        builder.Ignore(b => b.Items);
         builder.Ignore(b => b.Characters);
         builder.Ignore(b => b.Rules);
 

@@ -32,6 +32,7 @@ public static class BlueprintEndpoints
         group.MapPut("/{id:guid}/scenes/{sceneId:guid}/setup-blocks", SetSetupBlocks);
         group.MapPost("/{id:guid}/scenes/{sceneId:guid}/recipes", AddRecipe);
         group.MapPut("/{id:guid}/characters", SetCharacters);
+        group.MapPut("/{id:guid}/items", SetItems);
         group.MapPut("/{id:guid}/rules", SetRules);
         group.MapDelete("/{id:guid}/scenes/{sceneId:guid}", RemoveScene);
 
@@ -191,6 +192,20 @@ public static class BlueprintEndpoints
         if (blueprint is null) return Results.NotFound();
 
         blueprint.SetCharacters(characters, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(BlueprintDto.From(blueprint));
+    }
+
+    /// <summary>Replaces the item definitions (name, description and icon of each item). Icons must be public images.</summary>
+    private static async Task<IResult> SetItems(
+        Guid id, [FromBody] JsonElement items, ClaimsPrincipal user, WheeHuntsDbContext db, IMediaService media,
+        TimeProvider clock, CancellationToken ct)
+    {
+        var blueprint = await Load(db, id, user, ct);
+        if (blueprint is null) return Results.NotFound();
+
+        await BlueprintMedia.EnsurePublicAsync(items, media, ct);
+        blueprint.SetItems(items, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         return Results.Ok(BlueprintDto.From(blueprint));
     }

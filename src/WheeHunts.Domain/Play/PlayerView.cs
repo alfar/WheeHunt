@@ -7,7 +7,22 @@ namespace WheeHunts.Domain.Play;
 
 public sealed record CharacterView(string Id, string Name);
 
-public sealed record ItemStack(string Item, int Count);
+/// <summary>
+/// A pile of one item. <see cref="Item"/> is the id rules use; the rest is what the Blueprint defines for it (the id
+/// stands in for the name when it defines nothing). <see cref="Icon"/> is a flattened image reference like the ones
+/// in blocks: the host swaps its <c>mediaId</c> for an address.
+/// </summary>
+public sealed record ItemStack(string Item, int Count, string Name, string? Description, JsonObject? Icon);
+
+/// <summary>What one phone's Character knows about the game right now: what the status blocks show.</summary>
+public sealed record SessionFacts(
+    CharacterView? Character,
+    IReadOnlyList<CharacterView> Characters,
+    IReadOnlyList<ItemStack> Inventory,
+    IReadOnlyList<ItemStack> SceneItems)
+{
+    public static readonly SessionFacts None = new(null, [], [], []);
+}
 
 /// <summary>
 /// A drawn block. <see cref="Content"/> is whatever the puzzle type shows for it. A container holds the blocks that

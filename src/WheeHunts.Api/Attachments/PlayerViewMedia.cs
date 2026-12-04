@@ -16,13 +16,17 @@ internal static class PlayerViewMedia
 {
     public static async Task ResolveAsync(PlayerView view, IMediaService media, CancellationToken cancellationToken)
     {
-        if (view.Scene is null)
+        var references = new List<(JsonObject Node, Guid Id)>();
+        if (view.Scene is not null)
         {
-            return;
+            CollectBlocks(view.Scene.Blocks, references);
         }
 
-        var references = new List<(JsonObject Node, Guid Id)>();
-        CollectBlocks(view.Scene.Blocks, references);
+        // Item icons: the inventory and the scene floor of the view, and the same icons inside status blocks.
+        foreach (var stack in view.Inventory.Concat(view.SceneItems))
+        {
+            Collect(stack.Icon, references);
+        }
 
         if (references.Count == 0)
         {

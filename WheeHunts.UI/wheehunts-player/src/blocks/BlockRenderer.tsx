@@ -8,6 +8,7 @@ import { ImageBlock } from './ImageBlock'
 import { BoxBlock, ColumnsBlock, DividerBlock } from './LayoutBlocks'
 import { MorseLampBlock } from './MorseLampBlock'
 import { SequenceMemoryBlock } from './SequenceMemoryBlock'
+import { CharacterPickerBlock, CurrentCharacterBlock, InventoryBlock, RoomItemsBlock } from './StatusBlocks'
 import { TextBlock } from './TextBlock'
 import type { BlockProps } from './types'
 import { WireCutBlock } from './WireCutBlock'
@@ -26,6 +27,10 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   box: BoxBlock,
   columns: ColumnsBlock,
   divider: DividerBlock,
+  'current-character': CurrentCharacterBlock,
+  'character-picker': CharacterPickerBlock,
+  inventory: InventoryBlock,
+  'room-items': RoomItemsBlock,
 }
 
 interface RendererProps extends Omit<BlockProps, 'areas'> {

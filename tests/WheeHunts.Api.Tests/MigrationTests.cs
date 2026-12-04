@@ -62,6 +62,7 @@ public sealed class MigrationTests : IAsyncLifetime
         Assert.Equal("[]", await Scalar<string>(db, $"""SELECT "SetupBlocksJson"::text AS "Value" FROM scenes WHERE "Id" = '{kept1}'"""));
         Assert.Equal("[]", await Scalar<string>(db, $"""SELECT "CharactersJson"::text AS "Value" FROM blueprints WHERE "Id" = '{blueprint}'"""));
         Assert.Equal("{}", await Scalar<string>(db, $"""SELECT "RulesJson"::text AS "Value" FROM blueprints WHERE "Id" = '{blueprint}'"""));
+        Assert.Equal("[]", await Scalar<string>(db, $"""SELECT "ItemsJson"::text AS "Value" FROM blueprints WHERE "Id" = '{blueprint}'"""));
 
         // The keys are required from now on.
         Assert.Equal(0, await Scalar<int>(db, """
@@ -74,6 +75,7 @@ public sealed class MigrationTests : IAsyncLifetime
         var loaded = await db.Blueprints.Include(b => b.Scenes).Include(b => b.Connections).SingleAsync(TestContext.Current.CancellationToken);
         Assert.Equal(2, loaded.Scenes.Count);
         Assert.Empty(loaded.Characters);
+        Assert.Empty(loaded.Items);
         Assert.Empty(loaded.Rules.Interactions);
         Assert.All(loaded.Scenes, s => Assert.Empty(s.Blocks));
     }

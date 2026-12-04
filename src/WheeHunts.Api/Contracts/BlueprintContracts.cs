@@ -48,6 +48,7 @@ public sealed record BlueprintDto(
     IReadOnlyList<SceneDto> Scenes,
     IReadOnlyList<ConnectionDto> Connections,
     JsonElement Characters,
+    JsonElement Items,
     JsonElement Rules,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt)
@@ -62,6 +63,7 @@ public sealed record BlueprintDto(
             blueprint.Scenes.Select(SceneDto.From).ToList(),
             blueprint.Connections.Select(ConnectionDto.From).ToList(),
             SceneDto.Raw(blueprint.CharactersJson),
+            SceneDto.Raw(blueprint.ItemsJson),
             SceneDto.Raw(blueprint.RulesJson),
             blueprint.CreatedAt,
             blueprint.UpdatedAt);

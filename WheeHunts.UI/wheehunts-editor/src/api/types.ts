@@ -82,6 +82,22 @@ export interface BlueprintSummary {
   updatedAt: string
 }
 
+/** A role a player can take. `attributes` are for rules; the editor keeps them as they are. */
+export interface CharacterDefinition {
+  id: string
+  name: string
+  attributes?: Record<string, unknown>
+}
+
+/** A kind of thing players carry or find. Rules refer to it by `id`; players see the name, description and icon. */
+export interface ItemDefinition {
+  id: string
+  name: string
+  description?: string
+  /** A public image, an address, a cell of a sprite sheet, or a slot the Hunt fills with a photo of the real object. */
+  icon?: MediaReference
+}
+
 export interface Blueprint {
   id: string
   title: string
@@ -90,6 +106,8 @@ export interface Blueprint {
   startSceneId: string | null
   scenes: Scene[]
   connections: Connection[]
+  characters: CharacterDefinition[]
+  items: ItemDefinition[]
   createdAt: string
   updatedAt: string
 }
@@ -150,6 +168,10 @@ export interface Api {
   updateBlueprint(id: string, input: BlueprintInput): Promise<Blueprint>
   deleteBlueprint(id: string): Promise<void>
   setStartScene(id: string, sceneId: string): Promise<Blueprint>
+  /** Replaces the roles players can take. */
+  setCharacters(id: string, characters: CharacterDefinition[]): Promise<Blueprint>
+  /** Replaces the item definitions. */
+  setItems(id: string, items: ItemDefinition[]): Promise<Blueprint>
 
   addScene(blueprintId: string, input: SceneInput): Promise<Scene>
   updateScene(blueprintId: string, sceneId: string, input: SceneInput): Promise<Scene>

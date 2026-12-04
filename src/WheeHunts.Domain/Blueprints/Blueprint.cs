@@ -17,6 +17,7 @@ public sealed class Blueprint
     public const int MaxBlocksJsonLength = 200_000;
     public const int MaxSetupBlocksJsonLength = 200_000;
     public const int MaxCharactersJsonLength = 50_000;
+    public const int MaxItemsJsonLength = 100_000;
     public const int MaxRulesJsonLength = 500_000;
 
     private readonly List<Scene> _scenes = [];
@@ -52,8 +53,13 @@ public sealed class Blueprint
     /// <summary>The Characters players can take, as JSON. Stored as jsonb; use <see cref="Characters"/>.</summary>
     public string CharactersJson { get; private set; } = "[]";
 
+    /// <summary>The items players can carry or find, as JSON (see <see cref="ItemParser"/>). Stored as jsonb.</summary>
+    public string ItemsJson { get; private set; } = "[]";
+
     /// <summary>The Interactions and State defaults, as JSON (see RuleParser). Stored as jsonb.</summary>
     public string RulesJson { get; private set; } = "{}";
+
+    public IReadOnlyList<ItemDefinition> Items => ItemParser.Parse(ItemsJson);
 
     public IReadOnlyList<CharacterDefinition> Characters => CharacterParser.Parse(CharactersJson);
 
@@ -228,6 +234,17 @@ public sealed class Blueprint
     {
         CharacterParser.Parse(characters);
         CharactersJson = Compact(characters, MaxCharactersJsonLength);
+        Touch(now);
+    }
+
+    /// <summary>
+    /// Replaces the item definitions. Rules keep referring to items by id, so an item that is removed here is
+    /// still a valid id in rules (it then shows with its id as its name).
+    /// </summary>
+    public void SetItems(JsonElement items, DateTimeOffset now)
+    {
+        ItemParser.Parse(items);
+        ItemsJson = Compact(items, MaxItemsJsonLength);
         Touch(now);
     }
 

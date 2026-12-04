@@ -60,6 +60,8 @@ export function createHttpApi({ getLanguage, onUnauthorized, baseUrl = '' }: Htt
     updateBlueprint: (id, input) => request<Blueprint>('PUT', bp(id), input),
     deleteBlueprint: (id) => request('DELETE', bp(id)),
     setStartScene: (id, sceneId) => request<Blueprint>('PUT', `${bp(id)}/start-scene`, { sceneId }),
+    setCharacters: (id, characters) => request<Blueprint>('PUT', `${bp(id)}/characters`, characters),
+    setItems: (id, items) => request<Blueprint>('PUT', `${bp(id)}/items`, items),
 
     addScene: (id, input) => request<Scene>('POST', `${bp(id)}/scenes`, input),
     updateScene: (id, sceneId, input) => request<Scene>('PUT', `${bp(id)}/scenes/${sceneId}`, input),

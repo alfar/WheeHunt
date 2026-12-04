@@ -1,7 +1,10 @@
+import { expect, fn, userEvent, within } from 'storybook/test'
 import preview from '../../.storybook/preview'
 import type { AttemptResult } from '../api/types'
+import { PlayActionsContext } from './PlayActions'
 import {
-  boxBlock, columnsBlock, dividerBlock, codeWordBlock, colourMatchBlock, emptySlotImageBlock, hintCardBlock, imageBlock, morseLampBlock, sequenceMemoryBlock,
+  boxBlock, characterPickerBlock, coins, columnsBlock, currentCharacterBlock, dividerBlock, inventoryBlock, roomItemsBlock, rope,
+  spriteTorch, undefinedItem, codeWordBlock, colourMatchBlock, emptySlotImageBlock, hintCardBlock, imageBlock, morseLampBlock, sequenceMemoryBlock,
   spriteImageBlock, textBlock, unknownBlock, wireCutBlock,
 } from '../fixtures'
 import { BlockRenderer } from './BlockRenderer'
@@ -54,6 +57,47 @@ export const Columns = meta.story({
   args: { block: columnsBlock([textBlock('Left side', 'heading', 'ct1'), textBlock('Some text.', 'body', 'ct2')], [imageBlock]) },
 })
 export const Divider = meta.story({ args: { block: dividerBlock } })
+
+// --- status blocks: they show the game for this phone and report taps through the play actions ---
+
+const tapped = { onDrop: fn(), onTake: fn(), onChooseCharacter: fn() }
+
+export const CurrentCharacter = meta.story({ args: { block: currentCharacterBlock() } })
+/** Before a role is chosen the block shows nothing. */
+export const CurrentCharacterNotChosen = meta.story({ args: { block: currentCharacterBlock(null) } })
+export const CharacterPicker = meta.story({ args: { block: characterPickerBlock() } })
+/** With one role there is nothing to choose, so the block hides itself. */
+export const CharacterPickerWithOneRole = meta.story({
+  args: { block: characterPickerBlock('knight', [{ id: 'knight', name: 'The Knight' }]) },
+})
+/** An icon from a public asset, an icon from a sprite sheet and an item with no icon, plus a count and a description. */
+export const Inventory = meta.story({ args: { block: inventoryBlock([rope, coins, spriteTorch]) } })
+export const InventoryEmpty = meta.story({ args: { block: inventoryBlock([]) } })
+/** The plan has no definition for this item: its id is its name and it has no picture. */
+export const InventoryWithAnUndefinedItem = meta.story({ args: { block: inventoryBlock([undefinedItem]) } })
+export const RoomItems = meta.story({ args: { block: roomItemsBlock() } })
+
+/** Tapping Drop in the inventory and Take on the floor, and picking another role, are reported to the game. */
+export const StatusBlocksReportTaps = meta.story({
+  args: { block: boxBlock('plain', null, [inventoryBlock([rope]), roomItemsBlock([coins]), characterPickerBlock()]) },
+  render: (args) => (
+    <PlayActionsContext.Provider value={tapped}>
+      <BlockRenderer {...args} />
+    </PlayActionsContext.Provider>
+  ),
+  play: async ({ canvasElement }) => {
+    Object.values(tapped).forEach((spy) => spy.mockClear())
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: /læg|drop/i }))
+    await userEvent.click(canvas.getByRole('button', { name: /tag|take/i }))
+    await userEvent.click(canvas.getByRole('button', { name: 'The Knight' })) // already taken: marked, and a tap does nothing
+    await userEvent.click(canvas.getByRole('button', { name: 'The Mage' }))
+    await expect(canvas.getByRole('button', { name: 'The Knight' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(tapped.onDrop.mock.calls).toEqual([['rope']])
+    await expect(tapped.onTake.mock.calls).toEqual([['coin']])
+    await expect(tapped.onChooseCharacter.mock.calls).toEqual([['mage']])
+  },
+})
 
 /** A block type this version of the app does not know: the rest of the scene must still work. */
 export const UnknownType = meta.story({ args: { block: unknownBlock } })

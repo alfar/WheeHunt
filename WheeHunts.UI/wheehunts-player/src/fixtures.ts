@@ -1,4 +1,4 @@
-import type { BlockView, PlayerView } from './api/types'
+import type { BlockView, ItemStack, PlayerView } from './api/types'
 
 // Static example data for stories. No behaviour: these are only the shapes the server sends.
 
@@ -72,6 +72,37 @@ export const columnsBlock = (left: BlockView[], right: BlockView[], id = 'column
 
 export const dividerBlock: BlockView = { id: 'divider-1', type: 'divider', interactive: false, solved: false, content: {} }
 
+export const rope: ItemStack = { item: 'rope', count: 1, name: 'A long rope', description: 'Strong enough for a tree house.', icon: null }
+
+export const coins: ItemStack = {
+  item: 'coin', count: 3, name: 'Gold coin', description: null, icon: { url: 'https://placehold.co/80x80?text=coin' },
+}
+
+/** A cell of a sprite sheet as an icon: one sheet serves many items. */
+export const spriteTorch: ItemStack = {
+  item: 'torch', count: 1, name: 'Torch', description: 'Still warm.', icon: { url: 'https://placehold.co/200x200?text=sheet', sprite: { columns: 2, rows: 2, index: 3 } },
+}
+
+/** An item the plan has no definition for: the id stands in for the name. */
+export const undefinedItem: ItemStack = { item: 'mystery-thing', count: 2, name: 'mystery-thing', description: null, icon: null }
+
+export const currentCharacterBlock = (name: string | null = 'The Knight'): BlockView => ({
+  id: 'me-1', type: 'current-character', interactive: false, solved: false,
+  content: { character: name ? { id: 'knight', name } : null },
+})
+
+export const characterPickerBlock = (currentId: string | null = 'knight', characters = [{ id: 'knight', name: 'The Knight' }, { id: 'mage', name: 'The Mage' }]): BlockView => ({
+  id: 'pick-1', type: 'character-picker', interactive: false, solved: false, content: { currentId, characters },
+})
+
+export const inventoryBlock = (items: ItemStack[] = [rope, coins]): BlockView => ({
+  id: 'bag-1', type: 'inventory', interactive: false, solved: false, content: { items },
+})
+
+export const roomItemsBlock = (items: ItemStack[] = [spriteTorch]): BlockView => ({
+  id: 'floor-1', type: 'room-items', interactive: false, solved: false, content: { items },
+})
+
 export const unknownBlock: BlockView = {
   id: 'hologram-1', type: 'hologram', interactive: true, solved: false, content: {},
 }
@@ -85,10 +116,18 @@ export const sampleView = (patch: Partial<PlayerView> = {}): PlayerView => ({
   characters: [{ id: 'knight', name: 'The Knight' }, { id: 'mage', name: 'The Mage' }],
   scene: {
     id: 'garden',
-    blocks: [textBlock('The garden gate', 'heading', 't1'), textBlock('Welcome, adventurers! Find the red container that carries water.', 'body', 't2'), codeWordBlock()],
+    // The screen has no fixed chrome: who you are and what you carry show because the plan placed these blocks.
+    blocks: [
+      textBlock('The garden gate', 'heading', 't1'),
+      currentCharacterBlock(),
+      textBlock('Welcome, adventurers! Find the red container that carries water.', 'body', 't2'),
+      codeWordBlock(),
+      inventoryBlock(),
+      roomItemsBlock(),
+    ],
   },
-  inventory: [{ item: 'rope', count: 1 }, { item: 'coin', count: 3 }],
-  sceneItems: [{ item: 'torch', count: 1 }],
+  inventory: [rope, coins],
+  sceneItems: [spriteTorch],
   journal: [{ seq: 1, kind: 'text', content: 'A note: "Go to the shed."', seconds: null, at: '2026-12-01T10:00:00Z' }],
   ...patch,
 })
