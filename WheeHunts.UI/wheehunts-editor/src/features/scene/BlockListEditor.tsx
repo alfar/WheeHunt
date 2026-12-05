@@ -79,6 +79,9 @@ export function BlockListEditor<T extends BlockLike>({
               </div>
             </div>
 
+            {/* The id is what rules and locks store. The rules editor picks puzzles by name, but it is shown here too. */}
+            {info?.interactive && <p className="font-mono text-xs text-slate-500">{t('block.id', { id: item.id })}</p>}
+
             {extra?.(item, (next) => replace(index, next))}
 
             {tree && destinations.length > 0 && (

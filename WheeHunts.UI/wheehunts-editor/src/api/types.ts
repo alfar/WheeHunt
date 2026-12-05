@@ -123,6 +123,22 @@ export interface ItemDefinition {
   icon?: MediaReference
 }
 
+/** One rule: when something happens (`on`), and the conditions hold (`when`), do the `effects`. In the rules language. */
+export interface Interaction {
+  id: string
+  on: Record<string, unknown>
+  when?: Condition
+  effects: Record<string, unknown>[]
+  otherwise?: Record<string, unknown>[]
+}
+
+/** The rules of a plan. Parts the editor does not know are kept as they are. */
+export interface RuleSet {
+  interactions?: Interaction[]
+  stateDefaults?: unknown[]
+  [other: string]: unknown
+}
+
 export interface Blueprint {
   id: string
   title: string
@@ -133,6 +149,7 @@ export interface Blueprint {
   connections: Connection[]
   characters: CharacterDefinition[]
   items: ItemDefinition[]
+  rules: RuleSet
   createdAt: string
   updatedAt: string
 }
@@ -206,6 +223,8 @@ export interface Api {
   setCharacters(id: string, characters: CharacterDefinition[]): Promise<Blueprint>
   /** Replaces the item definitions. */
   setItems(id: string, items: ItemDefinition[]): Promise<Blueprint>
+  /** Replaces the rules. An invalid rule comes back as an error whose path points at it (`$.interactions[0].on.type`). */
+  setRules(id: string, rules: RuleSet): Promise<Blueprint>
 
   connect(blueprintId: string, fromSceneId: string, toSceneId: string, enforced: boolean): Promise<Connection>
   disconnect(blueprintId: string, connectionId: string): Promise<void>

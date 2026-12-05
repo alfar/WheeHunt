@@ -39,7 +39,106 @@ public static class BlueprintValidator
         UnreachableScenes(blueprint, issues);
         UnsatisfiableLocks(blueprint, rules, issues);
         UnknownItems(blueprint, rules, issues);
+        UnknownPuzzlesAndScenes(blueprint, rules, issues);
+        TimeEvents(rules, issues);
         return issues;
+    }
+
+    // ---- Rules that point at a puzzle or scene that is not there ----
+
+    /// <summary>
+    /// Rules name puzzles (block ids) and scenes. After a block or scene is deleted or renamed such a rule silently
+    /// never matches, so the validator points at it.
+    /// </summary>
+    private static void UnknownPuzzlesAndScenes(Blueprint blueprint, RuleSet rules, List<ValidationIssue> issues)
+    {
+        var puzzles = blueprint.Scenes.SelectMany(s => s.Blocks.Flatten()).Select(b => b.Id).ToHashSet(StringComparer.Ordinal);
+        var scenes = blueprint.Scenes.Select(s => s.Id.ToString()).ToHashSet(StringComparer.Ordinal);
+        var usedPuzzles = new SortedSet<string>(StringComparer.Ordinal);
+        var usedScenes = new SortedSet<string>(StringComparer.Ordinal);
+
+        void Collect(Condition? condition)
+        {
+            foreach (var (kind, id) in ReferencesIn(condition))
+            {
+                (kind == Reference.Puzzle ? usedPuzzles : usedScenes).Add(id);
+            }
+        }
+
+        foreach (var interaction in rules.Interactions)
+        {
+            switch (interaction.On)
+            {
+                case SceneOpenedTrigger { Scene: { } scene }: usedScenes.Add(scene); break;
+                case PuzzleSolvedTrigger { Puzzle: { } puzzle }: usedPuzzles.Add(puzzle); break;
+                case CodeEnteredTrigger { Puzzle: { } puzzle }: usedPuzzles.Add(puzzle); break;
+                case ItemUsedTrigger { On: { Kind: UseTargetKind.Puzzle } on }: usedPuzzles.Add(on.Id); break;
+                case ItemUsedTrigger { On: { Kind: UseTargetKind.Scene } on }: usedScenes.Add(on.Id); break;
+            }
+
+            Collect(interaction.When);
+            foreach (var effect in interaction.Effects.Concat(interaction.Otherwise))
+            {
+                if (effect is MoveCharacterEffect move) usedScenes.Add(move.Scene);
+            }
+        }
+
+        foreach (var connection in blueprint.Connections)
+        {
+            Collect(connection.UnlockWhen);
+        }
+
+        foreach (var id in usedPuzzles.Where(id => !puzzles.Contains(id)))
+        {
+            issues.Add(new ValidationIssue(ValidationIssue.Warning, "rule.puzzle.unknown", id));
+        }
+
+        foreach (var id in usedScenes.Where(id => !scenes.Contains(id)))
+        {
+            issues.Add(new ValidationIssue(ValidationIssue.Warning, "rule.scene.unknown", id));
+        }
+    }
+
+    private enum Reference { Puzzle, Scene }
+
+    private static IEnumerable<(Reference Kind, string Id)> ReferencesIn(Condition? condition)
+    {
+        switch (condition)
+        {
+            case AllCondition c:
+                foreach (var r in c.Of.SelectMany(ReferencesIn)) yield return r;
+                break;
+            case AnyCondition c:
+                foreach (var r in c.Of.SelectMany(ReferencesIn)) yield return r;
+                break;
+            case NotCondition c:
+                foreach (var r in ReferencesIn(c.Inner)) yield return r;
+                break;
+            case StateCondition { Ref: { Id: { } id } stateRef }:
+                if (stateRef.Scope == StateScope.Puzzle) yield return (Reference.Puzzle, id);
+                else if (stateRef.Scope == StateScope.Scene) yield return (Reference.Scene, id);
+                break;
+            case PreviousSceneCondition c:
+                yield return (Reference.Scene, c.Scene);
+                break;
+            case CharacterAtCondition { Scene: { } scene }:
+                yield return (Reference.Scene, scene);
+                break;
+        }
+    }
+
+    // ---- Timers nothing fires ----
+
+    /// <summary>
+    /// A game has no clock that raises time events yet, so a rule that waits for one never runs. (A date window or a
+    /// cooldown in a condition does work: those are read when something else happens.)
+    /// </summary>
+    private static void TimeEvents(RuleSet rules, List<ValidationIssue> issues)
+    {
+        foreach (var interaction in rules.Interactions.Where(i => i.On is TimeEventTrigger))
+        {
+            issues.Add(new ValidationIssue(ValidationIssue.Warning, "rule.time-event.unsupported", interaction.Id));
+        }
     }
 
     // ---- Scenes nobody can get to ----

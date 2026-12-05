@@ -1,16 +1,19 @@
 import { useState } from 'react'
 import { useApi } from '../../api/ApiContext'
 import type { ApiError } from '../../api/ApiError'
-import type { Blueprint, BlueprintInput, ValidationIssue } from '../../api/types'
+import type { Blueprint, BlueprintInput, RuleSet, ValidationIssue } from '../../api/types'
 import { Button, Card, ConfirmButton, ErrorBanner, Loading, SaveBar, SectionTitle, TextArea, TextInput } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
-import { useAutosave } from '../../hooks/useAutosave'
+import { useAutosave, type Autosave } from '../../hooks/useAutosave'
 import { useLoad } from '../../hooks/useLoad'
 import { useT } from '../../i18n/I18n'
 import { Link, navigate } from '../../router'
 import { FlowSection } from '../flow/FlowSection'
 import type { Selection } from '../flow/SceneGraph'
 import { ValidationList } from '../flow/ValidationList'
+import { flagNames } from '../rules/conditions'
+import { planRefs, type PlanRefs } from '../rules/refs'
+import { RulesEditor } from '../rules/RulesEditor'
 import { useDefinitions } from './useDefinitions'
 
 export function PlanPage({ blueprintId }: { blueprintId: string }) {
@@ -45,11 +48,23 @@ function PlanBody({ plan, onChanged, hunts, huntsError }: BodyProps) {
   // panels all read this one copy, so a change shows everywhere at once.
   const definitions = useDefinitions(plan)
   const [selection, setSelection] = useState<Selection | null>(null)
+  // The rules save themselves, and the locks on the connections suggest the flags the rules use, so the plan holds them.
+  const api = useApi()
+  const rules = useAutosave<RuleSet>(plan.rules ?? {}, async (next) => {
+    await api.setRules(plan.id, next)
+    onChanged()
+  })
+  const flags = flagNames(rules.value, plan.connections.map((c) => c.unlockWhen))
 
   return (
     <div className="flex flex-col gap-8">
       <PlanDetails plan={plan} />
-      <FlowSection plan={plan} definitions={definitions} onChanged={onChanged} selected={selection} onSelect={setSelection} />
+      <FlowSection plan={plan} definitions={definitions} onChanged={onChanged} selected={selection} onSelect={setSelection} flags={flags} />
+      <RulesSection
+        rules={rules}
+        flags={flags}
+        refs={planRefs({ scenes: plan.scenes, items: definitions.items, characters: definitions.characters })}
+      />
       <ChecksSection plan={plan} onShow={(issue) => setSelection(selectionFor(issue))} />
 
       <div>
@@ -95,6 +110,17 @@ function selectionFor(issue: ValidationIssue): Selection | null {
   if (issue.code === 'scene.unreachable' && issue.subject) return { kind: 'scene', id: issue.subject }
   if (issue.code === 'connection.lock.unsatisfiable' && issue.subject) return { kind: 'connection', id: issue.subject }
   return null
+}
+
+/** What happens in the game: rules, written with pickers for the plan's own scenes, puzzles and items. They save themselves. */
+function RulesSection({ rules, refs, flags }: { rules: Autosave<RuleSet>; refs: PlanRefs; flags: string[] }) {
+  const t = useT()
+  return (
+    <div>
+      <SectionTitle help={t('rules.help')} action={<SaveBar status={rules.status} onSave={() => void rules.saveNow()} />}>{t('rules.title')}</SectionTitle>
+      <RulesEditor rules={rules.value} onChange={rules.update} refs={refs} flags={flags} error={rules.error} />
+    </div>
+  )
 }
 
 /** What the validator finds in the plan. It looks again whenever the plan was saved, and on request. */

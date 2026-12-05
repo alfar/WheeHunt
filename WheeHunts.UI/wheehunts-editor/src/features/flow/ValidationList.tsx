@@ -24,6 +24,9 @@ export function issueMessage(issue: ValidationIssue, t: Translate, sceneTitle: (
     case 'connection.lock.unsatisfiable':
       return t('check.connection.lock.unsatisfiable', { from: sceneTitle(issue.parameters?.from ?? ''), to: sceneTitle(issue.parameters?.to ?? '') })
     case 'item.unknown': return t('check.item.unknown', { item: subject })
+    case 'rule.puzzle.unknown': return t('check.rule.puzzle.unknown', { puzzle: subject })
+    case 'rule.scene.unknown': return t('check.rule.scene.unknown', { scene: subject })
+    case 'rule.time-event.unsupported': return t('check.rule.time-event.unsupported', { rule: subject })
     case 'hunt.slot.missing': return t('check.hunt.slot.missing', { slot: subject })
     default: return t('check.unknown', { code: issue.code })
   }

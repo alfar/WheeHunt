@@ -28,6 +28,7 @@ export const en: Record<keyof typeof da, string> = {
   'items.drop': 'Drop',
 
   'journal.title': 'Found so far',
+  'journal.qr': 'QR code to scan with another phone',
 
   'puzzle.submit': 'Answer',
   'puzzle.answer': 'Your answer',

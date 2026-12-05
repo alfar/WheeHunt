@@ -27,6 +27,7 @@ export const da = {
   'items.drop': 'Læg',
 
   'journal.title': 'Fundet indtil videre',
+  'journal.qr': 'QR-kode, som kan scannes med en anden telefon',
 
   'puzzle.submit': 'Svar',
   'puzzle.answer': 'Dit svar',

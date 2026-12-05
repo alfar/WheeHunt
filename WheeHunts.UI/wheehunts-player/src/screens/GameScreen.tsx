@@ -1,3 +1,4 @@
+import { QRCodeSVG } from 'qrcode.react'
 import { useState } from 'react'
 import type { AttemptResult, JournalEntry, PlayerView } from '../api/types'
 import { BlockRenderer } from '../blocks/BlockRenderer'
@@ -113,6 +114,33 @@ function NoScene({ onOpenCard }: { onOpenCard: (token: string) => void }) {
   )
 }
 
+/**
+ * One thing a rule revealed, shown the way its kind calls for: a picture, a single letter to collect, a code that is
+ * hard to read (monospace, so it can be copied exactly), a QR code to scan with another phone, or plain text.
+ */
+export function JournalContent({ entry }: { entry: JournalEntry }) {
+  const t = useT()
+  switch (entry.kind) {
+    case 'image':
+      return entry.content ? <img src={entry.content} alt="" className="w-full rounded" /> : null
+    case 'letter':
+      return <span className="block text-center text-5xl font-bold tracking-widest text-teal-800">{entry.content}</span>
+    case 'qr':
+      // White background and the standard quiet zone, so another phone can scan it off this screen.
+      return entry.content
+        ? (
+          <span className="flex justify-center">
+            <QRCodeSVG value={entry.content} size={224} marginSize={4} bgColor="#ffffff" fgColor="#000000" role="img" aria-label={t('journal.qr')} />
+          </span>
+        )
+        : null
+    case 'ciphertext':
+      return <span className="block break-all font-mono text-lg">{entry.content}</span>
+    default:
+      return <span className="whitespace-pre-line">{entry.content}</span>
+  }
+}
+
 function Journal({ entries }: { entries: JournalEntry[] }) {
   const t = useT()
   if (entries.length === 0) return null
@@ -122,9 +150,7 @@ function Journal({ entries }: { entries: JournalEntry[] }) {
       <ul className="flex flex-col gap-2">
         {entries.map((entry) => (
           <li key={entry.seq} className="rounded-lg bg-white p-3 text-base ring-1 ring-slate-200">
-            {entry.kind === 'image' && entry.content
-              ? <img src={entry.content} alt="" className="w-full rounded" />
-              : <span className="whitespace-pre-line">{entry.content}</span>}
+            <JournalContent entry={entry} />
           </li>
         ))}
       </ul>

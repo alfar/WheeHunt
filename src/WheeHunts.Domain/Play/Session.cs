@@ -324,12 +324,27 @@ public sealed class Session
             State.Values[$"puzzle/{block.Id}/state"] = roundState;
         }
 
+        // What the rules get to hear about: a code typed into a code-word block (right or wrong, so a rule can answer a
+        // particular wrong code), then the puzzle being solved.
+        var events = new List<SessionEvent>();
+        if (block.Type == CodeWordBlockType && input.ValueKind == JsonValueKind.String)
+        {
+            events.Add(new CodeEnteredEvent(now, character, block.Id, input.GetString()!));
+        }
+
+        var working = State.Clone();
         if (result.Status == AttemptStatus.Solved)
         {
             // Mark it solved first, so the rules it triggers can already see it as solved.
-            var working = State.Clone();
             working.Values[$"puzzle/{block.Id}/solved"] = JsonSerializer.SerializeToElement(true);
-            Apply(RulesEngine.Handle(Content.Rules, working, new PuzzleSolvedEvent(now, character, block.Id)), character, now);
+            events.Add(new PuzzleSolvedEvent(now, character, block.Id));
+        }
+
+        var handled = events.Count > 0 ? HandleAll(working, events) : null;
+        if (result.Status == AttemptStatus.Solved || handled is { Outcomes.Count: > 0 })
+        {
+            // A wrong code that no rule listens for changes nothing, so the version stays put.
+            Apply(handled!, character, now);
         }
         else if (result.NewState is not null)
         {
@@ -337,6 +352,27 @@ public sealed class Session
         }
 
         return new AttemptOutcome(result.Status, result.Feedback);
+    }
+
+    private const string CodeWordBlockType = "code-word";
+
+    /// <summary>Runs the events one after the other, each seeing what the ones before it changed.</summary>
+    private EvaluationResult HandleAll(SessionState from, IReadOnlyList<SessionEvent> events)
+    {
+        var state = from;
+        var outcomes = new List<InteractionOutcome>();
+        var reveals = new List<Reveal>();
+        var warnings = new List<string>();
+        foreach (var ev in events)
+        {
+            var step = RulesEngine.Handle(Content.Rules, state, ev);
+            state = step.State;
+            outcomes.AddRange(step.Outcomes);
+            reveals.AddRange(step.Reveals);
+            warnings.AddRange(step.Warnings);
+        }
+
+        return new EvaluationResult(state, outcomes, reveals, warnings);
     }
 
     /// <summary>Moves items from the floor of the Character's Scene into their inventory.</summary>

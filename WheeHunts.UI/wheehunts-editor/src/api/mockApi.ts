@@ -51,6 +51,7 @@ export function sampleBlueprint(): Blueprint {
     connections: [],
     characters: [],
     items: [],
+    rules: {},
     createdAt: now(),
     updatedAt: now(),
   }
@@ -111,7 +112,7 @@ export function createMockApi(options: MockApiOptions = {}): Api {
     },
     async createBlueprint(input) {
       await wait()
-      const b: Blueprint = { id: id(), ...input, startSceneId: null, scenes: [], connections: [], characters: [], items: [], createdAt: now(), updatedAt: now() }
+      const b: Blueprint = { id: id(), ...input, startSceneId: null, scenes: [], connections: [], characters: [], items: [], rules: {}, createdAt: now(), updatedAt: now() }
       blueprints.set(b.id, b)
       return structuredClone(b)
     },
@@ -181,6 +182,15 @@ export function createMockApi(options: MockApiOptions = {}): Api {
         for (const c of b.connections) if (reached.has(c.fromSceneId) && !reached.has(c.toSceneId)) { reached.add(c.toSceneId); grew = true }
       }
       return b.scenes.filter((s) => !reached.has(s.id)).map((s) => ({ severity: 'warning' as const, code: 'scene.unreachable', subject: s.id }))
+    },
+    async setRules(bid, rules) {
+      await wait()
+      // The real server checks every rule; the mock only catches the mistake the stories use.
+      const bad = (rules.interactions ?? []).findIndex((i) => typeof i.on?.type !== 'string')
+      if (bad >= 0) throw new ApiError(400, 'rules.missing-property', 'This property is required.', { path: `$.interactions[${bad}].on.type` })
+      const b = blueprint(bid)
+      b.rules = structuredClone(rules)
+      return touch(b)
     },
     async setItems(bid, items) {
       await wait()

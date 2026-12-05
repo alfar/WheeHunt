@@ -120,7 +120,7 @@ export const ClickingTheSameSceneTwiceLetsGo: Story = {
   },
 }
 
-/** Locking a connection: enforce it, pick an example, save, and the outline shows it as locked. */
+/** Locking a connection: enforce it, add a flag condition, save, and the outline shows it as locked. */
 export const LockingAConnection: Story = {
   args: noArgs,
   render: () => <Page prepare={async (api, plan) => { await api.connect(plan.id, plan.scenes[0].id, plan.scenes[1].id, false) }} />,
@@ -128,24 +128,27 @@ export const LockingAConnection: Story = {
     const canvas = within(canvasElement)
     await userEvent.click(await edge(canvas, 'the garden gate', 'the shed'))
     await userEvent.click(canvas.getByRole('checkbox'))
-    await userEvent.click(canvas.getByRole('button', { name: /et flag er sat|a flag is set/i }))
+    await userEvent.click(canvas.getByRole('button', { name: /tilføj en betingelse|add a condition/i }))
+    await userEvent.selectOptions(canvas.getByLabelText(/^(slags|kind)$/i), 'flag')
+    await userEvent.type(canvas.getByLabelText(/navn på flag|flag name/i), 'door-open')
     await userEvent.click(canvas.getByRole('button', { name: /^(gem|save)$/i }))
 
     // The outline now says the connection is locked (the padlock in the picture is only decoration).
     const connections = await outlineGroup(canvas, /^(forbindelser|connections)$/i)
     await expect(await connections.findByRole('button', { name: /the garden gate → the shed.*(låst|locked)/i })).toBeInTheDocument()
     // And the panel shows the condition as it was saved.
-    await expect((canvas.getByLabelText(/betingelse for at låse op|unlock condition/i) as HTMLTextAreaElement).value).toContain('door-open')
+    await expect(await canvas.findByDisplayValue('door-open')).toBeInTheDocument()
   },
 }
 
-/** The server refuses a condition it does not know, and the message shows next to the box. */
+/** The server refuses a condition it does not know (written as JSON), and the message shows next to the box. */
 export const ServerRefusesTheCondition: Story = {
   args: noArgs,
   render: () => <Page prepare={async (api, plan) => { await api.connect(plan.id, plan.scenes[0].id, plan.scenes[1].id, true) }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await edge(canvas, 'the garden gate', 'the shed'))
+    await userEvent.click(canvas.getByRole('button', { name: /rediger som json|edit as json/i }))
     await userEvent.type(canvas.getByLabelText(/betingelse for at låse op|unlock condition/i), '{{"type": "weather"}')
     await userEvent.click(canvas.getByRole('button', { name: /^(gem|save)$/i }))
 
@@ -200,7 +203,7 @@ export const CancellingCreatesNothing: Story = {
 /** The first scene of a new plan is made the same way, and becomes the start. */
 export const TheFirstScene: Story = {
   args: noArgs,
-  parameters: { mockApi: { delay: 0, blueprints: [{ id: 'empty', title: 'Empty plan', description: null, language: 'da', startSceneId: null, scenes: [], connections: [], characters: [], items: [], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }] } },
+  parameters: { mockApi: { delay: 0, blueprints: [{ id: 'empty', title: 'Empty plan', description: null, language: 'da', startSceneId: null, scenes: [], connections: [], characters: [], items: [], rules: {}, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }] } },
   render: () => <Page />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)

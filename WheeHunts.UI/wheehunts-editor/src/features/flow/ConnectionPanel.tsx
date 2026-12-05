@@ -1,13 +1,19 @@
 import { useState } from 'react'
 import type { ApiError } from '../../api/ApiError'
 import type { Condition, Connection } from '../../api/types'
-import { Button, Card, ConfirmButton, ErrorBanner, TextArea } from '../../components/ui'
-import { useT, type MessageKey } from '../../i18n/I18n'
+import { Button, Card, ConfirmButton, ErrorBanner } from '../../components/ui'
+import { useT } from '../../i18n/I18n'
+import { ConditionEditor } from '../rules/ConditionEditor'
+import { noRefs, type PlanRefs } from '../rules/refs'
 
 interface Props {
   connection: Connection
   fromTitle: string
   toTitle: string
+  /** What the lock can point at: the scenes, puzzles and items of the plan. */
+  refs?: PlanRefs
+  /** Flag names the plan already uses, offered while typing one. */
+  flags?: string[]
   busy?: boolean
   /** The server's answer to the last save, for example a condition it could not read (path `$.unlockWhen.type`). */
   error?: ApiError | null
@@ -15,49 +21,15 @@ interface Props {
   onDelete: () => void
 }
 
-/** Starting points for the condition, in the rules language. The author edits them in the box. */
-const templates: { label: MessageKey; condition: Condition }[] = [
-  { label: 'flow.template.flag', condition: { type: 'state', ref: { scope: 'hunt', name: 'door-open' }, value: true } },
-  { label: 'flow.template.item', condition: { type: 'hasItem', item: 'key' } },
-  { label: 'flow.template.puzzle', condition: { type: 'state', ref: { scope: 'puzzle', id: 'puzzle-id', name: 'solved' }, value: true } },
-]
-
-const pretty = (condition: Condition | null | undefined) => (condition ? JSON.stringify(condition, null, 2) : '')
-
 /**
  * What one connection means: whether the scene it leads to can only be entered through it (enforced), and the
- * condition that has to hold before it opens. The condition is in the rules language (design 3.3), written as JSON for
- * now: the server reads it and says where it went wrong. Saving sends both settings together.
+ * condition that has to hold before it opens. The condition is built from pickers ("this puzzle is solved") by the
+ * same editor the rules use; one the builder cannot show is edited as JSON. Saving sends both settings together.
  */
-export function ConnectionPanel({ connection, fromTitle, toTitle, busy, error, onSave, onDelete }: Props) {
+export function ConnectionPanel({ connection, fromTitle, toTitle, refs = noRefs, flags, busy, error, onSave, onDelete }: Props) {
   const t = useT()
   const [enforced, setEnforced] = useState(connection.enforced)
-  const [text, setText] = useState(pretty(connection.unlockWhen))
-  const [problem, setProblem] = useState<MessageKey | null>(null)
-
-  const save = () => {
-    if (!enforced || text.trim() === '') {
-      setProblem(null)
-      onSave({ enforced, unlockWhen: null })
-      return
-    }
-
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(text)
-    } catch {
-      setProblem('flow.condition.notJson')
-      return
-    }
-
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      setProblem('flow.condition.notObject')
-      return
-    }
-
-    setProblem(null)
-    onSave({ enforced, unlockWhen: parsed as Condition })
-  }
+  const [condition, setCondition] = useState<Condition | null>(connection.unlockWhen ?? null)
 
   return (
     <Card className="flex flex-col gap-4">
@@ -72,29 +44,19 @@ export function ConnectionPanel({ connection, fromTitle, toTitle, busy, error, o
       </label>
 
       <div className="flex flex-col gap-2">
-        <TextArea
-          label={t('flow.unlockWhen')}
-          hint={enforced ? t('flow.unlockWhen.help') : t('flow.unlockWhen.needsEnforced')}
-          rows={6}
-          spellCheck={false}
-          disabled={!enforced}
-          className="font-mono text-xs"
-          value={enforced ? text : ''}
-          onChange={(e) => setText(e.target.value)}
-        />
-        {enforced && (
-          <div className="flex flex-wrap gap-2" role="group" aria-label={t('flow.templates')}>
-            {templates.map((template) => (
-              <Button key={template.label} variant="ghost" onClick={() => setText(pretty(template.condition))}>{t(template.label)}</Button>
-            ))}
-          </div>
-        )}
-        {problem && <p role="alert" className="text-sm text-red-700">{t(problem)}</p>}
+        {enforced
+          ? (
+            <>
+              <ConditionEditor label={t('flow.unlockWhen')} value={condition} onChange={setCondition} refs={refs} flags={flags} />
+              <p className="text-xs text-slate-500">{t('flow.unlockWhen.help')}</p>
+            </>
+          )
+          : <p className="text-sm text-slate-500">{t('flow.unlockWhen.needsEnforced')}</p>}
         {error && <ErrorBanner error={error} />}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="primary" disabled={busy} onClick={save}>{t('common.save')}</Button>
+        <Button variant="primary" disabled={busy} onClick={() => onSave({ enforced, unlockWhen: enforced ? condition : null })}>{t('common.save')}</Button>
         <ConfirmButton disabled={busy} onConfirm={onDelete}>{t('flow.disconnect')}</ConfirmButton>
       </div>
     </Card>

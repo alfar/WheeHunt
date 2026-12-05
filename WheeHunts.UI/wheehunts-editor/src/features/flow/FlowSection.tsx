@@ -6,6 +6,7 @@ import { Button, ErrorBanner, SectionTitle } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
 import { useT } from '../../i18n/I18n'
 import type { Definitions } from '../plans/useDefinitions'
+import { planRefs } from '../rules/refs'
 import { ConnectionPanel } from './ConnectionPanel'
 import { ItemPanel } from './ItemPanel'
 import { NewSceneDialog } from './NewSceneDialog'
@@ -23,6 +24,8 @@ interface Props {
   /** The scene, connection, role or item shown in detail. The page owns it, so the checks list can point at one too. */
   selected: Selection | null
   onSelect: (selection: Selection | null) => void
+  /** Flag names the rules already use, offered when a lock asks for a flag. */
+  flags?: string[]
 }
 
 /** A save error shows on the role or item it was about, or when it was about the list as a whole. */
@@ -35,7 +38,7 @@ const errorFor = (error: ApiError | null, index: number) => (error && (error.blo
  * connections), closed until it is wanted. Whatever is chosen, in the picture or in the outline, opens in the panel
  * under the graph, where it is edited.
  */
-export function FlowSection({ plan, definitions, onChanged, selected, onSelect }: Props) {
+export function FlowSection({ plan, definitions, onChanged, selected, onSelect, flags }: Props) {
   const api = useApi()
   const t = useT()
   const [connecting, setConnecting] = useState(false)
@@ -138,6 +141,8 @@ export function FlowSection({ plan, definitions, onChanged, selected, onSelect }
                 // A fresh form whenever the saved settings change, so it never shows stale text.
                 key={`${connection.id}:${connection.enforced}:${JSON.stringify(connection.unlockWhen ?? null)}`}
                 connection={connection}
+                refs={planRefs({ scenes: plan.scenes, items: definitions.items, characters: definitions.characters })}
+                flags={flags}
                 fromTitle={titleOf(connection.fromSceneId)}
                 toTitle={titleOf(connection.toSceneId)}
                 busy={connectionSaving.busy}

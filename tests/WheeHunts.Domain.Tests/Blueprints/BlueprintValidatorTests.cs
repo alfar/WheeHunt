@@ -247,6 +247,74 @@ public class BlueprintValidatorTests
         Assert.Empty(BlueprintValidator.Validate(bp));
     }
 
+    // --- puzzles and scenes rules point at ---
+
+    private static (string Code, string? Subject)[] Unknown(Blueprint bp) =>
+        BlueprintValidator.Validate(bp)
+            .Where(i => i.Code is "rule.puzzle.unknown" or "rule.scene.unknown")
+            .Select(i => (i.Code, i.Subject))
+            .ToArray();
+
+    [Fact]
+    public void A_rule_or_lock_that_names_a_puzzle_that_is_not_there_is_reported()
+    {
+        var (bp, a, _) = TwoScenes(
+            """{ "type": "state", "ref": { "scope": "puzzle", "id": "gone-lock", "name": "solved" }, "value": true }""",
+            """{ "id": "r", "on": { "type": "puzzleSolved", "puzzle": "gone-trigger" }, "effects": [] }""");
+        bp.SetSceneBlocks(a.Id, J("""[ { "id": "real", "type": "code-word", "config": { "answer": "X" } } ]"""), T0);
+
+        Assert.Equal(
+            [("rule.puzzle.unknown", "gone-lock"), ("rule.puzzle.unknown", "gone-trigger")],
+            Unknown(bp).OrderBy(u => u.Subject, StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public void A_puzzle_inside_a_container_counts_as_there()
+    {
+        var (bp, a, _) = TwoScenes(null, """{ "id": "r", "on": { "type": "codeEntered", "puzzle": "inner" }, "effects": [] }""");
+        bp.SetSceneBlocks(a.Id, J("""
+            [ { "id": "outer", "type": "box", "config": {}, "children": {
+                "default": [ { "id": "inner", "type": "code-word", "config": { "answer": "X" } } ] } } ]
+            """), T0);
+
+        Assert.Empty(Unknown(bp));
+    }
+
+    [Fact]
+    public void A_scene_that_rules_name_but_the_plan_lacks_is_reported_wherever_it_is_named()
+    {
+        var (bp, _, _) = TwoScenes(
+            """{ "type": "previousScene", "scene": "no-lock-scene" }""",
+            string.Join(",",
+                """{ "id": "r1", "on": { "type": "sceneOpened", "scene": "no-trigger-scene" }, "effects": [] }""",
+                """{ "id": "r2", "on": { "type": "puzzleSolved" }, "effects": [ { "type": "moveCharacter", "scene": "no-move-scene" } ] }""",
+                """{ "id": "r3", "on": { "type": "puzzleSolved" }, "when": { "type": "characterAt", "scene": "no-at-scene" }, "effects": [] }"""));
+
+        var scenes = Unknown(bp).Select(u => u.Subject).Order(StringComparer.Ordinal).ToArray();
+
+        Assert.Equal(["no-at-scene", "no-lock-scene", "no-move-scene", "no-trigger-scene"], scenes);
+    }
+
+    [Fact]
+    public void Rules_that_name_real_puzzles_and_scenes_are_not_reported()
+    {
+        var f = new PlayFixtures();
+
+        Assert.Empty(Unknown(f.Blueprint));
+    }
+
+    // --- timers ---
+
+    [Fact]
+    public void A_rule_that_waits_for_a_time_event_is_reported_because_nothing_fires_one()
+    {
+        var (bp, _, _) = TwoScenes(null, """{ "id": "later", "on": { "type": "timeEvent", "name": "tick" }, "effects": [] }""");
+
+        var issue = Assert.Single(BlueprintValidator.Validate(bp));
+
+        Assert.Equal(("rule.time-event.unsupported", "later", ValidationIssue.Warning), (issue.Code, issue.Subject, issue.Severity));
+    }
+
     [Fact]
     public void An_item_that_only_an_unlock_condition_asks_for_is_reported_too()
     {
