@@ -4,6 +4,7 @@ import { expect, userEvent, within } from 'storybook/test'
 import { useApi } from '../../api/ApiContext'
 import type { Blueprint } from '../../api/types'
 import { Loading } from '../../components/ui'
+import { useDefinitions, type Definitions } from '../plans/useDefinitions'
 import { FlowSection } from './FlowSection'
 import type { Selection } from './SceneGraph'
 
@@ -14,12 +15,22 @@ const meta = { title: 'Flow/FlowSection', component: FlowSection, parameters: { 
 export default meta
 type Story = StoryObj<typeof meta>
 
-const noArgs = { plan: { id: '', scenes: [], connections: [], startSceneId: null }, onChanged: () => {}, selected: null, onSelect: () => {} }
+const noDefinitions: Definitions = {
+  characters: [], items: [],
+  charactersSave: { status: 'saved', error: null, saveNow: async () => {} },
+  itemsSave: { status: 'saved', error: null, saveNow: async () => {} },
+  addRole: () => '', changeRole: () => {}, removeRole: () => {}, addItem: () => '', changeItem: () => {}, removeItem: () => {}, sceneRemoved: () => {},
+}
+
+const noArgs = {
+  plan: { id: '', scenes: [], connections: [], startSceneId: null },
+  definitions: noDefinitions,
+  onChanged: () => {}, selected: null, onSelect: () => {},
+}
 
 function Page({ prepare }: { prepare?: (api: ReturnType<typeof useApi>, plan: Blueprint) => Promise<void> }) {
   const api = useApi()
   const [plan, setPlan] = useState<Blueprint | null>(null)
-  const [selected, setSelected] = useState<Selection | null>(null)
   const [tick, setTick] = useState(0)
 
   useEffect(() => {
@@ -38,7 +49,25 @@ function Page({ prepare }: { prepare?: (api: ReturnType<typeof useApi>, plan: Bl
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, tick])
 
-  return plan ? <FlowSection plan={plan} onChanged={() => setTick((n) => n + 1)} selected={selected} onSelect={setSelected} /> : <Loading />
+  return plan ? <Workspace plan={plan} onChanged={() => setTick((n) => n + 1)} /> : <Loading />
+}
+
+/** Owns the roles and items and the selection, as the plan page does, so a story sees the whole thing work. */
+function Workspace({ plan, onChanged }: { plan: Blueprint; onChanged: () => void }) {
+  const definitions = useDefinitions(plan)
+  const [selected, setSelected] = useState<Selection | null>(null)
+  return <FlowSection plan={plan} definitions={definitions} onChanged={onChanged} selected={selected} onSelect={setSelected} />
+}
+
+/** The edge of the graph for a connection, by the titles of its scenes: the picture's own way to choose it. */
+const edge = (canvas: ReturnType<typeof within>, from: string, to: string) =>
+  canvas.findByRole('button', { name: new RegExp(`(forbindelse fra|connection from) ${from} (til|to) ${to}`, 'i') })
+
+/** Opens the outline drawer and gives a group of it, by its name in either language. */
+const outlineGroup = async (canvas: ReturnType<typeof within>, name: RegExp) => {
+  const toggle = await canvas.findByRole('button', { name: /oversigt|outline/i })
+  if (toggle.getAttribute('aria-expanded') === 'false') await userEvent.click(toggle)
+  return within(canvas.getByRole('region', { name }))
 }
 
 export const WithoutConnections: Story = { args: noArgs, render: () => <Page /> }
@@ -68,9 +97,9 @@ export const ConnectingTwoScenes: Story = {
     await expect(canvas.getByRole('status')).toHaveTextContent(/the garden gate/i)
     await userEvent.click(canvas.getByRole('button', { name: /scene the shed/i }))
 
-    // The connection is listed, and its panel opens.
-    const listed = await canvas.findByRole('button', { name: /the garden gate → the shed/i })
-    await expect(listed).toHaveAttribute('aria-pressed', 'true')
+    // The connection is drawn, and its panel opens.
+    const drawn = await edge(canvas, 'the garden gate', 'the shed')
+    await expect(drawn).toHaveAttribute('aria-pressed', 'true')
     await expect(canvas.getByRole('checkbox')).not.toBeChecked() // a new connection is only a suggestion
     await expect(canvas.queryByRole('status')).toBeNull() // connecting has stopped
   },
@@ -87,23 +116,24 @@ export const ClickingTheSameSceneTwiceLetsGo: Story = {
     await userEvent.click(canvas.getByRole('button', { name: /scene the shed/i }))
 
     await expect(canvas.getByRole('status')).toHaveTextContent(/^(klik på den scene|click the scene)/i)
-    await expect(canvas.queryByRole('list', { name: /forbindelser|connections/i })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: /forbindelse fra|connection from/i })).toBeNull() // nothing was connected
   },
 }
 
-/** Locking a connection: enforce it, pick an example, save, and the list shows the padlock. */
+/** Locking a connection: enforce it, pick an example, save, and the outline shows it as locked. */
 export const LockingAConnection: Story = {
   args: noArgs,
   render: () => <Page prepare={async (api, plan) => { await api.connect(plan.id, plan.scenes[0].id, plan.scenes[1].id, false) }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: /the garden gate → the shed/i }))
+    await userEvent.click(await edge(canvas, 'the garden gate', 'the shed'))
     await userEvent.click(canvas.getByRole('checkbox'))
     await userEvent.click(canvas.getByRole('button', { name: /et flag er sat|a flag is set/i }))
     await userEvent.click(canvas.getByRole('button', { name: /^(gem|save)$/i }))
 
-    // The list now says the connection is locked (the padlock in the picture is only decoration).
-    await expect(await canvas.findByRole('button', { name: /the garden gate → the shed.*(låst|locked)/i })).toBeInTheDocument()
+    // The outline now says the connection is locked (the padlock in the picture is only decoration).
+    const connections = await outlineGroup(canvas, /^(forbindelser|connections)$/i)
+    await expect(await connections.findByRole('button', { name: /the garden gate → the shed.*(låst|locked)/i })).toBeInTheDocument()
     // And the panel shows the condition as it was saved.
     await expect((canvas.getByLabelText(/betingelse for at låse op|unlock condition/i) as HTMLTextAreaElement).value).toContain('door-open')
   },
@@ -115,12 +145,167 @@ export const ServerRefusesTheCondition: Story = {
   render: () => <Page prepare={async (api, plan) => { await api.connect(plan.id, plan.scenes[0].id, plan.scenes[1].id, true) }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: /the garden gate → the shed/i }))
+    await userEvent.click(await edge(canvas, 'the garden gate', 'the shed'))
     await userEvent.type(canvas.getByLabelText(/betingelse for at låse op|unlock condition/i), '{{"type": "weather"}')
     await userEvent.click(canvas.getByRole('button', { name: /^(gem|save)$/i }))
 
     await expect(await canvas.findByRole('alert')).toHaveTextContent(/weather/)
   },
+}
+
+/** "New scene" opens a dialog; creating closes it, the scene appears as a box and is selected for editing. */
+export const AddingASceneFromTheGraph: Story = {
+  args: noArgs,
+  render: () => <Page />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByRole('dialog')).toBeNull() // nothing in the way until it is asked for
+    await userEvent.click(await canvas.findByRole('button', { name: /^(ny scene|new scene)$/i }))
+
+    const dialog = within(await canvas.findByRole('dialog', { name: /ny scene|new scene/i }))
+    const create = dialog.getByRole('button', { name: /opret scene|create scene/i })
+    await expect(create).toBeDisabled() // it needs a name
+
+    await userEvent.type(dialog.getByLabelText(/^(navn|name)$/i), 'The greenhouse')
+    await userEvent.type(dialog.getByLabelText(/beskrivelse \(valgfri\)|description \(optional\)/i), 'Glass and tomatoes.')
+    await userEvent.click(create)
+
+    const box = await canvas.findByRole('button', { name: /scene the greenhouse/i })
+    await expect(box).toHaveAttribute('aria-pressed', 'true') // selected, so it can be edited straight away
+    await expect(canvas.queryByRole('dialog')).toBeNull()
+    await expect(canvas.getByLabelText(/^(titel|title)$/i)).toHaveValue('The greenhouse')
+    await expect(canvas.getByLabelText(/beskrivelse \(kun for dig\)|description \(for you only\)/i)).toHaveValue('Glass and tomatoes.')
+  },
+}
+
+/** Cancelling makes nothing, and the next time the dialog opens its fields are empty again. */
+export const CancellingCreatesNothing: Story = {
+  args: noArgs,
+  render: () => <Page />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const open = await canvas.findByRole('button', { name: /^(ny scene|new scene)$/i })
+    await userEvent.click(open)
+    await userEvent.type(within(await canvas.findByRole('dialog')).getByLabelText(/^(navn|name)$/i), 'Never made')
+    await userEvent.click(within(canvas.getByRole('dialog')).getByRole('button', { name: /annuller|cancel/i }))
+
+    await expect(canvas.queryByRole('dialog')).toBeNull()
+    await expect(canvas.queryByRole('button', { name: /scene never made/i })).toBeNull()
+
+    await userEvent.click(open)
+    await expect(within(await canvas.findByRole('dialog')).getByLabelText(/^(navn|name)$/i)).toHaveValue('')
+  },
+}
+
+/** The first scene of a new plan is made the same way, and becomes the start. */
+export const TheFirstScene: Story = {
+  args: noArgs,
+  parameters: { mockApi: { delay: 0, blueprints: [{ id: 'empty', title: 'Empty plan', description: null, language: 'da', startSceneId: null, scenes: [], connections: [], characters: [], items: [], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }] } },
+  render: () => <Page />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: /^(ny scene|new scene)$/i }))
+    await userEvent.type(within(await canvas.findByRole('dialog')).getByLabelText(/^(navn|name)$/i), 'The start{Enter}')
+
+    await expect(await canvas.findByRole('button', { name: /scene the start \(start\)/i })).toBeInTheDocument()
+  },
+}
+
+/** A scene's title is edited in its panel and the box in the picture follows. */
+export const EditingASceneFromTheGraph: Story = {
+  args: noArgs,
+  render: () => <Page />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: /scene the shed/i }))
+    const title = canvas.getByLabelText(/^(titel|title)$/i)
+    await userEvent.clear(title)
+    await userEvent.type(title, 'The old shed')
+    await userEvent.click(canvas.getByRole('button', { name: /^(gem|save)$/i }))
+
+    await expect(await canvas.findByRole('button', { name: /scene the old shed/i })).toBeInTheDocument()
+    await expect(canvas.queryByRole('button', { name: /^scene the shed$/i })).toBeNull()
+  },
+}
+
+/** "Add a scene after this one" makes the scene and the connection to it in one step, and selects the new scene. */
+export const AddingASceneAfterAnother: Story = {
+  args: noArgs,
+  render: () => <Page />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: /scene the shed/i }))
+    await userEvent.type(canvas.getByLabelText(/tilføj en scene efter denne|add a scene after this one/i), 'The pond{Enter}')
+
+    await expect(await edge(canvas, 'the shed', 'the pond')).toBeInTheDocument()
+    await expect(await canvas.findByRole('button', { name: /^scene the pond$/i })).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
+/** Deleting a scene takes its connections with it and clears the panel. */
+export const DeletingASceneFromTheGraph: Story = {
+  args: noArgs,
+  render: () => <Page prepare={async (api, plan) => { await api.connect(plan.id, plan.scenes[0].id, plan.scenes[1].id, true) }} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await edge(canvas, 'the garden gate', 'the shed')
+    await userEvent.click(canvas.getByRole('button', { name: /scene the shed/i }))
+
+    const original = window.confirm
+    window.confirm = () => true
+    try {
+      await userEvent.click(canvas.getByRole('button', { name: /slet scenen|delete this scene/i }))
+    } finally {
+      window.confirm = original
+    }
+
+    await waitForGone(() => canvas.queryByRole('button', { name: /^scene the shed$/i }))
+    await expect(canvas.queryByRole('button', { name: /forbindelse fra|connection from/i })).toBeNull() // its connection went too
+    await expect(canvas.getByRole('button', { name: /scene the garden gate/i })).toBeInTheDocument()
+  },
+}
+
+/** The outline drawer is closed at first. Opening it lists the scenes, and a name there selects that scene in the graph. */
+export const TheOutlineIsADrawerClosedAtFirst: Story = {
+  args: noArgs,
+  render: () => <Page />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const toggle = await canvas.findByRole('button', { name: /oversigt|outline/i })
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(canvas.queryByRole('region', { name: /^(scener|scenes)$/i })).toBeNull()
+
+    await userEvent.click(toggle)
+    const scenes = within(canvas.getByRole('region', { name: /^(scener|scenes)$/i }))
+    await userEvent.click(scenes.getByRole('button', { name: /the kitchen drawer/i }))
+
+    await expect(canvas.getByLabelText(/^(titel|title)$/i)).toHaveValue('The kitchen drawer')
+    await expect(canvas.getByRole('button', { name: /^scene the kitchen drawer$/i })).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
+/** What a scene has tied to it shows under it in the outline, and clicking a connection there selects it in the graph. */
+export const TheOutlineShowsWhatHangsUnderAScene: Story = {
+  args: noArgs,
+  render: () => <Page prepare={async (api, plan) => { await api.connect(plan.id, plan.scenes[0].id, plan.scenes[1].id, true) }} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: /oversigt|outline/i }))
+    const scenes = within(canvas.getByRole('region', { name: /^(scener|scenes)$/i }))
+
+    await userEvent.click(scenes.getByRole('button', { name: /(fold|unfold).*the garden gate|the garden gate.*(fold|ud)/i }))
+    // The scene's connection to the shed is listed under it, marked as enforced.
+    const under = scenes.getAllByRole('button', { name: /the shed.*(håndhævet|enforced)/i })
+    await userEvent.click(under[0])
+
+    await expect(canvas.getByRole('checkbox')).toBeChecked() // its panel opened below the graph
+  },
+}
+
+/** Waits until something is no longer on the page (a deletion goes through the server first). */
+async function waitForGone(find: () => HTMLElement | null) {
+  for (let tries = 0; tries < 50 && find() !== null; tries++) await new Promise((resolve) => setTimeout(resolve, 20))
+  await expect(find()).toBeNull()
 }
 
 /** Choosing a scene shows it, and the start scene is not offered "make start" again. */
@@ -135,5 +320,180 @@ export const ChoosingAScene: Story = {
     await userEvent.click(canvas.getByRole('button', { name: /gør til start|make start/i }))
     await expect(await canvas.findByRole('button', { name: /scene the shed \(start\)/i })).toBeInTheDocument()
     await expect(canvas.queryByRole('button', { name: /gør til start|make start/i })).toBeNull()
+  },
+}
+
+// ---- Roles and items, edited in the panel like scenes and connections ----
+
+const rolesGroup = /^(roller|roles)$/i
+const itemsGroup = /^(ting|items)$/i
+const scenesGroup = /^(scener|scenes)$/i
+// The first "name" box is the role's own: its attributes have a "name" box too, further down.
+const roleName = async (canvas: ReturnType<typeof within>) => (await canvas.findAllByLabelText(/^(navn|name)$/i))[0]
+const idField = (canvas: ReturnType<typeof within>) => canvas.getByLabelText(/id \(bruges af regler\)|id \(used by rules\)/i)
+
+/** Runs a step that asks "are you sure?" and answers yes. */
+async function sayingYes(step: () => Promise<void>) {
+  const original = window.confirm
+  window.confirm = () => true
+  try { await step() } finally { window.confirm = original }
+}
+
+const thiefWithAKey = async (api: ReturnType<typeof useApi>, plan: Blueprint) => {
+  await api.setCharacters(plan.id, [{ id: 'thief', name: 'Thief' }, { id: 'priest', name: 'Priest' }])
+  await api.setItems(plan.id, [{ id: 'key', name: 'Key', start: [{ character: 'thief', count: 2 }] }])
+}
+
+/** "+" on the Roles group makes a role and opens it with the cursor in its name; what is typed shows in the outline. */
+export const AddingARoleFromTheOutline: Story = {
+  args: noArgs,
+  render: () => <Page />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const roles = await outlineGroup(canvas, rolesGroup)
+    await userEvent.click(canvas.getByRole('button', { name: /^(ny rolle|new role)$/i }))
+
+    const name = await roleName(canvas)
+    await expect(name).toHaveFocus()
+    await userEvent.type(name, 'Thief')
+
+    await expect(await roles.findByRole('button', { name: /^thief$/i })).toBeInTheDocument()
+    await expect(canvas.getByRole('heading', { name: 'Thief' })).toBeInTheDocument()
+  },
+}
+
+/** A role's start scene is chosen in its panel, and the outline then shows the role under that scene. It saves itself. */
+export const EditingARoleInThePanel: Story = {
+  args: noArgs,
+  render: () => <Page prepare={async (api, plan) => { await api.setCharacters(plan.id, [{ id: 'thief', name: 'Thief' }]) }} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const roles = await outlineGroup(canvas, rolesGroup)
+    await userEvent.click(roles.getByRole('button', { name: /^thief$/i }))
+
+    await userEvent.selectOptions(canvas.getByLabelText(/starter i|starts in/i), 'The garden gate')
+    const scenes = within(canvas.getByRole('region', { name: scenesGroup }))
+    await userEvent.click(scenes.getByRole('button', { name: /(fold|unfold).*the garden gate|the garden gate.*(fold|ud)/i }))
+    await expect(scenes.getByRole('button', { name: /^thief$/i })).toBeInTheDocument() // now under the scene it starts in
+
+    await userEvent.click(canvas.getByRole('button', { name: /^(gem|save)$/i }))
+    await expect(await canvas.findByText(/^(gemt|saved)$/i)).toBeInTheDocument()
+  },
+}
+
+/** Changing a role's id keeps the panel on that role and carries the new id into the items that start with it. */
+export const ChangingARolesIdCarriesOver: Story = {
+  args: noArgs,
+  render: () => <Page prepare={thiefWithAKey} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const roles = await outlineGroup(canvas, rolesGroup)
+    await userEvent.click(roles.getByRole('button', { name: /^thief$/i }))
+
+    await userEvent.clear(idField(canvas))
+    await userEvent.type(idField(canvas), 'robber{Enter}')
+    await expect(canvas.getByRole('heading', { name: 'Thief' })).toBeInTheDocument() // still the same role
+    await expect(idField(canvas)).toHaveValue('robber')
+
+    const items = within(canvas.getByRole('region', { name: itemsGroup }))
+    await userEvent.click(items.getByRole('button', { name: /^key$/i }))
+    await expect(canvas.getByLabelText(/^(sted|place)$/i)).toHaveValue('character:robber')
+  },
+}
+
+/** An id that is taken is not kept: it says so, and leaving the box puts the old id back. */
+export const ADuplicateIdIsNotKept: Story = {
+  args: noArgs,
+  render: () => <Page prepare={thiefWithAKey} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const roles = await outlineGroup(canvas, rolesGroup)
+    await userEvent.click(roles.getByRole('button', { name: /^thief$/i }))
+
+    await userEvent.clear(idField(canvas))
+    await userEvent.type(idField(canvas), 'priest')
+    await expect(canvas.getByText(/en anden har allerede dette id|another one already has this id/i)).toBeInTheDocument()
+    await userEvent.tab()
+
+    await expect(idField(canvas)).toHaveValue('thief')
+    await expect(canvas.queryByText(/allerede dette id|already has this id/i)).toBeNull()
+  },
+}
+
+/** Deleting a role removes it, and the places where items started with it, instead of leaving them pointing at nothing. */
+export const DeletingARoleRemovesItsPlaces: Story = {
+  args: noArgs,
+  render: () => <Page prepare={thiefWithAKey} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const roles = await outlineGroup(canvas, rolesGroup)
+    await userEvent.click(roles.getByRole('button', { name: /^thief$/i }))
+    await sayingYes(() => userEvent.click(canvas.getByRole('button', { name: /slet rollen|delete this role/i })))
+
+    await waitForGone(() => roles.queryByRole('button', { name: /^thief$/i }))
+    const items = within(canvas.getByRole('region', { name: itemsGroup }))
+    await userEvent.click(items.getByRole('button', { name: /^key$/i }))
+    await expect(canvas.getByText(/ikke placeret|not placed/i)).toBeInTheDocument()
+  },
+}
+
+/** A role's items hang under it in the Roles group, even when the role starts in no scene. */
+export const ARoleListsTheItemsItCarries: Story = {
+  args: noArgs,
+  render: () => <Page prepare={thiefWithAKey} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const roles = await outlineGroup(canvas, rolesGroup)
+    await expect(roles.queryByRole('button', { name: /key/i })).toBeNull() // folded
+
+    await userEvent.click(roles.getByRole('button', { name: /(fold|unfold).*thief|thief.*(fold|ud)/i }))
+
+    await expect(roles.getByRole('button', { name: /key.*×2/i })).toBeInTheDocument()
+    await expect(roles.getAllByRole('button', { name: /^priest$/i })).toHaveLength(1) // the priest carries nothing: no fold button
+  },
+}
+
+/** "+" on the Items group makes an item; it is given a place in its panel, and the outline shows it under that scene. */
+export const AddingAnItemAndPlacingIt: Story = {
+  args: noArgs,
+  render: () => <Page />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await outlineGroup(canvas, itemsGroup)
+    await userEvent.click(canvas.getByRole('button', { name: /^(ny ting|new item)$/i }))
+
+    const name = (await canvas.findAllByLabelText(/^(navn|name)$/i))[0]
+    await expect(name).toHaveFocus()
+    await userEvent.type(name, 'Rope')
+    await userEvent.click(canvas.getByRole('button', { name: /tilføj et startsted|add a starting place/i }))
+
+    const scenes = within(canvas.getByRole('region', { name: scenesGroup }))
+    await userEvent.click(scenes.getByRole('button', { name: /(fold|unfold).*the garden gate|the garden gate.*(fold|ud)/i }))
+    await expect(scenes.getByRole('button', { name: /^rope$/i })).toBeInTheDocument() // on the floor of the first scene
+  },
+}
+
+/** Deleting a scene also unplaces the roles and items that started in it, so nothing refers to a scene that is gone. */
+export const DeletingASceneUnplacesRolesAndItems: Story = {
+  args: noArgs,
+  render: () => (
+    <Page prepare={async (api, plan) => {
+      await api.setCharacters(plan.id, [{ id: 'thief', name: 'Thief', startScene: plan.scenes[1].id }])
+      await api.setItems(plan.id, [{ id: 'key', name: 'Key', start: [{ scene: plan.scenes[1].id, count: 1 }] }])
+    }} />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: /^scene the shed$/i }))
+    await sayingYes(() => userEvent.click(canvas.getByRole('button', { name: /slet scenen|delete this scene/i })))
+    await waitForGone(() => canvas.queryByRole('button', { name: /^scene the shed$/i }))
+
+    const roles = await outlineGroup(canvas, rolesGroup)
+    await userEvent.click(roles.getByRole('button', { name: /^thief$/i }))
+    await expect(canvas.getByLabelText(/starter i|starts in/i)).toHaveValue('') // starts nowhere now
+
+    const items = within(canvas.getByRole('region', { name: itemsGroup }))
+    await userEvent.click(items.getByRole('button', { name: /^key$/i }))
+    await expect(canvas.getByText(/ikke placeret|not placed/i)).toBeInTheDocument()
   },
 }

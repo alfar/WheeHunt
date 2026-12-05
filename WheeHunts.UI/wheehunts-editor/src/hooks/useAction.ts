@@ -19,5 +19,8 @@ export function useAction() {
     }
   }, [])
 
-  return { run, busy, error }
+  /** Forgets the last error, for a page that shows it somewhere that can be closed and opened again. */
+  const reset = useCallback(() => setError(null), [])
+
+  return { run, busy, error, reset }
 }

@@ -3,7 +3,8 @@ import type { Connection } from '../../api/types'
 import { useT } from '../../i18n/I18n'
 import { edgeEnds, layoutScenes, nodeHeight, nodeWidth, type Point } from './layout'
 
-export type Selection = { kind: 'scene' | 'connection'; id: string }
+/** What is shown in detail next to the graph. The picture itself only marks scenes and connections. */
+export type Selection = { kind: 'scene' | 'connection' | 'role' | 'item'; id: string }
 
 interface Props {
   scenes: { id: string; title: string }[]

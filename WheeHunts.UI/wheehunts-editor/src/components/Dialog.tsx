@@ -1,0 +1,59 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useT } from '../i18n/I18n'
+
+interface Props {
+  open: boolean
+  /** Asked for by Escape, by a click outside the box and by the close button. The page decides whether to close. */
+  onClose: () => void
+  title: string
+  children: ReactNode
+}
+
+/**
+ * A modal dialog on the browser's own `<dialog>`: while it is open the rest of the page cannot be reached, focus
+ * moves into it and goes back to where it was when it closes, and Escape asks to close it. Its content is only
+ * rendered while it is open, so a form inside starts empty every time.
+ */
+export function Dialog({ open, onClose, title, children }: Props) {
+  const t = useT()
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+
+  useEffect(() => {
+    const dialog = ref.current
+    if (!dialog) return
+    if (open && !dialog.open) dialog.showModal()
+    if (!open && dialog.open) dialog.close()
+  }, [open])
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      // Escape: let the page decide, instead of the browser closing the box by itself. The browser's own request
+      // to close ("cancel") only comes from real key presses, so the key is also handled here.
+      onCancel={(e) => { e.preventDefault(); onClose() }}
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onClose() } }}
+      // The box has no padding of its own, so a click on the dialog itself is a click on the dim area around the content.
+      onClick={(e) => { if (e.target === ref.current) onClose() }}
+      className="w-[min(32rem,calc(100vw-2rem))] rounded-lg bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-900/50"
+    >
+      {open && (
+        <div className="flex flex-col gap-4 p-6">
+          <div className="flex items-start justify-between gap-4">
+            <h2 id={titleId} className="text-lg font-semibold text-slate-900">{title}</h2>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t('common.close')}
+              className="-mr-2 -mt-1 rounded-md px-2 py-1 text-slate-500 hover:bg-slate-100 focus:outline-2 focus:outline-teal-600"
+            >
+              ✕
+            </button>
+          </div>
+          {children}
+        </div>
+      )}
+    </dialog>
+  )
+}

@@ -66,8 +66,7 @@ export function SceneEditor({ draft, onChange, error }: Props) {
       </div>
 
       <div>
-        <SectionTitle>{t('scene.setupBlocks')}</SectionTitle>
-        <p className="mb-3 text-sm text-slate-500">{t('scene.setupBlocks.help')}</p>
+        <SectionTitle help={t('scene.setupBlocks.help')}>{t('scene.setupBlocks')}</SectionTitle>
         <BlockListEditor
           items={draft.setupBlocks}
           onChange={(setupBlocks) => set({ setupBlocks })}

@@ -64,6 +64,53 @@ export const HuntWithGame: Story = {
   ),
 }
 
+/** Roles and items are chosen in the outline and edited in the panel next to the graph, and what is typed shows in the outline at once. */
+export const RolesAndItemsAreEditedInThePanel: Story = {
+  parameters: { mockApi: { delay: 0 } },
+  render: () => <WithPlan>{(plan) => <PlanWithRoleAndItem blueprintId={plan.id} />}</WithPlan>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: /oversigt|outline/i }))
+    const group = (name: RegExp) => within(canvas.getByRole('region', { name }))
+
+    await userEvent.click(group(/^(roller|roles)$/i).getByRole('button', { name: /^priest$/i }))
+    const name = canvas.getAllByLabelText(/^(navn|name)$/i)[0] // the role's own: its attributes have a name too
+    await expect(name).toHaveValue('Priest')
+    await userEvent.type(name, 'ess')
+    await expect(group(/^(roller|roles)$/i).getByRole('button', { name: /^priestess$/i })).toBeInTheDocument()
+
+    await userEvent.click(group(/^(ting|items)$/i).getByRole('button', { name: /^rope$/i }))
+    await expect(canvas.getByRole('heading', { name: 'Rope' })).toBeInTheDocument()
+    await userEvent.type(canvas.getAllByLabelText(/^(navn|name)$/i)[0], 's')
+    await expect(group(/^(ting|items)$/i).getByRole('button', { name: /^ropes$/i })).toBeInTheDocument()
+  },
+}
+
+/** There are no Roles or Items sections lower on the page: they live in the outline and the panel. */
+export const NoRolesOrItemsSectionsOnThePage: Story = {
+  parameters: { mockApi: { delay: 0 } },
+  render: () => <WithPlan>{(plan) => <PlanWithRoleAndItem blueprintId={plan.id} />}</WithPlan>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await canvas.findByRole('button', { name: /oversigt|outline/i })
+    await expect(canvas.queryByRole('heading', { name: /^(roller|roles)$/i })).toBeNull()
+    await expect(canvas.queryByRole('heading', { name: /^(ting|items)$/i })).toBeNull()
+  },
+}
+
+function PlanWithRoleAndItem({ blueprintId }: { blueprintId: string }) {
+  const api = useApi()
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    void (async () => {
+      await api.setCharacters(blueprintId, [{ id: 'priest', name: 'Priest' }])
+      await api.setItems(blueprintId, [{ id: 'rope', name: 'Rope' }])
+      setReady(true)
+    })()
+  }, [api, blueprintId])
+  return ready ? <PlanPage blueprintId={blueprintId} /> : <Loading />
+}
+
 /** A plan with a picture slot: the hunt asks for a photo, takes one, and then says everything is ready. */
 export const HuntTakesAPhotoForASlot: Story = {
   parameters: { mockApi: { delay: 0 } },

@@ -2,6 +2,7 @@ import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactN
 import { ApiError } from '../api/ApiError'
 import type { SaveStatus } from '../hooks/useAutosave'
 import { useT } from '../i18n/I18n'
+import { HelpIcon } from './HelpIcon'
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost'
 
@@ -51,10 +52,14 @@ export function Card({ children, className = '' }: { children: ReactNode; classN
   return <section className={`rounded-lg border border-slate-200 bg-white p-4 shadow-sm ${className}`}>{children}</section>
 }
 
-export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
+/** A section heading. `help` is the explanation of the section: it hides behind a "?" next to the title until asked for. */
+export function SectionTitle({ children, action, help }: { children: ReactNode; action?: ReactNode; help?: ReactNode }) {
   return (
     <div className="mb-3 flex items-center justify-between gap-2">
-      <h2 className="text-lg font-semibold text-slate-900">{children}</h2>
+      <div className="flex items-center gap-2">
+        <h2 className="text-lg font-semibold text-slate-900">{children}</h2>
+        {help && <HelpIcon topic={typeof children === 'string' ? children : undefined}>{help}</HelpIcon>}
+      </div>
       {action}
     </div>
   )

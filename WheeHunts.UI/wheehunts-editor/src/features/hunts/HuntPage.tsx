@@ -43,8 +43,7 @@ export function HuntPage({ huntId }: { huntId: string }) {
       </div>
 
       <div>
-        <SectionTitle>{t('hunt.slots')}</SectionTitle>
-        <p className="mb-3 text-sm text-slate-600">{t('hunt.slotsHelp')}</p>
+        <SectionTitle help={t('hunt.slotsHelp')}>{t('hunt.slots')}</SectionTitle>
         <HuntSlots
           slots={data.slots}
           photoUrl={(id) => api.mediaUrl(id, 'thumb')}
@@ -102,17 +101,25 @@ export function HuntPage({ huntId }: { huntId: string }) {
       </div>
 
       <div>
-        <SectionTitle action={<Link to={`/hunts/${huntId}/print`} className="rounded-md bg-teal-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-800">{t('common.open')}</Link>}>{t('hunt.print')}</SectionTitle>
-        <p className="text-sm text-slate-600">{t('hunt.printHelp')}</p>
+        <SectionTitle
+          help={t('hunt.printHelp')}
+          action={<Link to={`/hunts/${huntId}/print`} className="rounded-md bg-teal-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-800">{t('common.open')}</Link>}
+        >
+          {t('hunt.print')}
+        </SectionTitle>
       </div>
 
       <div>
-        <SectionTitle action={
-          <Button disabled={action.busy} onClick={() => void action.run(async () => { await api.syncEntryPoints(huntId); hunt.reload() })}>
-            {t('hunt.sync')}
-          </Button>
-        }>{t('hunt.cards')}</SectionTitle>
-        <p className="mb-3 text-sm text-slate-600">{t('hunt.cardsHelp')}</p>
+        <SectionTitle
+          help={t('hunt.cardsHelp')}
+          action={
+            <Button disabled={action.busy} onClick={() => void action.run(async () => { await api.syncEntryPoints(huntId); hunt.reload() })}>
+              {t('hunt.sync')}
+            </Button>
+          }
+        >
+          {t('hunt.cards')}
+        </SectionTitle>
         <Card className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
