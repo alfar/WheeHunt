@@ -61,9 +61,14 @@ export const morseLampBlock: BlockView = {
   content: { prompt: 'The lamp is trying to tell you something.', unitMs: 300, units: [1, 1, 1, 1, 1, 3, 3, 1, 3, 1, 3, 3, 1, 1, 1, 1, 1] },
 }
 
-/** A container with blocks in its areas. A box has the area `default`, columns have `left` and `right`. */
-export const boxBlock = (style: 'plain' | 'card' | 'machine', title: string | null, children: BlockView[], id = 'box-1'): BlockView => ({
-  id, type: 'box', interactive: false, solved: false, content: { title, style }, children: { default: children },
+/**
+ * A container with blocks in its areas. A box has the areas `default` and `output` (the server sends `output` empty
+ * when nothing in it is visible), columns have `left` and `right`.
+ */
+export const boxBlock = (
+  style: 'plain' | 'card' | 'machine', title: string | null, children: BlockView[], id = 'box-1', output: BlockView[] = [],
+): BlockView => ({
+  id, type: 'box', interactive: false, solved: false, content: { title, style }, children: { default: children, output },
 })
 
 export const columnsBlock = (left: BlockView[], right: BlockView[], id = 'columns-1'): BlockView => ({

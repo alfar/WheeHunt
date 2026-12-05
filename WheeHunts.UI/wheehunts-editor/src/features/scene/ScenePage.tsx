@@ -1,13 +1,15 @@
 import { useRef } from 'react'
 import { useApi } from '../../api/ApiContext'
 import { ApiError } from '../../api/ApiError'
-import type { Scene } from '../../api/types'
+import type { Blueprint, Scene } from '../../api/types'
 import { ConfirmButton, ErrorBanner, Loading, SaveBar } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
 import { useAutosave } from '../../hooks/useAutosave'
 import { useLoad } from '../../hooks/useLoad'
 import { useT } from '../../i18n/I18n'
 import { Link, navigate } from '../../router'
+import { flagNames } from '../rules/conditions'
+import { planRefs } from '../rules/refs'
 import { SceneEditor, toDraft, type SceneDraft } from './SceneEditor'
 
 /** Both block lists report errors as `$[n]`, so say which list a failed save was about. */
@@ -36,12 +38,12 @@ export function ScenePage({ blueprintId, sceneId }: { blueprintId: string; scene
   return (
     <>
       <Link to={`/plans/${blueprintId}`} className="text-sm text-teal-700 hover:underline">← {loaded.data.title}</Link>
-      <SceneForm key={scene.id} blueprintId={blueprintId} scene={scene} />
+      <SceneForm key={scene.id} blueprintId={blueprintId} scene={scene} plan={loaded.data} />
     </>
   )
 }
 
-function SceneForm({ blueprintId, scene }: { blueprintId: string; scene: Scene }) {
+function SceneForm({ blueprintId, scene, plan }: { blueprintId: string; scene: Scene; plan: Blueprint }) {
   const api = useApi()
   const t = useT()
   const remove = useAction()
@@ -65,6 +67,10 @@ function SceneForm({ blueprintId, scene }: { blueprintId: string; scene: Scene }
     }
   })
 
+  // What a condition can point at. This scene's blocks come from the draft, so a puzzle added a moment ago is already listed.
+  const refs = planRefs({ ...plan, scenes: plan.scenes.map((s) => (s.id === scene.id ? { ...s, title: value.title, blocks: value.blocks } : s)) })
+  const flags = flagNames(plan.rules, plan.connections.map((c) => c.unlockWhen))
+
   return (
     <div className="mt-2 flex flex-col gap-4">
       <div className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-4 border-b border-slate-200 bg-slate-50/95 px-4 py-3 backdrop-blur">
@@ -72,7 +78,7 @@ function SceneForm({ blueprintId, scene }: { blueprintId: string; scene: Scene }
         <SaveBar status={status} onSave={() => void saveNow()} />
       </div>
 
-      <SceneEditor draft={value} onChange={update} error={error} />
+      <SceneEditor draft={value} onChange={update} error={error} refs={refs} flags={flags} />
 
       <div className="border-t border-slate-200 pt-4">
         {remove.error && <ErrorBanner error={remove.error} />}

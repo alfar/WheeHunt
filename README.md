@@ -51,7 +51,7 @@ A parent (signed in) authors a plan, turns it into a hunt, and starts a game. Ki
 
 ```
 # Author the content (each call replaces the whole document and is validated; errors name the path)
-PUT  /api/blueprints/{id}/scenes/{sceneId}/blocks    [ {id, type, config, visibleWhen?, children?}, ... ]   types: text, image, hint-card, morse-lamp (display); code-word, sequence-memory, wire-cut, colour-match (interactive); box, columns, divider (layout; box and columns hold `children` by area, at most 3 levels, 50 blocks in all); current-character, character-picker, inventory, room-items (status: show the game for the phone, no settings)
+PUT  /api/blueprints/{id}/scenes/{sceneId}/blocks    [ {id, type, config, visibleWhen?, children?}, ... ]   types: text, image, hint-card, morse-lamp (display); code-word, sequence-memory, wire-cut, colour-match (interactive); box, columns, divider (layout; box and columns hold `children` by area, at most 6 levels, 50 blocks in all; a box has areas `default` and `output`); current-character, character-picker, inventory, room-items (status: show the game for the phone, no settings)
 PUT  /api/blueprints/{id}/scenes/{sceneId}/setup-blocks   [ {id, section, type, config}, ... ]   for the parent only; section: setup | runbook | reset; types: text, image
 POST /api/blueprints/{id}/scenes/{sceneId}/recipes   { recipeId, language? }      copies a catalogue recipe into the scene's setup blocks
 PUT  /api/blueprints/{id}/characters                 [ {id, name, attributes?, startScene?}, ... ]

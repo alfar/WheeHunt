@@ -4,9 +4,9 @@ import { Button, Field, Select, TextArea, TextInput } from '../../components/ui'
 import { useT, type MessageKey } from '../../i18n/I18n'
 import {
   conditionKinds, isComplete, newCondition, readCondition, writeCondition,
-  type ConditionDraft, type ConditionKind, type SimpleCondition,
+  type ConditionDraft, type ConditionKind, type ItemPlace, type SimpleCondition,
 } from './conditions'
-import { ItemPicker, PuzzlePicker, ScenePicker } from './pickers'
+import { ItemPicker, PuzzlePicker, RolePicker, ScenePicker } from './pickers'
 import type { PlanRefs } from './refs'
 
 interface Props {
@@ -25,6 +25,8 @@ const kindLabels: Record<ConditionKind, MessageKey> = {
   hasItem: 'cond.kind.hasItem',
   flag: 'cond.kind.flag',
   previousScene: 'cond.kind.previousScene',
+  roleAt: 'cond.kind.roleAt',
+  isRole: 'cond.kind.isRole',
 }
 
 /**
@@ -167,15 +169,32 @@ function PartFields({ part, refs, flags, onChange }: { part: SimpleCondition; re
       return <PuzzlePicker value={part.puzzle} onChange={(puzzle) => onChange({ kind: 'puzzleSolved', puzzle })} refs={refs} />
     case 'hasItem':
       return (
-        <div className="grid gap-2 sm:grid-cols-[1fr_8rem]">
-          <ItemPicker value={part.item} onChange={(item) => onChange({ ...part, item })} refs={refs} />
-          <TextInput
-            label={t('cond.count')}
-            type="number"
-            min={1}
-            value={part.count}
-            onChange={(e) => onChange({ ...part, count: Math.max(1, Math.floor(Number(e.target.value)) || 1) })}
-          />
+        <div className="flex flex-col gap-2">
+          <div className="grid gap-2 sm:grid-cols-[1fr_8rem]">
+            <ItemPicker value={part.item} onChange={(item) => onChange({ ...part, item })} refs={refs} />
+            <TextInput
+              label={t('cond.count')}
+              type="number"
+              min={1}
+              value={part.count}
+              onChange={(e) => onChange({ ...part, count: Math.max(1, Math.floor(Number(e.target.value)) || 1) })}
+            />
+          </div>
+          <Select
+            label={t('cond.item.where')}
+            value={part.at}
+            onChange={(e) => {
+              const at = e.target.value as ItemPlace
+              onChange({ ...part, at, scene: at === 'scene' ? part.scene : undefined })
+            }}
+          >
+            <option value="me">{t('cond.item.me')}</option>
+            <option value="here">{t('cond.item.here')}</option>
+            <option value="scene">{t('cond.item.scene')}</option>
+          </Select>
+          {part.at === 'scene' && (
+            <ScenePicker label={t('cond.item.sceneLabel')} value={part.scene} onChange={(scene) => onChange({ ...part, scene })} refs={refs} />
+          )}
         </div>
       )
     case 'flag':
@@ -203,5 +222,24 @@ function PartFields({ part, refs, flags, onChange }: { part: SimpleCondition; re
       )
     case 'previousScene':
       return <ScenePicker label={t('cond.previousScene')} value={part.scene} onChange={(scene) => onChange({ kind: 'previousScene', scene })} refs={refs} />
+    case 'roleAt':
+      return (
+        <div className="flex flex-col gap-2">
+          <RolePicker
+            label={t('cond.roleAt.role')}
+            value={part.role}
+            onChange={(role) => onChange({ ...part, role })}
+            refs={refs}
+            anyLabel={t(part.current ? 'cond.roleAt.me' : 'cond.roleAt.other')}
+          />
+          <ScenePicker label={t('cond.roleAt.scene')} value={part.scene} onChange={(scene) => onChange({ ...part, scene })} refs={refs} anyLabel={t('cond.roleAt.here')} />
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input type="checkbox" className="mt-1 h-4 w-4" checked={part.current} onChange={(e) => onChange({ ...part, current: e.target.checked })} />
+            <span>{t('cond.roleAt.current')}</span>
+          </label>
+        </div>
+      )
+    case 'isRole':
+      return <RolePicker label={t('cond.isRole.role')} value={part.role} onChange={(role) => onChange({ kind: 'isRole', role })} refs={refs} />
   }
 }

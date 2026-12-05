@@ -78,7 +78,7 @@ public static class BlockParser
     public const int MaxBlocksPerScene = 50;
 
     /// <summary>The most levels of containers: a top-level block is level 1, a block inside it level 2.</summary>
-    public const int MaxDepth = 3;
+    public const int MaxDepth = 6;
 
     public static IReadOnlyList<ContentBlock> Parse(string json)
     {

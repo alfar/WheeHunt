@@ -125,6 +125,49 @@
       "expect": { "fired": [], "blocked": ["cd"] }
     },
     {
+      "name": "isCharacter: holds for that role only",
+      "ruleSet": { "interactions": [ { "id": "thief-only", "on": { "type": "sceneOpened", "scene": "hall" },
+        "when": { "type": "isCharacter", "character": "thief" },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "psst" } ] } ] },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T12:00:00+00:00", "character": "priest", "scene": "hall" },
+      "expect": { "fired": [], "blocked": ["thief-only"] }
+    },
+    {
+      "name": "isCharacter: fires for the named role",
+      "ruleSet": { "interactions": [ { "id": "thief-only", "on": { "type": "sceneOpened", "scene": "hall" },
+        "when": { "type": "isCharacter", "character": "thief" },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "psst" } ] } ] },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T12:00:00+00:00", "character": "thief", "scene": "hall" },
+      "expect": { "fired": ["thief-only"] }
+    },
+    {
+      "name": "characterAt current: a named role that is somewhere else but is not the acting one is blocked",
+      "ruleSet": { "interactions": [ { "id": "me-too", "on": { "type": "sceneOpened", "scene": "hall" },
+        "when": { "type": "characterAt", "character": "thief", "current": true },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "x" } ] } ] },
+      "state": { "characterScenes": { "thief": "hall" } },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T12:00:00+00:00", "character": "priest", "scene": "hall" },
+      "expect": { "fired": [], "blocked": ["me-too"] }
+    },
+    {
+      "name": "characterAt current: the acting role is the named one and is in the scene",
+      "ruleSet": { "interactions": [ { "id": "me-too", "on": { "type": "sceneOpened", "scene": "hall" },
+        "when": { "type": "characterAt", "character": "thief", "current": true },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "x" } ] } ] },
+      "state": { "characterScenes": { "thief": "hall" } },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T12:00:00+00:00", "character": "thief", "scene": "hall" },
+      "expect": { "fired": ["me-too"] }
+    },
+    {
+      "name": "characterAt current without a role: the acting role must be in the named scene",
+      "ruleSet": { "interactions": [ { "id": "i-am-in-cellar", "on": { "type": "sceneOpened", "scene": "hall" },
+        "when": { "type": "characterAt", "scene": "cellar", "current": true },
+        "effects": [ { "type": "reveal", "kind": "text", "content": "x" } ] } ] },
+      "state": { "characterScenes": { "priest": "hall" } },
+      "event": { "type": "sceneOpened", "now": "2026-12-24T12:00:00+00:00", "character": "priest", "scene": "hall" },
+      "expect": { "fired": [], "blocked": ["i-am-in-cellar"] }
+    },
+    {
       "name": "a condition needing a character is blocked on a time event",
       "ruleSet": { "interactions": [ { "id": "needs-char", "on": { "type": "timeEvent", "name": "tick" },
         "when": { "type": "hasItem", "item": "key" },

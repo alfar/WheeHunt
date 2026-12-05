@@ -25,7 +25,9 @@ internal abstract class LayoutBlock : IBlockType
 
 /// <summary>
 /// A box around other blocks, with an optional title. The <c>machine</c> style is the grey box with a slit from
-/// which a reward slides out (design.md, theme). One area: <c>default</c>.
+/// which a reward slides out (design.md, theme). Two areas: <c>default</c> (the content) and <c>output</c> (what the
+/// box hands out, such as a receipt). The style decides where the output is drawn, and the player draws it only when
+/// something in it is visible.
 /// </summary>
 internal sealed class BoxBlock : LayoutBlock
 {
@@ -33,7 +35,7 @@ internal sealed class BoxBlock : LayoutBlock
 
     public override string Id => "box";
 
-    public override IReadOnlyList<string> Areas { get; } = ["default"];
+    public override IReadOnlyList<string> Areas { get; } = ["default", "output"];
 
     public override void ValidateConfig(JsonElement config, string path)
     {

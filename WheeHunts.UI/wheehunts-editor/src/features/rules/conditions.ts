@@ -6,13 +6,23 @@ import type { Condition } from '../../api/types'
  */
 export type SimpleCondition =
   | { kind: 'puzzleSolved'; puzzle?: string }
-  | { kind: 'hasItem'; item?: string; count: number }
+  | { kind: 'hasItem'; item?: string; count: number; at: ItemPlace; scene?: string }
   | { kind: 'flag'; name: string; set: boolean }
   | { kind: 'previousScene'; scene?: string }
+  /**
+   * A role is at a scene (`characterAt`). No role means "another role than the one playing", or, with `current`, the
+   * one playing. No scene means the scene being shown. `current` also requires the named role to be the one playing.
+   */
+  | { kind: 'roleAt'; role?: string; scene?: string; current: boolean }
+  /** The one playing has this role (`isCharacter`). */
+  | { kind: 'isRole'; role?: string }
+
+/** Where an item is looked for: with the current role, on the floor of the current scene, or on the floor of a chosen scene. */
+export type ItemPlace = 'me' | 'here' | 'scene'
 
 export type ConditionKind = SimpleCondition['kind']
 
-export const conditionKinds: ConditionKind[] = ['puzzleSolved', 'hasItem', 'flag', 'previousScene']
+export const conditionKinds: ConditionKind[] = ['puzzleSolved', 'hasItem', 'flag', 'previousScene', 'roleAt', 'isRole']
 
 export interface ConditionDraft {
   /** With more than one part: whether all of them or any one of them must hold. */
@@ -23,9 +33,11 @@ export interface ConditionDraft {
 export const newCondition = (kind: ConditionKind): SimpleCondition => {
   switch (kind) {
     case 'puzzleSolved': return { kind }
-    case 'hasItem': return { kind, count: 1 }
+    case 'hasItem': return { kind, count: 1, at: 'me' }
     case 'flag': return { kind, name: '', set: true }
     case 'previousScene': return { kind }
+    case 'roleAt': return { kind, current: false }
+    case 'isRole': return { kind }
   }
 }
 
@@ -36,6 +48,14 @@ const isObject = (value: unknown): value is Obj => typeof value === 'object' && 
 const hasOnly = (value: Obj, keys: string[]) => Object.keys(value).every((k) => keys.includes(k))
 
 const isEq = (value: Obj) => value.op === undefined || value.op === 'eq'
+
+/** The holder of an item condition as a place, or null for a holder the builder does not offer (a named role). */
+function readPlace(by: unknown): { at: ItemPlace; scene?: string } | null {
+  if (by === undefined || by === 'currentCharacter') return { at: 'me' }
+  if (by === 'currentScene') return { at: 'here' }
+  if (isObject(by) && typeof by.scene === 'string' && hasOnly(by, ['scene'])) return { at: 'scene', scene: by.scene }
+  return null
+}
 
 /** One condition as a simple part, or null when it is not one of the simple kinds (or has anything extra on it). */
 function readPart(condition: unknown): SimpleCondition | null {
@@ -53,13 +73,29 @@ function readPart(condition: unknown): SimpleCondition | null {
     }
   }
 
-  if (condition.type === 'hasItem' && typeof condition.item === 'string' && hasOnly(condition, ['type', 'item', 'count'])) {
+  if (condition.type === 'hasItem' && typeof condition.item === 'string' && hasOnly(condition, ['type', 'item', 'count', 'by'])) {
     const count = condition.count === undefined ? 1 : condition.count
-    if (typeof count === 'number' && Number.isInteger(count) && count >= 1) return { kind: 'hasItem', item: condition.item, count }
+    const place = readPlace(condition.by)
+    if (typeof count === 'number' && Number.isInteger(count) && count >= 1 && place) {
+      return { kind: 'hasItem', item: condition.item, count, ...place }
+    }
   }
 
   if (condition.type === 'previousScene' && typeof condition.scene === 'string' && hasOnly(condition, ['type', 'scene'])) {
     return { kind: 'previousScene', scene: condition.scene }
+  }
+
+  if (
+    condition.type === 'characterAt' && hasOnly(condition, ['type', 'character', 'scene', 'current'])
+    && (condition.character === undefined || typeof condition.character === 'string')
+    && (condition.scene === undefined || typeof condition.scene === 'string')
+    && (condition.current === undefined || typeof condition.current === 'boolean')
+  ) {
+    return { kind: 'roleAt', role: condition.character, scene: condition.scene, current: condition.current === true }
+  }
+
+  if (condition.type === 'isCharacter' && typeof condition.character === 'string' && hasOnly(condition, ['type', 'character'])) {
+    return { kind: 'isRole', role: condition.character }
   }
 
   return null
@@ -84,21 +120,37 @@ export function readCondition(condition: Condition | null | undefined): Conditio
 export function isComplete(part: SimpleCondition): boolean {
   switch (part.kind) {
     case 'puzzleSolved': return !!part.puzzle
-    case 'hasItem': return !!part.item
+    case 'hasItem': return !!part.item && (part.at !== 'scene' || !!part.scene)
     case 'flag': return part.name.trim() !== ''
     case 'previousScene': return !!part.scene
+    case 'roleAt': return true
+    case 'isRole': return !!part.role
   }
 }
 
 function writePart(part: SimpleCondition): Condition {
   switch (part.kind) {
     case 'puzzleSolved': return { type: 'state', ref: { scope: 'puzzle', id: part.puzzle, name: 'solved' }, value: true }
-    case 'hasItem': return part.count > 1 ? { type: 'hasItem', item: part.item, count: part.count } : { type: 'hasItem', item: part.item }
+    case 'hasItem': {
+      const condition: Condition = { type: 'hasItem', item: part.item }
+      if (part.count > 1) condition.count = part.count
+      if (part.at === 'here') condition.by = 'currentScene'
+      if (part.at === 'scene') condition.by = { scene: part.scene }
+      return condition
+    }
     case 'flag':
       return part.set
         ? { type: 'state', ref: { scope: 'hunt', name: part.name.trim() }, value: true }
         : { type: 'state', ref: { scope: 'hunt', name: part.name.trim() }, op: 'ne', value: true }
     case 'previousScene': return { type: 'previousScene', scene: part.scene }
+    case 'roleAt': {
+      const condition: Condition = { type: 'characterAt' }
+      if (part.role) condition.character = part.role
+      if (part.scene) condition.scene = part.scene
+      if (part.current) condition.current = true
+      return condition
+    }
+    case 'isRole': return { type: 'isCharacter', character: part.role }
   }
 }
 

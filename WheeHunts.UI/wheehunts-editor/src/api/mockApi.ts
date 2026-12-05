@@ -18,7 +18,7 @@ export interface MockApiOptions {
 
 /** The condition types the server knows (RuleParser), so the mock can refuse an unknown one like the real server does. */
 const knownConditions = [
-  'all', 'any', 'not', 'state', 'hasItem', 'characterAttribute', 'previousScene', 'characterAt', 'dateWindow', 'elapsed', 'secretPresented',
+  'all', 'any', 'not', 'state', 'hasItem', 'characterAttribute', 'previousScene', 'characterAt', 'isCharacter', 'dateWindow', 'elapsed', 'secretPresented',
 ]
 
 const id = () => crypto.randomUUID()

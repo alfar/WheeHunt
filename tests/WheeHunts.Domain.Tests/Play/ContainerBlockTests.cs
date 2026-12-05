@@ -66,23 +66,57 @@ public class ContainerBlockTests
         Assert.All(blocks, b => Assert.All(b.Children.Values, area => Assert.Empty(area)));
     }
 
-    [Fact]
-    public void Three_levels_are_allowed()
+    /// <summary>Boxes b1..b{boxes}, each inside the previous one, with a text block "t" in the last: "t" is level boxes + 1.</summary>
+    private static string Chain(int boxes)
     {
-        // a is level 1, b level 2, t level 3.
-        var blocks = BlockParser.Parse($"[ {Box("a", Box("b", Text("t")))} ]");
+        var inner = Text("t");
+        for (var i = boxes; i >= 1; i--)
+        {
+            inner = Box($"b{i}", inner);
+        }
 
-        Assert.Equal(["a", "b", "t"], blocks.Flatten().Select(b => b.Id));
+        return $"[ {inner} ]";
     }
 
     [Fact]
-    public void A_fourth_level_is_rejected_with_the_path_of_the_area()
+    public void The_deepest_level_that_is_allowed_is_accepted()
     {
-        // t would be level 4: the area of c (level 3) may not hold anything.
-        var e = Rejected($"[ {Box("a", Box("b", Box("c", Text("t"))))} ]");
+        var blocks = BlockParser.Parse(Chain(BlockParser.MaxDepth - 1)); // the text is at level MaxDepth
+
+        Assert.Equal(BlockParser.MaxDepth, blocks.Flatten().Count());
+        Assert.Equal("t", blocks.Flatten().Last().Id);
+    }
+
+    [Fact]
+    public void One_level_too_deep_is_rejected_with_the_path_of_the_area()
+    {
+        // The text would be one level past the limit: the area of the last box (level MaxDepth) may not hold anything.
+        var e = Rejected(Chain(BlockParser.MaxDepth));
+
+        var path = "$[0]" + string.Concat(Enumerable.Repeat(".children.default[0]", BlockParser.MaxDepth - 1)) + ".children.default";
+        Assert.Equal("rules.invalid-value", e.Code);
+        Assert.Equal(path, e.Path);
+    }
+
+    [Fact]
+    public void A_box_has_a_content_area_and_an_output_area()
+    {
+        var blocks = BlockParser.Parse($$"""
+            [ { "id": "m", "type": "box", "config": { "style": "machine" }, "children": {
+                "default": [ {{Text("in")}} ], "output": [ {{Text("receipt")}} ] } } ]
+            """);
+
+        Assert.Equal(["m", "in", "receipt"], blocks.Flatten().Select(b => b.Id));
+        Assert.Equal(["receipt"], blocks[0].Children["output"].Select(b => b.Id));
+    }
+
+    [Fact]
+    public void Columns_have_no_output_area()
+    {
+        var e = Rejected("""[ { "id": "a", "type": "columns", "config": {}, "children": { "output": [] } } ]""");
 
         Assert.Equal("rules.invalid-value", e.Code);
-        Assert.Equal("$[0].children.default[0].children.default[0].children.default", e.Path);
+        Assert.Equal("$[0].children.output", e.Path);
     }
 
     [Fact]
@@ -248,6 +282,23 @@ public class ContainerBlockTests
 
         Assert.Equal(["outside"], view.Scene!.Blocks.Select(b => b.Id));
         Assert.DoesNotContain("inside", System.Text.Json.JsonSerializer.Serialize(view)); // not even its id leaves the server
+    }
+
+    [Fact]
+    public void An_output_area_with_nothing_visible_is_sent_empty_and_a_hidden_receipt_never_leaves_the_server()
+    {
+        var (session, device, _) = Playing($$"""
+            [ { "id": "machine", "type": "box", "config": { "style": "machine" }, "children": {
+                "default": [ {{Text("in")}} ],
+                "output": [ { "id": "receipt", "type": "text", "config": { "text": "x" }, "visibleWhen": {{OpenWhen}} } ] } } ]
+            """);
+
+        var view = session.View(device, T0);
+
+        var machine = view.Scene!.Blocks.Single();
+        Assert.Equal(["in"], machine.Children["default"].Select(b => b.Id));
+        Assert.Empty(machine.Children["output"]);
+        Assert.DoesNotContain("receipt", System.Text.Json.JsonSerializer.Serialize(view));
     }
 
     [Fact]

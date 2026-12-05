@@ -79,9 +79,13 @@ public sealed record PreviousSceneCondition(string Scene) : Condition;
 
 /// <summary>
 /// A Character is at a Scene (the current Scene by default). A null character means "any Character other
-/// than the current one".
+/// than the current one". With <see cref="Current"/> the Character must also be the one acting: a null character
+/// then means the acting Character itself ("I am at that Scene").
 /// </summary>
-public sealed record CharacterAtCondition(string? Character, string? Scene) : Condition;
+public sealed record CharacterAtCondition(string? Character, string? Scene, bool Current = false) : Condition;
+
+/// <summary>The acting Character (the one whose phone asks, or who caused the event) is this one.</summary>
+public sealed record IsCharacterCondition(string Character) : Condition;
 
 public sealed record DateWindowCondition(DateTimeOffset? NotBefore, DateTimeOffset? NotAfter) : Condition;
 

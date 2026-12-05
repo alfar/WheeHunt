@@ -2,7 +2,7 @@ import type { Block } from '../../api/types'
 import { findBlockType } from './blockTypes'
 
 /** The server allows this many levels of containers (BlockParser.MaxDepth): a top-level block is level 1. */
-export const maxDepth = 3
+export const maxDepth = 6
 
 /** A place a block can be moved to: the top level, or one area of a container. */
 export interface Destination {

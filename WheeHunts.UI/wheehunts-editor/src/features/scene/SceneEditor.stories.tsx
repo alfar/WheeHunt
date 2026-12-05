@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { ApiError } from '../../api/ApiError'
+import type { MessageKey } from '../../i18n/I18n'
+import type { PlanRefs } from '../rules/refs'
 import { SceneEditor, type SceneDraft } from './SceneEditor'
 
 const meta = { title: 'Scene/SceneEditor', component: SceneEditor } satisfies Meta<typeof SceneEditor>
@@ -27,15 +29,98 @@ const draft: SceneDraft = {
 }
 
 /** Edits are kept in the story so you can type, reorder and delete blocks. */
-function Stateful({ initial, error }: { initial: SceneDraft; error?: ApiError | null }) {
+function Stateful({ initial, error, refs }: { initial: SceneDraft; error?: ApiError | null; refs?: PlanRefs }) {
   const [value, setValue] = useState(initial)
-  return <SceneEditor draft={value} onChange={setValue} error={error} />
+  return (
+    <>
+      <SceneEditor draft={value} onChange={setValue} error={error} refs={refs} flags={['gate-open']} />
+      <pre data-testid="saved" hidden>{JSON.stringify(value.blocks)}</pre>
+    </>
+  )
+}
+
+const refs: PlanRefs = {
+  scenes: [{ id: 'gate', title: 'The garden gate' }, { id: 'shed', title: 'The shed' }],
+  puzzles: [{ id: 'code-1', sceneId: 'gate', sceneTitle: 'The garden gate', typeLabel: 'block.type.code-word' as MessageKey, hint: 'The code?', type: 'code-word' }],
+  items: [{ id: 'key', name: 'Rusty key' }],
+  roles: [{ id: 'thief', name: 'The thief' }, { id: 'priest', name: 'The priest' }],
 }
 
 // The stories draw through `render`, so these args only satisfy the component's required props.
 const args = { draft, onChange: () => {} }
 
 export const Filled: Story = { args, render: () => <Stateful initial={draft} /> }
+
+/** Blocks that show only when something holds: one is open with its condition, the others are closed until asked. */
+export const ShowOnlyWhen: Story = {
+  args,
+  render: () => (
+    <Stateful
+      refs={refs}
+      initial={{
+        ...draft,
+        setupBlocks: [],
+        blocks: [
+          { id: 'text-a1', type: 'text', config: { text: 'Always here.', style: 'body' } },
+          {
+            id: 'text-b2',
+            type: 'text',
+            config: { text: 'You found the key!', style: 'body' },
+            visibleWhen: { type: 'hasItem', item: 'key', by: 'currentScene' },
+          },
+        ],
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const where = canvas.getByLabelText(/^(hvor|where)$/i)
+    await expect(where).toHaveValue('here')
+    await userEvent.selectOptions(where, 'scene')
+    // A scene is needed before the part is saved, so the condition is dropped until one is chosen.
+    await userEvent.selectOptions(canvas.getByLabelText(/^(scenen|the scene)$/i), 'shed')
+    await expect(JSON.parse(canvas.getByTestId('saved').textContent!)[1].visibleWhen).toEqual({
+      type: 'hasItem',
+      item: 'key',
+      by: { scene: 'shed' },
+    })
+  },
+}
+
+/** Role conditions: a block for one role only, and one that needs the thief to be both in this scene and the one playing. */
+export const ShowOnlyForARole: Story = {
+  args,
+  render: () => (
+    <Stateful
+      refs={refs}
+      initial={{
+        ...draft,
+        setupBlocks: [],
+        blocks: [
+          { id: 'text-a1', type: 'text', config: { text: 'For the priest.', style: 'body' }, visibleWhen: { type: 'isCharacter', character: 'priest' } },
+          {
+            id: 'text-b2',
+            type: 'text',
+            config: { text: 'The thief is here.', style: 'body' },
+            visibleWhen: { type: 'characterAt', character: 'thief' },
+          },
+        ],
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    // Ticking "must be the role being played" adds `current` to the thief condition and nothing else.
+    await userEvent.click(canvas.getByRole('checkbox', { name: /skal være den rolle, der spilles|must be the role being played/i }))
+    await expect(JSON.parse(canvas.getByTestId('saved').textContent!)[1].visibleWhen).toEqual({
+      type: 'characterAt',
+      character: 'thief',
+      current: true,
+    })
+    // The other block is a plain role condition, read back exactly as it was written.
+    await expect(JSON.parse(canvas.getByTestId('saved').textContent!)[0].visibleWhen).toEqual({ type: 'isCharacter', character: 'priest' })
+  },
+}
 
 export const Empty: Story = {
   args,

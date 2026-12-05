@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react'
 import type { ApiError } from '../../api/ApiError'
-import type { Block } from '../../api/types'
+import type { Block, Condition } from '../../api/types'
 import { Button, Card, ErrorBanner, Select } from '../../components/ui'
 import { useT } from '../../i18n/I18n'
 import { destinationKey, destinationsFor, maxDepth, moveBlock } from '../blocks/blockTree'
 import { blockTypes, findBlockType, newBlock } from '../blocks/blockTypes'
 import { ConfigForm } from '../blocks/ConfigForm'
+import { ConditionEditor } from '../rules/ConditionEditor'
+import type { PlanRefs } from '../rules/refs'
 
 /** What a scene's blocks and a scene's setup blocks have in common. */
 export interface BlockLike {
@@ -36,6 +38,13 @@ interface Props<T extends BlockLike> {
    * a block move into or out of a container wherever it sits.
    */
   tree?: { root: Block[]; onChange: (root: Block[]) => void }
+  /**
+   * Set for the player blocks (not setup blocks, which have no game state to test): what a condition can point at.
+   * Each block then gets a "Show only when" section. Containers pass it on to the lists inside them.
+   */
+  refs?: PlanRefs
+  /** Flag names the plan already uses, offered while typing one in a condition. */
+  flags?: string[]
 }
 
 /**
@@ -43,7 +52,7 @@ interface Props<T extends BlockLike> {
  * block shows one list per area, and so on down to the level the server allows.
  */
 export function BlockListEditor<T extends BlockLike>({
-  items, onChange, allowedTypes, create, extra, emptyText, error, path = '$', depth = 1, tree,
+  items, onChange, allowedTypes, create, extra, emptyText, error, path = '$', depth = 1, tree, refs, flags,
 }: Props<T>) {
   const t = useT()
 
@@ -112,6 +121,18 @@ export function BlockListEditor<T extends BlockLike>({
               <ConfigForm fields={info.fields} config={item.config} onChange={(config) => replace(index, { ...item, config })} />
             )}
 
+            {refs && (
+              <VisibleWhenEditor
+                condition={(item as BlockLike & { visibleWhen?: unknown }).visibleWhen as Condition | null | undefined}
+                refs={refs}
+                flags={flags}
+                onChange={(condition) => {
+                  const { visibleWhen: _removed, ...rest } = item as T & { visibleWhen?: unknown }
+                  replace(index, (condition ? { ...rest, visibleWhen: condition } : rest) as T)
+                }}
+              />
+            )}
+
             {info?.areas && tree && (
               depth >= maxDepth
                 ? <p className="text-sm text-slate-500">{t('block.area.maxDepth')}</p>
@@ -128,6 +149,8 @@ export function BlockListEditor<T extends BlockLike>({
                       path={`${path}[${index}].children.${area.name}`}
                       depth={depth + 1}
                       tree={tree}
+                      refs={refs}
+                      flags={flags}
                     />
                   </fieldset>
                 ))
@@ -144,6 +167,28 @@ export function BlockListEditor<T extends BlockLike>({
         ))}
       </div>
     </div>
+  )
+}
+
+/** The "Show only when" part of a block card: closed while there is no condition, open when there is one. */
+export function VisibleWhenEditor({ condition, refs, flags, onChange }: {
+  condition: Condition | null | undefined
+  refs: PlanRefs
+  flags?: string[]
+  onChange: (condition: Condition | null) => void
+}) {
+  const t = useT()
+  return (
+    <details open={!!condition} className="rounded-md border border-slate-200 p-2">
+      <summary className="cursor-pointer text-sm font-medium text-slate-700">
+        {t('block.showWhen')}
+        {condition && <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">{t('block.showWhen.set')}</span>}
+      </summary>
+      <div className="mt-2 flex flex-col gap-2">
+        <p className="text-xs text-slate-500">{t('block.showWhen.help')}</p>
+        <ConditionEditor label={t('block.showWhen')} value={condition} onChange={onChange} refs={refs} flags={flags} />
+      </div>
+    </details>
   )
 }
 

@@ -3,6 +3,7 @@ import type { Block, Scene, SceneInput, SceneMedium, SetupBlock, SetupSection } 
 import { Card, ErrorBanner, SectionTitle, Select, TextArea, TextInput } from '../../components/ui'
 import { useT } from '../../i18n/I18n'
 import { blockTypes, newBlock, setupBlockTypes } from '../blocks/blockTypes'
+import type { PlanRefs } from '../rules/refs'
 import { BlockListEditor } from './BlockListEditor'
 
 /** Everything about a scene that the editor changes. Saved with three calls (fields, blocks, setup blocks). */
@@ -33,10 +34,13 @@ interface Props {
   draft: SceneDraft
   onChange: (draft: SceneDraft) => void
   error?: ApiError | null
+  /** What a block's "Show only when" can point at. Without it blocks show no such section. */
+  refs?: PlanRefs
+  flags?: string[]
 }
 
 /** The pure form for one scene: no loading and no saving, so it is easy to try in Storybook. */
-export function SceneEditor({ draft, onChange, error }: Props) {
+export function SceneEditor({ draft, onChange, error, refs, flags }: Props) {
   const t = useT()
   const set = (patch: Partial<SceneDraft>) => onChange({ ...draft, ...patch })
   const orNull = (value: string) => (value === '' ? null : value)
@@ -62,6 +66,8 @@ export function SceneEditor({ draft, onChange, error }: Props) {
           create={newBlock}
           error={aboutSetup ? null : error}
           tree={{ root: draft.blocks, onChange: (blocks) => set({ blocks }) }}
+          refs={refs}
+          flags={flags}
         />
       </div>
 

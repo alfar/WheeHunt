@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { str, type BlockProps } from './types'
 
 const boxStyles: Record<string, string> = {
@@ -7,16 +8,38 @@ const boxStyles: Record<string, string> = {
   machine: 'gap-4 rounded-2xl bg-slate-300 p-4 pb-6 shadow-inner ring-1 ring-slate-400',
 }
 
-/** A box around other blocks, with an optional title. */
+/** Whether an area has anything to draw: the server sends an area whose blocks are all hidden as an empty list. */
+const hasContent = (area: ReactNode) => (Array.isArray(area) ? area.length > 0 : !!area)
+
+/**
+ * A box around other blocks, with an optional title. Its `output` area is drawn only when something in it is visible,
+ * and where depends on the style: below the content after a tear line (`plain`, `card`), or as a paper strip that
+ * slides out of the slit (`machine`).
+ */
 export function BoxBlock({ block, areas }: BlockProps) {
   const title = str(block.content, 'title')
   const style = str(block.content, 'style') ?? 'plain'
-  return (
-    <section className={`flex flex-col ${boxStyles[style] ?? boxStyles.plain}`}>
+  const output = hasContent(areas?.output) ? areas?.output : null
+  const box = (
+    <section className={`relative z-10 flex flex-col ${boxStyles[style] ?? boxStyles.plain}`}>
       {title && <h3 className="text-lg font-bold text-slate-800">{title}</h3>}
       {areas?.default}
       {style === 'machine' && <div aria-hidden="true" className="mx-auto mt-2 h-2 w-3/4 rounded-full bg-slate-700 shadow-inner" />}
+      {style !== 'machine' && output && (
+        <div data-testid="box-output" className="flex flex-col gap-3 border-t border-dashed border-slate-400 pt-3">{output}</div>
+      )}
     </section>
+  )
+  if (style !== 'machine' || !output) return box
+
+  // The paper comes out of the slit: narrower than the machine, tucked under its bottom edge and hanging below it.
+  return (
+    <div>
+      {box}
+      <div data-testid="box-output" className="mx-auto -mt-4 flex w-[70%] flex-col gap-3 rounded-b-md border border-t-0 border-slate-300 bg-white p-3 pt-6 shadow-md">
+        {output}
+      </div>
+    </div>
   )
 }
 

@@ -28,6 +28,35 @@ public class RuleParserTests
     }
 
     [Fact]
+    public void Parses_the_role_conditions()
+    {
+        var rules = RuleParser.ParseRuleSet(Wrap("""
+            { "id": "i1", "on": { "type": "sceneOpened" },
+              "when": { "type": "all", "of": [
+                { "type": "characterAt", "character": "thief", "scene": "hall", "current": true },
+                { "type": "characterAt", "scene": "hall" },
+                { "type": "isCharacter", "character": "priest" } ] } }
+            """));
+
+        var all = Assert.IsType<AllCondition>(Assert.Single(rules.Interactions).When);
+        Assert.Equal(new CharacterAtCondition("thief", "hall", true), all.Of[0]);
+        Assert.Equal(new CharacterAtCondition(null, "hall"), all.Of[1]);
+        Assert.Equal(new IsCharacterCondition("priest"), all.Of[2]);
+    }
+
+    [Theory]
+    [InlineData("""{ "type": "characterAt", "current": "yes" }""", "rules.invalid-value", "$.interactions[0].when.current")]
+    [InlineData("""{ "type": "isCharacter" }""", "rules.missing-property", "$.interactions[0].when.character")]
+    [InlineData("""{ "type": "isCharacter", "character": "a", "scene": "b" }""", "rules.unknown-property", "$.interactions[0].when.scene")]
+    public void Bad_role_conditions_are_reported_with_their_path(string when, string code, string path)
+    {
+        var e = Fails(Wrap($$"""{ "id": "i1", "on": { "type": "sceneOpened" }, "when": {{when}} }"""));
+
+        Assert.Equal(code, e.Code);
+        Assert.Equal(path, e.Path);
+    }
+
+    [Fact]
     public void Unknown_condition_type_reports_the_path_and_the_known_types()
     {
         var e = Fails(Wrap("""

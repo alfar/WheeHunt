@@ -136,6 +136,9 @@ public static class ConditionEvaluator
         CharacterAttributeCondition c => EvaluateAttribute(c, ctx),
         PreviousSceneCondition c => EvaluatePreviousScene(c, ctx),
         CharacterAtCondition c => EvaluateCharacterAt(c, ctx),
+        IsCharacterCondition c => Explanation.Leaf(
+            ctx.CharacterId == c.Character, "isCharacter",
+            $"the current character is {(ctx.CharacterId is null ? "nobody" : $"'{ctx.CharacterId}'")}; needs '{c.Character}'"),
         DateWindowCondition c => EvaluateDateWindow(c, ctx),
         ElapsedCondition c => EvaluateElapsed(c, ctx),
         SecretPresentedCondition c => Explanation.Leaf(
@@ -223,6 +226,18 @@ public static class ConditionEvaluator
     {
         var scene = c.Scene ?? ctx.CurrentScene;
         if (scene is null) return Explanation.Leaf(false, "characterAt", "cannot check who is here: no current scene");
+
+        if (c.Current)
+        {
+            if (ctx.CharacterId is null) return Explanation.Leaf(false, "characterAt", "cannot check the current character: there is none");
+            if (c.Character is not null && c.Character != ctx.CharacterId)
+            {
+                return Explanation.Leaf(false, "characterAt", $"the current character is '{ctx.CharacterId}', not '{c.Character}'");
+            }
+
+            var here = ctx.State.CharacterScenes.GetValueOrDefault(ctx.CharacterId);
+            return Explanation.Leaf(here == scene, "characterAt", $"the current character '{ctx.CharacterId}' is at {(here is null ? "nowhere" : $"'{here}'")}; needs '{scene}'");
+        }
 
         if (c.Character is not null)
         {

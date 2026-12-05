@@ -51,6 +51,35 @@ export const BoxInsideBox = meta.story({
     attemptChild: answerWithLater('wrong'),
   },
 })
+/** The slit hands out a receipt: a paper strip hanging out of the machine. */
+export const MachineWithReceipt = meta.story({
+  args: {
+    block: boxBlock('machine', null, [codeWordBlock(true)], 'box-3', [textBlock('Receipt: one rusty key.', 'body', 'receipt-1')]),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByTestId('box-output')).toHaveTextContent('Receipt: one rusty key.')
+  },
+})
+/** In the other styles the output sits below the content, after a dashed tear line. */
+export const CardWithOutput = meta.story({
+  args: { block: boxBlock('card', 'The vending box', [textBlock('Press the button.', 'body', 'bt3')], 'box-4', [textBlock('A coin drops out.', 'body', 'out-1')]) },
+})
+/** The server sends the output area empty while nothing in it is visible: no paper, no tear line. */
+export const MachineOutputNotVisibleYet = meta.story({
+  args: { block: boxBlock('machine', null, [codeWordBlock()], 'box-5', []), attemptChild: answerWithLater('wrong') },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByTestId('box-output')).not.toBeInTheDocument()
+  },
+})
+/** Six levels, the deepest the server allows, on a phone-width column: each level costs padding. */
+export const SixLevelsDeep = meta.story({
+  decorators: [(Story) => <div style={{ width: 360 }}><Story /></div>],
+  args: {
+    block: boxBlock('card', 'One', [boxBlock('card', 'Two', [boxBlock('card', 'Three', [boxBlock('card', 'Four', [
+      boxBlock('card', 'Five', [boxBlock('machine', null, [textBlock('Level six.', 'body', 'deep-t')], 'box-6', [textBlock('Receipt', 'body', 'deep-r')])], 'box-5'),
+    ], 'box-4')], 'box-3')], 'box-2')], 'box-1'),
+  },
+})
 export const EmptyBox = meta.story({ args: { block: boxBlock('plain', 'Nothing here yet', []) } })
 /** Two columns on a wide screen; on a phone they stack, left first. */
 export const Columns = meta.story({

@@ -145,7 +145,7 @@ export const blockTypes: BlockTypeInfo[] = [
     label: 'block.type.box',
     interactive: false,
     create: () => ({ style: 'plain' }),
-    areas: [{ name: 'default', label: 'block.area.default' }],
+    areas: [{ name: 'default', label: 'block.area.default' }, { name: 'output', label: 'block.area.output' }],
     fields: [
       { kind: 'text', name: 'title', label: 'block.title', maxLength: 100 },
       {

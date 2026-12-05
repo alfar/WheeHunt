@@ -48,6 +48,11 @@ export function ItemPicker({ label, value, onChange, refs, anyLabel }: PickerPro
   return <RefSelect label={label ?? t('pick.item')} value={value} onChange={onChange} options={refs.items.map((i) => ({ id: i.id, name: i.name || i.id }))} anyLabel={anyLabel} />
 }
 
+export function RolePicker({ label, value, onChange, refs, anyLabel }: PickerProps) {
+  const t = useT()
+  return <RefSelect label={label ?? t('pick.role')} value={value} onChange={onChange} options={refs.roles.map((r) => ({ id: r.id, name: r.name || r.id }))} anyLabel={anyLabel} />
+}
+
 interface PuzzlePickerProps extends PickerProps {
   /** Only these puzzles can be chosen (for example only code words). */
   only?: (puzzle: PuzzleRef) => boolean

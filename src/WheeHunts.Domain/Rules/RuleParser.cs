@@ -69,6 +69,17 @@ internal sealed class Obj
         return v.GetString();
     }
 
+    public bool OptionalBool(string name, bool fallback)
+    {
+        if (Get(name) is not { } v) return fallback;
+        if (v.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            throw new RuleParseException("rules.invalid-value", $"{Path}.{name}", "Expected true or false.");
+        }
+
+        return v.GetBoolean();
+    }
+
     public int? OptionalInt(string name, int min)
     {
         if (Get(name) is not { } v) return null;
@@ -259,11 +270,12 @@ public static class RuleParser
                 o.Get("by") is { } by ? ParseHolder(by, $"{path}.by") : Holder.CurrentCharacter),
             "characterAttribute" => new CharacterAttributeCondition(o.OptionalString("character"), o.String("attribute"), ParseOp(o), o.Required("value").Clone()),
             "previousScene" => new PreviousSceneCondition(o.String("scene")),
-            "characterAt" => new CharacterAtCondition(o.OptionalString("character"), o.OptionalString("scene")),
+            "characterAt" => new CharacterAtCondition(o.OptionalString("character"), o.OptionalString("scene"), o.OptionalBool("current", false)),
+            "isCharacter" => new IsCharacterCondition(o.String("character")),
             "dateWindow" => ParseDateWindow(o, path),
             "elapsed" => new ElapsedCondition(ParseStateRef(o.Object("ref")), o.Number("seconds", 0)),
             "secretPresented" => new SecretPresentedCondition(o.String("secret")),
-            _ => throw UnknownType(path, type, "all, any, not, state, hasItem, characterAttribute, previousScene, characterAt, dateWindow, elapsed, secretPresented"),
+            _ => throw UnknownType(path, type, "all, any, not, state, hasItem, characterAttribute, previousScene, characterAt, isCharacter, dateWindow, elapsed, secretPresented"),
         };
         o.Finish();
         return condition;
