@@ -67,6 +67,9 @@ builder.Services.AddOptions<RateLimiterOptions>().Configure<IConfiguration>((lim
 
 var app = builder.Build();
 
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 // Before the exception handler, so error responses are localised too.
 app.UseRequestLocalization(new RequestLocalizationOptions()
     .SetDefaultCulture(MessageCatalogue.DefaultLanguage)
@@ -92,12 +95,19 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
+// Each of these adds its own /api/... prefix. Do not wrap them in another "/api" group: that doubles it.
 app.MapAccessEndpoints();
 app.MapMediaEndpoints();
 app.MapBlueprintEndpoints();
 app.MapCatalogueEndpoints();
 app.MapHuntEndpoints();
 app.MapPlayEndpoints();
+
+// The player lives under /play and the editor at the root. Without these, /play/ and any unknown path below it
+// would fall through to the editor's index.html. A missing file such as /play/assets/x.js stays a 404.
+// No redirect from /play to /play/: routing ignores the trailing slash, so such a redirect loops.
+app.MapFallbackToFile("/play/{*path:nonfile}", "play/index.html");
+app.MapFallbackToFile("index.html");
 
 app.Run();
 

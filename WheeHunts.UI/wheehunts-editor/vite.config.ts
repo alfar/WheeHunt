@@ -18,6 +18,23 @@ export default defineConfig({
       '/api': 'http://localhost:5142'
     }
   },
+  build: {
+    outDir: path.resolve(dirname, '../../publish_site/wwwroot'),
+    emptyOutDir: true,
+    sourcemap: true,
+    // Split large vendor libraries into separate chunks to avoid a single huge bundle
+    chunkSizeWarningLimit: 600,
+    rollupOptions: {
+      output: {
+        manualChunks(id: string) {
+          if (id.includes('node_modules')) {
+            if (id.includes('react') || id.includes('react-dom')) return 'react-vendor';
+            return 'vendor';
+          }
+        }
+      }
+    }
+  },  
   test: {
     projects: [{
       extends: true,
