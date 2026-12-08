@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import type { AttemptResult } from '../api/types'
-import { useT, type MessageKey } from '../i18n/I18n'
+import { useT, type MessageKey } from './i18n/I18n'
 import { PuzzleCard } from './PuzzleCard'
-import { str, type BlockProps } from './types'
+import { str, type AttemptResult, type BlockProps } from './types'
 
 const wireColours: Record<string, { bar: string; name: MessageKey }> = {
   red: { bar: 'bg-red-600', name: 'colour.red' },

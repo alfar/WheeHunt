@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* The shared blocks sit outside this app's folder, so say where their classes are. */
+@source "../../wheehunts-blocks/src";
+
 body {
   margin: 0;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;

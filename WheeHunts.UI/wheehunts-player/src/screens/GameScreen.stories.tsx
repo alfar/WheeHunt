@@ -1,6 +1,7 @@
 import { expect } from 'storybook/test'
 import preview from '../../.storybook/preview'
-import { sampleView, textBlock } from '../fixtures'
+import { textBlock } from 'wheehunts-blocks/fixtures'
+import { sampleView } from '../fixtures'
 import { GameScreen } from './GameScreen'
 
 // The whole game screen from static data. It only renders a `PlayerView` and reports taps; to play a real game,

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { BlocksI18nProvider } from 'wheehunts-blocks'
 import { da } from './da'
 import { en } from './en'
 
@@ -49,7 +50,12 @@ export function I18nProvider({ children, locale: fixed }: { children: ReactNode;
     },
   }), [locale, setLocale])
 
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>
+  // The shared blocks (the scene preview) speak the editor's language too.
+  return (
+    <I18nContext.Provider value={value}>
+      <BlocksI18nProvider locale={locale}>{children}</BlocksI18nProvider>
+    </I18nContext.Provider>
+  )
 }
 
 export function useI18n(): I18nValue {

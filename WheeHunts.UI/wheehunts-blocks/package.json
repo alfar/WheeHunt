@@ -1,0 +1,11 @@
+{
+  "name": "wheehunts-blocks",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "The block components (what a phone draws for a scene), shared by the player and the editor's preview.",
+  "main": "src/index.ts",
+  "peerDependencies": {
+    "react": "^19.3.1"
+  }
+}

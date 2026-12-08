@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import type { AttemptResult } from '../api/types'
-import { useT, type MessageKey } from '../i18n/I18n'
+import { useT, type MessageKey } from './i18n/I18n'
 import { PuzzleCard } from './PuzzleCard'
-import { str, type BlockProps } from './types'
+import { str, type AttemptResult, type BlockProps } from './types'
 
 const channels: { id: 'r' | 'g' | 'b'; label: MessageKey }[] = [
   { id: 'r', label: 'colour.red' },

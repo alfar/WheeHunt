@@ -1,4 +1,4 @@
-import { useT } from '../i18n/I18n'
+import { useT } from './i18n/I18n'
 import { MediaImage, type ImageView } from './MediaImage'
 import { usePlayActions } from './PlayActions'
 import type { BlockProps } from './types'

@@ -15,7 +15,18 @@ export default defineConfig({
   // The player is served from /play on the same site as the editor, so its assets must be too. Without this the
   // built index.html points at /assets, which is the editor's folder. The /api calls stay absolute on purpose.
   base: '/play/',
+  resolve: {
+    // The shared blocks (../wheehunts-blocks) are plain source with no node_modules of their own. They are built as
+    // part of this app, and `dedupe` makes them use this app's one copy of React.
+    alias: [
+      { find: /^wheehunts-blocks$/, replacement: path.resolve(dirname, '../wheehunts-blocks/src/index.ts') },
+      { find: /^wheehunts-blocks\/fixtures$/, replacement: path.resolve(dirname, '../wheehunts-blocks/src/fixtures.ts') },
+    ],
+    dedupe: ['react', 'react-dom'],
+  },
   server: {
+    // The dev server may also serve the shared blocks, which sit outside this app's folder.
+    fs: { allow: [path.resolve(dirname, '..')] },
     // 5174 so it does not clash with the editor (5173). `host: true` listens on the network, so a phone on the
     // same wifi can open it. The phone only talks to this server; the proxy forwards /api to the .NET host.
     port: 5174,

@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import type { AttemptResult } from '../api/types'
-import { useT } from '../i18n/I18n'
+import { useT } from './i18n/I18n'
 import { PuzzleCard } from './PuzzleCard'
-import { str, type BlockProps } from './types'
+import { str, type AttemptResult, type BlockProps } from './types'
 
 export function CodeWordBlock({ block, onAttempt }: BlockProps) {
   const t = useT()

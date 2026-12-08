@@ -2,33 +2,15 @@
 // src/WheeHunts.Api/Contracts/PlayContracts.cs. A phone only ever sees what a block chooses to show:
 // no answers and no rules.
 
+// How a block and an attempt look is the blocks package's business (the editor's preview draws the same blocks).
+import type { AttemptResult, BlockView, ItemStack } from 'wheehunts-blocks'
+export type { AttemptResult, BlockView, ItemStack }
+
 export type SessionStatus = 'Active' | 'Ended'
 
 export interface CharacterView {
   id: string
   name: string
-}
-
-export interface ItemStack {
-  /** The id rules use. */
-  item: string
-  count: number
-  /** What the Blueprint defines for the item (the id stands in for the name when it defines nothing). */
-  name: string
-  description: string | null
-  /** A resolved picture, or null for none (no icon, or a slot the Hunt has no photo for). */
-  icon: { url?: string | null; sprite?: { columns: number; rows: number; index: number } } | null
-}
-
-/** A drawn block. `content` is whatever the block's puzzle type shows; its shape depends on `type`. */
-export interface BlockView {
-  id: string
-  type: string
-  interactive: boolean
-  solved: boolean
-  content: Record<string, unknown>
-  /** For a container (`box`, `columns`): the blocks this phone may see, by area. A hidden child is not here at all. */
-  children?: Record<string, BlockView[]>
 }
 
 export interface SceneView {
@@ -55,12 +37,6 @@ export interface PlayerView {
   inventory: ItemStack[]
   sceneItems: ItemStack[]
   journal: JournalEntry[]
-}
-
-/** "solved", "wrong" or "progress"; `feedback` is a stable code such as "wrong". */
-export interface AttemptResult {
-  status: 'solved' | 'wrong' | 'progress'
-  feedback: string | null
 }
 
 export interface ActionResponse {

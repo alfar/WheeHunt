@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import type { AttemptResult } from '../api/types'
-import { useT, type MessageKey } from '../i18n/I18n'
+import type { AttemptResult } from './types'
+import { useT, type MessageKey } from './i18n/I18n'
 
 const feedbackKeys: Record<string, MessageKey> = {
   wrong: 'puzzle.feedback.wrong',

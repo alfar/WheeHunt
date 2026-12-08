@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useT } from '../i18n/I18n'
+import { useT } from './i18n/I18n'
 import { str, type BlockProps } from './types'
 
 /**

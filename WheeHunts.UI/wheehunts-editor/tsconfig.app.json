@@ -16,11 +16,19 @@
     "noEmit": true,
     "jsx": "react-jsx",
 
+    /* The shared blocks have no node_modules, so their imports of React resolve to this app's copy. */
+    "paths": {
+      "wheehunts-blocks": ["../wheehunts-blocks/src/index.ts"],
+      "wheehunts-blocks/fixtures": ["../wheehunts-blocks/src/fixtures.ts"],
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"]
+    },
+
     /* Linting */
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src", "../wheehunts-blocks/src"]
 }

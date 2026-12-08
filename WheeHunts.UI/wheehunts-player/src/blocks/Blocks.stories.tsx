@@ -1,13 +1,12 @@
 import { expect, fn, userEvent, within } from 'storybook/test'
 import preview from '../../.storybook/preview'
 import type { AttemptResult } from '../api/types'
-import { PlayActionsContext } from './PlayActions'
+import { BlockRenderer, PlayActionsContext } from 'wheehunts-blocks'
 import {
   boxBlock, characterPickerBlock, coins, columnsBlock, currentCharacterBlock, dividerBlock, inventoryBlock, roomItemsBlock, rope,
   spriteTorch, undefinedItem, codeWordBlock, colourMatchBlock, colourMatchWithTargetBlock, emptySlotImageBlock, hintCardBlock, imageBlock, morseLampBlock, sequenceMemoryBlock,
   spriteImageBlock, textBlock, unknownBlock, wireCutBlock,
-} from '../fixtures'
-import { BlockRenderer } from './BlockRenderer'
+} from 'wheehunts-blocks/fixtures'
 
 // One story per block type, drawn from static data. No server and no engine: an interactive block gets a canned
 // answer you choose with the "nextResult" control, to see how the block reacts to each outcome.

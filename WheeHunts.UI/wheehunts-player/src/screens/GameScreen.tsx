@@ -1,8 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useState } from 'react'
 import type { AttemptResult, JournalEntry, PlayerView } from '../api/types'
-import { BlockRenderer } from '../blocks/BlockRenderer'
-import { PlayActionsContext } from '../blocks/PlayActions'
+import { BlockRenderer, PlayActionsContext } from 'wheehunts-blocks'
 import { useT } from '../i18n/I18n'
 
 export interface GameActions {

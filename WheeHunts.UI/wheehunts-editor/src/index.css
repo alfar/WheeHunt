@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* The shared blocks sit outside this app's folder, so say where their classes are. */
+@source "../../wheehunts-blocks/src";
+
 /* Printed documents: A4 with the printer's own margin removed, so the sizes in mm are the sizes on paper. */
 @page {
   size: A4;
