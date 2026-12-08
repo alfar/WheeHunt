@@ -29,11 +29,11 @@ const draft: SceneDraft = {
 }
 
 /** Edits are kept in the story so you can type, reorder and delete blocks. */
-function Stateful({ initial, error, refs }: { initial: SceneDraft; error?: ApiError | null; refs?: PlanRefs }) {
+function Stateful({ initial, error, refs, view = 'list' }: { initial: SceneDraft; error?: ApiError | null; refs?: PlanRefs; view?: 'preview' | 'list' }) {
   const [value, setValue] = useState(initial)
   return (
     <>
-      <SceneEditor draft={value} onChange={setValue} error={error} refs={refs} flags={['gate-open']} />
+      <SceneEditor draft={value} onChange={setValue} error={error} refs={refs} flags={['gate-open']} initialView={view} />
       <pre data-testid="saved" hidden>{JSON.stringify(value.blocks)}</pre>
     </>
   )
@@ -220,6 +220,77 @@ export const ServerRejectedANestedBlock: Story = {
     await expect(alert).toHaveTextContent('The answer cannot be empty.')
     await expect(within(canvasElement).getAllByRole('alert')).toHaveLength(1)
     await expect(within(alert.closest('section')!).queryByDisplayValue('sesam')).toBeInTheDocument()
+  },
+}
+
+/** The blocks drawn as the phone draws them. Nothing is selected yet, so the panel on the right says what to do. */
+export const Preview: Story = { args, render: () => <Stateful initial={draft} view="preview" refs={refs} /> }
+
+/** Clicking a block opens its settings on the right. The puzzle itself does not react: it is a picture. */
+export const ClickingABlockOpensItsSettings: Story = {
+  args,
+  render: () => <Stateful initial={draft} view="preview" refs={refs} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByDisplayValue('Find the red bucket.')).toBeNull()
+    await userEvent.click(canvas.getByText('Find the red bucket.'))
+    await expect(canvas.getByDisplayValue('Find the red bucket.')).toBeInTheDocument()
+
+    // A puzzle is picked the same way, and its answer (which the phone never sees) is in the settings.
+    await userEvent.click(canvas.getByText('The code?'))
+    await expect(canvas.getByDisplayValue('bucket')).toBeInTheDocument()
+  },
+}
+
+/** A picture the player would not see yet (a slot for a hunt photo, an upload not chosen) is drawn as a placeholder, so it can be clicked. */
+export const EmptyImagesAreStillClickable: Story = {
+  args,
+  render: () => (
+    <Stateful
+      view="preview"
+      initial={{
+        ...draft,
+        blocks: [
+          { id: 'i3', type: 'image', config: { image: { kind: 'slot', slot: 'screwdriver' }, alt: 'The screwdriver' } },
+          { id: 'i4', type: 'image', config: { image: { kind: 'asset', mediaId: '' }, alt: 'Not uploaded yet' } },
+        ],
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByAltText('Not uploaded yet'))
+    await expect(canvas.getByDisplayValue('Not uploaded yet')).toBeInTheDocument()
+    await userEvent.click(canvas.getByAltText('The screwdriver'))
+    await expect(canvas.getByDisplayValue('The screwdriver')).toBeInTheDocument()
+  },
+}
+
+/** A block in a container shows the container's settings above its own, so the container is easy to reach. */
+export const PickingABlockInColumnsAlsoShowsTheColumns: Story = {
+  args,
+  render: () => <Stateful initial={containerDraft} view="preview" refs={refs} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByText('On the left.'))
+    // One panel per level: the columns first (a button to pick it), then the text.
+    await userEvent.click(canvas.getByRole('button', { name: /^(to kolonner|two columns)$/i }))
+    await expect(canvas.queryByDisplayValue('On the left.')).toBeNull()
+    await expect(canvas.getByLabelText(/^(tilføj en blok til: venstre kolonne|add a block to: left column)$/i)).toBeInTheDocument()
+  },
+}
+
+/** Adding to an area of a container from its panel: the new block is drawn in the preview and picked. */
+export const AddingABlockToAColumn: Story = {
+  args,
+  render: () => <Stateful initial={containerDraft} view="preview" refs={refs} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByText('On the left.'))
+    await userEvent.click(canvas.getByRole('button', { name: /^(to kolonner|two columns)$/i }))
+    await userEvent.selectOptions(canvas.getByLabelText(/^(tilføj en blok til: venstre kolonne|add a block to: left column)$/i), 'divider')
+    const saved = JSON.parse(canvas.getByTestId('saved').textContent!)
+    await expect(saved[1].children.left.map((b: { type: string }) => b.type)).toEqual(['text', 'divider'])
   },
 }
 

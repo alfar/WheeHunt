@@ -88,3 +88,60 @@ export function moveBlock(root: Block[], blockId: string, to: Pick<Destination, 
   const rest = without(root)
   return to.parentId === null ? [...rest, moving] : insert(rest)
 }
+
+/** Where a block sits: in which list of which container (none at the top level), and at what index. */
+export interface Placement {
+  block: Block
+  parent: Block | null
+  /** The area of `parent` this block is in; null at the top level. */
+  area: string | null
+  index: number
+  siblings: Block[]
+}
+
+/** The blocks from the top level down to the block with this id, each with its place; null when there is no such block. */
+export function chainTo(root: Block[], blockId: string): Placement[] | null {
+  const search = (list: Block[], parent: Block | null, area: string | null): Placement[] | null => {
+    for (let index = 0; index < list.length; index++) {
+      const block = list[index]
+      const here: Placement = { block, parent, area, index, siblings: list }
+      if (block.id === blockId) return [here]
+      for (const [childArea, children] of Object.entries(block.children ?? {})) {
+        const rest = search(children, block, childArea)
+        if (rest) return [here, ...rest]
+      }
+    }
+    return null
+  }
+  return search(root, null, null)
+}
+
+const mapTree = (blocks: Block[], f: (list: Block[], owner: Block | null, area: string | null) => Block[], owner: Block | null = null, area: string | null = null): Block[] =>
+  f(blocks, owner, area).map((b) => (b.children
+    ? { ...b, children: Object.fromEntries(Object.entries(b.children).map(([a, list]) => [a, mapTree(list, f, b, a)])) }
+    : b))
+
+/** Replaces one block (found by id, at any depth). Returns a new tree. */
+export const updateBlock = (root: Block[], blockId: string, replace: (block: Block) => Block): Block[] =>
+  mapTree(root, (list) => list.map((b) => (b.id === blockId ? replace(b) : b)))
+
+/** Removes one block, and what it holds. Returns a new tree. */
+export const removeBlock = (root: Block[], blockId: string): Block[] =>
+  mapTree(root, (list) => list.filter((b) => b.id !== blockId))
+
+/** Moves a block one place earlier or later in its own list. Returns a new tree. */
+export const shiftBlock = (root: Block[], blockId: string, by: -1 | 1): Block[] =>
+  mapTree(root, (list) => {
+    const from = list.findIndex((b) => b.id === blockId)
+    const to = from + by
+    if (from < 0 || to < 0 || to >= list.length) return list
+    const next = [...list]
+    ;[next[from], next[to]] = [next[to], next[from]]
+    return next
+  })
+
+/** Adds a block at the end of the top level (`parentId` null) or of one area of a container. Returns a new tree. */
+export function addBlock(root: Block[], parentId: string | null, area: string, block: Block): Block[] {
+  if (parentId === null) return [...root, block]
+  return updateBlock(root, parentId, (parent) => ({ ...parent, children: { ...parent.children, [area]: [...(parent.children?.[area] ?? []), block] } }))
+}

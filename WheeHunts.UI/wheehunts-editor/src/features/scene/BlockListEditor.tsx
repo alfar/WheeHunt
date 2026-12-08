@@ -73,7 +73,6 @@ export function BlockListEditor<T extends BlockLike>({
 
       {items.map((item, index) => {
         const info = findBlockType(item.type)
-        const destinations = tree ? destinationsFor(tree.root, item.id) : []
         return (
           <Card key={item.id} className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
@@ -93,28 +92,7 @@ export function BlockListEditor<T extends BlockLike>({
 
             {extra?.(item, (next) => replace(index, next))}
 
-            {tree && destinations.length > 0 && (
-              <Select
-                label={t('block.moveTo')}
-                value=""
-                onChange={(e) => {
-                  const to = destinations.find((d) => destinationKey(d) === e.target.value)
-                  if (to) tree.onChange(moveBlock(tree.root, item.id, to))
-                }}
-              >
-                <option value="" />
-                {destinations.map((d) => (
-                  <option key={destinationKey(d)} value={destinationKey(d)}>
-                    {d.parent
-                      ? t('block.moveTo.in', {
-                        container: containerName(d.parent),
-                        area: t(findBlockType(d.parent.type)?.areas?.find((a) => a.name === d.area)?.label ?? 'block.area.default'),
-                      })
-                      : t('block.moveTo.top')}
-                  </option>
-                ))}
-              </Select>
-            )}
+            {tree && <MoveToSelect root={tree.root} block={item} onChange={tree.onChange} />}
 
             {!info && <p className="rounded bg-slate-50 p-2 text-sm text-slate-600">{t('block.unknown', { type: item.type })}</p>}
             {info && info.fields.length > 0 && (
@@ -189,6 +167,35 @@ export function VisibleWhenEditor({ condition, refs, flags, onChange }: {
         <ConditionEditor label={t('block.showWhen')} value={condition} onChange={onChange} refs={refs} flags={flags} />
       </div>
     </details>
+  )
+}
+
+/** "Move to": the other places in the scene a block may go (the top level, or an area of a container). Nothing when there is none. */
+export function MoveToSelect({ root, block, onChange }: { root: Block[]; block: Block; onChange: (root: Block[]) => void }) {
+  const t = useT()
+  const destinations = destinationsFor(root, block.id)
+  if (destinations.length === 0) return null
+  return (
+    <Select
+      label={t('block.moveTo')}
+      value=""
+      onChange={(e) => {
+        const to = destinations.find((d) => destinationKey(d) === e.target.value)
+        if (to) onChange(moveBlock(root, block.id, to))
+      }}
+    >
+      <option value="" />
+      {destinations.map((d) => (
+        <option key={destinationKey(d)} value={destinationKey(d)}>
+          {d.parent
+            ? t('block.moveTo.in', {
+              container: containerName(d.parent),
+              area: t(findBlockType(d.parent.type)?.areas?.find((a) => a.name === d.area)?.label ?? 'block.area.default'),
+            })
+            : t('block.moveTo.top')}
+        </option>
+      ))}
+    </Select>
   )
 }
 

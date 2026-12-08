@@ -36,6 +36,12 @@ export default defineConfig({
     // Split large vendor libraries into separate chunks to avoid a single huge bundle
     chunkSizeWarningLimit: 600,
     rollupOptions: {
+      // @tailwindcss/vite does not write a sourcemap for the CSS it generates. That only affects the CSS's own map
+      // (the generated classes have no source file anyway), so drop this one known warning and keep all others.
+      onLog(level, log, defaultHandler) {
+        if (log.code === 'SOURCEMAP_BROKEN' && log.plugin === '@tailwindcss/vite:generate:build') return
+        defaultHandler(level, log)
+      },
       output: {
         manualChunks(id: string) {
           if (id.includes('node_modules')) {

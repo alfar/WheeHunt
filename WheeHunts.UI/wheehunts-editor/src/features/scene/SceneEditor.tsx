@@ -1,10 +1,12 @@
+import { useState } from 'react'
 import type { ApiError } from '../../api/ApiError'
 import type { Block, Scene, SceneInput, SceneMedium, SetupBlock, SetupSection } from '../../api/types'
-import { Card, ErrorBanner, SectionTitle, Select, TextArea, TextInput } from '../../components/ui'
+import { Button, Card, ErrorBanner, SectionTitle, Select, TextArea, TextInput } from '../../components/ui'
 import { useT } from '../../i18n/I18n'
 import { blockTypes, newBlock, setupBlockTypes } from '../blocks/blockTypes'
 import type { PlanRefs } from '../rules/refs'
 import { BlockListEditor } from './BlockListEditor'
+import { SceneBlocksView } from './SceneBlocksView'
 
 /** Everything about a scene that the editor changes. Saved with three calls (fields, blocks, setup blocks). */
 export interface SceneDraft extends SceneInput {
@@ -37,11 +39,15 @@ interface Props {
   /** What a block's "Show only when" can point at. Without it blocks show no such section. */
   refs?: PlanRefs
   flags?: string[]
+  /** How the blocks start out: drawn as the phone draws them (default), or as a plain list of forms. */
+  initialView?: 'preview' | 'list'
 }
 
 /** The pure form for one scene: no loading and no saving, so it is easy to try in Storybook. */
-export function SceneEditor({ draft, onChange, error, refs, flags }: Props) {
+export function SceneEditor({ draft, onChange, error, refs, flags, initialView = 'preview' }: Props) {
   const t = useT()
+  // The scene's blocks are drawn as the phone draws them, to click; the list is the plain form, kept for when that is easier.
+  const [view, setView] = useState<'preview' | 'list'>(initialView)
   const set = (patch: Partial<SceneDraft>) => onChange({ ...draft, ...patch })
   const orNull = (value: string) => (value === '' ? null : value)
   const aboutSetup = error?.source === 'setup'
@@ -58,17 +64,40 @@ export function SceneEditor({ draft, onChange, error, refs, flags }: Props) {
       </Card>
 
       <div>
-        <SectionTitle>{t('scene.blocks')}</SectionTitle>
-        <BlockListEditor
-          items={draft.blocks}
-          onChange={(blocks) => set({ blocks })}
-          allowedTypes={playerTypes}
-          create={newBlock}
-          error={aboutSetup ? null : error}
-          tree={{ root: draft.blocks, onChange: (blocks) => set({ blocks }) }}
-          refs={refs}
-          flags={flags}
-        />
+        <SectionTitle
+          action={(
+            <div role="group" aria-label={t('scene.blocks')} className="flex gap-1">
+              {(['preview', 'list'] as const).map((mode) => (
+                <Button key={mode} variant={view === mode ? 'primary' : 'secondary'} aria-pressed={view === mode} onClick={() => setView(mode)}>
+                  {t(`scene.blocks.view.${mode}`)}
+                </Button>
+              ))}
+            </div>
+          )}
+        >
+          {t('scene.blocks')}
+        </SectionTitle>
+        {view === 'preview' ? (
+          <SceneBlocksView
+            blocks={draft.blocks}
+            onChange={(blocks) => set({ blocks })}
+            allowedTypes={playerTypes}
+            error={aboutSetup ? null : error}
+            refs={refs}
+            flags={flags}
+          />
+        ) : (
+          <BlockListEditor
+            items={draft.blocks}
+            onChange={(blocks) => set({ blocks })}
+            allowedTypes={playerTypes}
+            create={newBlock}
+            error={aboutSetup ? null : error}
+            tree={{ root: draft.blocks, onChange: (blocks) => set({ blocks }) }}
+            refs={refs}
+            flags={flags}
+          />
+        )}
       </div>
 
       <div>
