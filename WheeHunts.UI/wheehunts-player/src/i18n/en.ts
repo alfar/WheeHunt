@@ -46,6 +46,7 @@ export const en: Record<keyof typeof da, string> = {
   'puzzle.wire-cut': 'Wire ({colour}), cut',
   'puzzle.wire-cut-it': 'Cut the wire ({colour})',
   'puzzle.your-colour': 'Your colour',
+  'puzzle.target-colour': 'The colour to match',
 
   'colour.red': 'Red',
   'colour.green': 'Green',

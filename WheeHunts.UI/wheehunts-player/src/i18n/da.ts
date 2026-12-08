@@ -45,6 +45,7 @@ export const da = {
   'puzzle.wire-cut': 'Ledning ({colour}), klippet',
   'puzzle.wire-cut-it': 'Klip ledningen ({colour})',
   'puzzle.your-colour': 'Din farve',
+  'puzzle.target-colour': 'Farven der skal rammes',
 
   'colour.red': 'Rød',
   'colour.green': 'Grøn',

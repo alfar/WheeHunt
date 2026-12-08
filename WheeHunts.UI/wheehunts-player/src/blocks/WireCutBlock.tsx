@@ -35,7 +35,7 @@ export function WireCutBlock({ block, onAttempt }: BlockProps) {
       <ul className="flex flex-col gap-2">
         {wires.map((colour, index) => {
           const style = wireColours[colour] ?? wireColours.black
-          const isCut = cut.includes(index)
+          const isCut = solved || cut.includes(index) // a solved puzzle has every wire cut
           return (
             <li key={index}>
               <button

@@ -10,6 +10,8 @@ export type Field =
   | { kind: 'intList'; name: string; label: MessageKey; hint: MessageKey }
   | { kind: 'choiceList'; name: string; label: MessageKey; options: { value: string; label: MessageKey }[]; min: number; max: number }
   | { kind: 'colour'; name: string; label: MessageKey }
+  /** A yes/no option. Unchecked leaves the config, so the server's default (off) applies. */
+  | { kind: 'checkbox'; name: string; label: MessageKey; hint?: MessageKey }
 
 /**
  * What the editor knows about one block type: how to label it, what a new one starts as, and the fields of its form.
@@ -137,6 +139,7 @@ export const blockTypes: BlockTypeInfo[] = [
     fields: [
       { kind: 'colour', name: 'target', label: 'block.colour.target' },
       { kind: 'number', name: 'tolerance', label: 'block.colour.tolerance', min: 0, max: 441 },
+      { kind: 'checkbox', name: 'showTarget', label: 'block.colour.showTarget', hint: 'block.colour.showTarget.hint' },
       prompt,
     ],
   },

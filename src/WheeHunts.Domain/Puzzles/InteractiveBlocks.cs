@@ -168,7 +168,7 @@ internal sealed class WireCut : IBlockType
 /// <summary>
 /// Mix a colour (red, green, blue) to match a target the players find in the real world (a swatch, an
 /// object). The check is tolerant: the distance between the colours must be within the tolerance. The
-/// target never leaves the server, and a miss says only "wrong", because a "closer / further" answer would
+/// target stays on the server unless the author opts in to <c>showTarget</c> (see <see cref="View"/>), and a miss says only "wrong", because a "closer / further" answer would
 /// let someone find the colour by trial.
 /// </summary>
 internal sealed partial class ColourMatch : IBlockType
@@ -193,14 +193,31 @@ internal sealed partial class ColourMatch : IBlockType
             throw new RuleParseException("rules.invalid-value", $"{path}.tolerance", $"Expected a number from 0 to {MaxDistance:0}.");
         }
 
+        o.OptionalBool("showTarget", false);
         ConfigChecks.OptionalText(o, "prompt", 500);
         o.Finish();
     }
 
-    public JsonObject View(JsonElement config, BlockStatus status) => new()
+    /// <summary>
+    /// The target colour stays out of the view unless the author set <c>showTarget</c>. Then the phone draws it
+    /// next to the player's mix (a printed colour never looks like the one on a screen), but as a one-pixel image
+    /// (<c>targetImage</c>, a data URI), never as a colour code. That keeps the value out of the payload and the
+    /// page source; it is not secrecy, because anyone can read a pixel, and the tolerant check still answers only "wrong".
+    /// </summary>
+    public JsonObject View(JsonElement config, BlockStatus status)
     {
-        ["prompt"] = config.TryGetProperty("prompt", out var prompt) ? prompt.GetString() : null,
-    };
+        var view = new JsonObject
+        {
+            ["prompt"] = config.TryGetProperty("prompt", out var prompt) ? prompt.GetString() : null,
+        };
+        if (config.TryGetProperty("showTarget", out var show) && show.ValueKind == JsonValueKind.True)
+        {
+            var target = config.GetProperty("target").GetString()!;
+            view["targetImage"] = SinglePixelPng.DataUri(Hex(target, 1), Hex(target, 3), Hex(target, 5));
+        }
+
+        return view;
+    }
 
     public AttemptResult Attempt(JsonElement config, JsonElement input, BlockStatus status)
     {

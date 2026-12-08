@@ -332,6 +332,43 @@ public class ColourMatchTests
         Assert.DoesNotContain("target", view);
     }
 
+    [Fact]
+    public void The_target_is_shown_only_as_a_one_pixel_image_when_the_author_asks()
+    {
+        var config = """{ "target": "#336699", "showTarget": true }""";
+
+        var view = PuzzleHelpers.Type("colour-match").View(J(config), PuzzleHelpers.Fresh);
+
+        var uri = view["targetImage"]!.GetValue<string>();
+        Assert.StartsWith("data:image/png;base64,", uri);
+        var png = Convert.FromBase64String(uri["data:image/png;base64,".Length..]);
+        Assert.Equal([0x89, (byte)'P', (byte)'N', (byte)'G'], png[..4]);
+        var json = view.ToJsonString();
+        Assert.DoesNotContain("336699", json); // never the colour code
+        Assert.DoesNotContain("\"target\"", json);
+    }
+
+    [Fact]
+    public void The_png_decodes_to_the_target_colour()
+    {
+        var png = SinglePixelPng.Build(51, 102, 153);
+
+        // IHDR is 1 x 1 RGB; the one IDAT inflates to filter 0 plus the pixel.
+        Assert.Equal([0, 0, 0, 1, 0, 0, 0, 1, 8, 2], png[16..26]);
+        var start = System.Text.Encoding.ASCII.GetString(png).IndexOf("IDAT", StringComparison.Ordinal) + 4;
+        var length = (png[start - 8] << 24) | (png[start - 7] << 16) | (png[start - 6] << 8) | png[start - 5];
+        using var inflated = new System.IO.Compression.ZLibStream(new MemoryStream(png, start, length), System.IO.Compression.CompressionMode.Decompress);
+        var pixel = new MemoryStream();
+        inflated.CopyTo(pixel);
+        Assert.Equal([0, 51, 102, 153], pixel.ToArray());
+    }
+
+    [Theory]
+    [InlineData("""{ "target": "#336699", "showTarget": false }""")]
+    [InlineData("""{ "target": "#336699" }""")]
+    public void The_target_image_is_absent_unless_asked_for(string config) =>
+        Assert.False(PuzzleHelpers.Type("colour-match").View(J(config), PuzzleHelpers.Fresh).ContainsKey("targetImage"));
+
     [Theory]
     [InlineData("""{ "r": 1, "g": 2 }""")]
     [InlineData("""{ "r": 1, "g": 2, "b": 256 }""")]
@@ -351,6 +388,7 @@ public class ColourMatchTests
     [InlineData("""{ "target": "#336699", "tolerance": -1 }""")]
     [InlineData("""{ "target": "#336699", "tolerance": 500 }""")]
     [InlineData("""{ "target": "#336699", "tolerance": "high" }""")]
+    [InlineData("""{ "target": "#336699", "showTarget": "yes" }""")]
     [InlineData("""{ }""")]
     public void Invalid_configs_are_rejected(string config) =>
         Assert.StartsWith("rules.", PuzzleHelpers.ConfigError("colour-match", config));

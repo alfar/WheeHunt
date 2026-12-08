@@ -75,6 +75,16 @@ function FieldInput({ field, value, set }: { field: Field; value: unknown; set: 
           {(id) => <input id={id} type="color" value={typeof value === 'string' ? value : '#000000'} onChange={(e) => set(e.target.value)} className="h-10 w-20" />}
         </FormField>
       )
+    case 'checkbox':
+      return (
+        <label className="flex items-start gap-2 text-sm text-slate-700">
+          <input type="checkbox" className="mt-0.5 h-4 w-4" checked={value === true} onChange={(e) => set(e.target.checked ? true : undefined)} />
+          <span>
+            {t(field.label)}
+            {field.hint && <span className="block text-xs text-slate-500">{t(field.hint)}</span>}
+          </span>
+        </label>
+      )
     case 'intList':
       return <IntListInput label={t(field.label)} hint={t(field.hint)} value={Array.isArray(value) ? (value as number[]) : []} onChange={set} />
     case 'choiceList': {

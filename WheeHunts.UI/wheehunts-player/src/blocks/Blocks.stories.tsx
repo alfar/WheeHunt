@@ -4,7 +4,7 @@ import type { AttemptResult } from '../api/types'
 import { PlayActionsContext } from './PlayActions'
 import {
   boxBlock, characterPickerBlock, coins, columnsBlock, currentCharacterBlock, dividerBlock, inventoryBlock, roomItemsBlock, rope,
-  spriteTorch, undefinedItem, codeWordBlock, colourMatchBlock, emptySlotImageBlock, hintCardBlock, imageBlock, morseLampBlock, sequenceMemoryBlock,
+  spriteTorch, undefinedItem, codeWordBlock, colourMatchBlock, colourMatchWithTargetBlock, emptySlotImageBlock, hintCardBlock, imageBlock, morseLampBlock, sequenceMemoryBlock,
   spriteImageBlock, textBlock, unknownBlock, wireCutBlock,
 } from '../fixtures'
 import { BlockRenderer } from './BlockRenderer'
@@ -153,7 +153,7 @@ export const CodeWordAlwaysSolved = meta.story({ args: { block: codeWordBlock(),
 /** The server could not be reached (the attempt resolves with null): the block just lets you try again. */
 export const CodeWordOffline = meta.story({ args: { block: codeWordBlock(), onAttempt: noAttempt } })
 
-/** A reload after solving: the view says it is solved, so there is no form. */
+/** A reload after solving: the view says it is solved, so the form stays but is disabled, with a check mark. */
 export const CodeWordAlreadySolved = meta.story({ args: { block: codeWordBlock(true) } })
 
 /** Round 3 of 5: the pads flash the three-step sequence, then you tap it back. This one says "next round". */
@@ -171,4 +171,12 @@ export const WireCut = meta.story({ args: { block: wireCutBlock([0, 1]), onAttem
 export const WireCutSolved = meta.story({ args: { block: wireCutBlock([0, 1, 2], true) } })
 
 export const ColourMatch = meta.story({ args: { block: colourMatchBlock(), onAttempt: answerWith('wrong') } })
-export const ColourMatchSolved = meta.story({ args: { block: colourMatchBlock(true) } })
+/** The author turned on "show the target": the colour field is split, target on the left and your mix on the right. */
+export const ColourMatchWithTarget = meta.story({
+  args: { block: colourMatchWithTargetBlock(), onAttempt: answerWith('wrong') },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByTestId('target-colour')).toBeInTheDocument()
+  },
+})
+
+export const ColourMatchSolved =meta.story({ args: { block: colourMatchBlock(true) } })

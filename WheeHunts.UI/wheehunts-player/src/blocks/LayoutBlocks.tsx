@@ -32,11 +32,12 @@ export function BoxBlock({ block, areas }: BlockProps) {
   )
   if (style !== 'machine' || !output) return box
 
-  // The paper comes out of the slit: narrower than the machine, tucked under its bottom edge and hanging below it.
+  // The paper comes out of the slit: narrower than the slit, drawn over the machine and starting at the slit's
+  // middle (the machine has pb-6, so the slit sits about 28px above its bottom edge), hanging below the machine.
   return (
     <div>
       {box}
-      <div data-testid="box-output" className="mx-auto -mt-4 flex w-[70%] flex-col gap-3 rounded-b-md border border-t-0 border-slate-300 bg-white p-3 pt-6 shadow-md">
+      <div data-testid="box-output" className="relative z-20 mx-auto -mt-7 flex w-[65%] flex-col gap-3 rounded-b-md border border-t-0 border-slate-300 bg-white p-3 pt-4 shadow-md">
         {output}
       </div>
     </div>

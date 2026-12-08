@@ -98,6 +98,8 @@ export const da = {
   'block.wire.order.hint': 'Ledningens nummer fra 0 oppefra, adskilt af komma, for eksempel 1, 0.',
   'block.colour.target': 'Farven der skal ramme',
   'block.colour.tolerance': 'Hvor tæt skal den være, 0 til 441 (valgfri)',
+  'block.colour.showTarget': 'Vis farven på skærmen ved siden af blandingen',
+  'block.colour.showTarget.hint': 'Halvdelen af farvefeltet viser målfarven og halvdelen den nuværende blanding. Lad den være slået fra, hvis spillerne skal finde farven i den virkelige verden.',
   'block.type.text': 'Tekst',
   'block.type.image': 'Billede',
   'block.type.hint-card': 'Tipkort',

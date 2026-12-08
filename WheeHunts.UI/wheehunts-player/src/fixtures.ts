@@ -51,7 +51,15 @@ export const colourMatchBlock = (solved = false): BlockView => ({
   content: { prompt: 'Mix the colour of the garden gate.' },
 })
 
-export const codeWordBlock = (solved = false): BlockView => ({
+/** A 1x1 PNG of #336699, as the server sends it when the author turns "show the target" on. */
+const targetPixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMwTpsJAAICATNWh+JUAAAAAElFTkSuQmCC'
+
+export const colourMatchWithTargetBlock = (solved = false): BlockView => ({
+  id: 'colour-2', type: 'colour-match', interactive: true, solved,
+  content: { prompt: 'Make the right half look like the left half.', targetImage: targetPixel },
+})
+
+export const codeWordBlock =(solved = false): BlockView => ({
   id: 'code-1', type: 'code-word', interactive: true, solved, content: { prompt: 'What does the lock say?' },
 })
 

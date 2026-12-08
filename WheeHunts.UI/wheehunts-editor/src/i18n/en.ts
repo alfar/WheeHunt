@@ -98,6 +98,8 @@ export const en: Record<keyof typeof da, string> = {
   'block.wire.order.hint': 'The wire number from 0 at the top, separated by commas, for example 1, 0.',
   'block.colour.target': 'The colour to match',
   'block.colour.tolerance': 'How close it must be, 0 to 441 (optional)',
+  'block.colour.showTarget': 'Show the colour on screen next to the mix',
+  'block.colour.showTarget.hint': 'Half of the colour field shows the target and half the current mix. Leave it off to make players find the colour in the real world.',
   'block.type.text': 'Text',
   'block.type.image': 'Image',
   'block.type.hint-card': 'Hint card',
