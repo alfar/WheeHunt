@@ -47,7 +47,7 @@ public class LockedConnectionTests
 
         public (Session Session, Device Phone) Play()
         {
-            var session = Session.Start(Guid.NewGuid(), Blueprint, "ABC234", T0);
+            var session = Session.Start(Blueprint, "ABC234", T0);
             return (session, session.Join("p", T0));
         }
     }
@@ -180,7 +180,7 @@ public class LockedConnectionTests
     {
         var plan = new Plan();
         plan.Blueprint.SetCharacters(J("""[ { "id": "a", "name": "A" }, { "id": "b", "name": "B" } ]"""), T0);
-        var session = Session.Start(Guid.NewGuid(), plan.Blueprint, "ABC234", T0);
+        var session = Session.Start(plan.Blueprint, "ABC234", T0);
         var phone = session.Join("p", T0);
         session.ChooseCharacter(phone, "a");
         session.OpenScene(phone, plan.A.Id.ToString(), T0);
@@ -207,7 +207,7 @@ public class LockedConnectionTests
     {
         var plan = new Plan();
         plan.Blueprint.SetCharacters(J("""[ { "id": "a", "name": "A" }, { "id": "b", "name": "B" } ]"""), T0);
-        var session = Session.Start(Guid.NewGuid(), plan.Blueprint, "ABC234", T0);
+        var session = Session.Start(plan.Blueprint, "ABC234", T0);
         var phone = session.Join("p", T0);
         session.ChooseCharacter(phone, "a");
         session.OpenScene(phone, plan.A.Id.ToString(), T0);
@@ -255,7 +255,7 @@ public class LockedConnectionTests
     {
         var plan = new Plan();
         plan.Blueprint.SetCharacters(J("""[ { "id": "a", "name": "A" }, { "id": "b", "name": "B" } ]"""), T0);
-        var session = Session.Start(Guid.NewGuid(), plan.Blueprint, "ABC234", T0);
+        var session = Session.Start(plan.Blueprint, "ABC234", T0);
         var first = session.Join("1", T0);
         var second = session.Join("2", T0);
         session.ChooseCharacter(first, "a");

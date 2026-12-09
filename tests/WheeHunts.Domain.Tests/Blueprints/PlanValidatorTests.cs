@@ -8,7 +8,7 @@ namespace WheeHunts.Domain.Tests.Blueprints;
 /// The Blueprint validator only says what it is sure of: a scene nobody can reach, a lock that nothing in the plan can
 /// ever open, an item that is used but not defined. When rules could make it work, it stays quiet.
 /// </summary>
-public class BlueprintValidatorTests
+public class PlanValidatorTests
 {
     private static string State(string name, string value, string op = "eq", string scope = "hunt") =>
         $$"""{ "type": "state", "ref": { "scope": "{{scope}}", "name": "{{name}}" }, "op": "{{op}}", "value": {{value}} }""";
@@ -30,16 +30,16 @@ public class BlueprintValidatorTests
         return (bp, a, b);
     }
 
-    private static string[] Codes(Blueprint bp) => BlueprintValidator.Validate(bp).Select(i => i.Code).ToArray();
+    private static string[] Codes(Blueprint bp) => PlanValidator.Validate(bp).Select(i => i.Code).ToArray();
 
     // --- the plan as a whole ---
 
     [Fact]
     public void A_plan_without_scenes_says_so_and_nothing_else()
     {
-        var issue = Assert.Single(BlueprintValidator.Validate(Blueprint.Create(Owner, "X", null, null, T0)));
+        var issue = Assert.Single(PlanValidator.Validate(Blueprint.Create(Owner, "X", null, null, T0)));
 
-        Assert.Equal(("blueprint.empty", ValidationIssue.Warning), (issue.Code, issue.Severity));
+        Assert.Equal(("plan.empty", ValidationIssue.Warning), (issue.Code, issue.Severity));
     }
 
     [Fact]
@@ -48,11 +48,11 @@ public class BlueprintValidatorTests
         var f = new PlayFixtures();
 
         // The fixture's rules hand out a "key" that the plan never defines.
-        var issue = Assert.Single(BlueprintValidator.Validate(f.Blueprint));
+        var issue = Assert.Single(PlanValidator.Validate(f.Blueprint));
         Assert.Equal(("item.unknown", "key"), (issue.Code, issue.Subject));
 
         f.Blueprint.SetItems(J("""[ { "id": "key", "name": "Key" } ]"""), T0);
-        Assert.Empty(BlueprintValidator.Validate(f.Blueprint));
+        Assert.Empty(PlanValidator.Validate(f.Blueprint));
     }
 
     // --- scenes nobody can reach ---
@@ -67,7 +67,7 @@ public class BlueprintValidatorTests
         bp.Connect(b.Id, c.Id, enforced: true, T0); // B and C only lead to each other
         bp.Connect(c.Id, b.Id, enforced: true, T0);
 
-        var issues = BlueprintValidator.Validate(bp);
+        var issues = PlanValidator.Validate(bp);
 
         Assert.Equal(new[] { b.Id.ToString(), c.Id.ToString() }.Order(), issues.Where(i => i.Code == "scene.unreachable").Select(i => i.Subject!).Order());
         Assert.DoesNotContain(issues, i => i.Subject == a.Id.ToString());
@@ -83,7 +83,7 @@ public class BlueprintValidatorTests
         bp.Connect(a.Id, b.Id, enforced: true, T0);
         bp.Connect(b.Id, c.Id, enforced: true, T0);
 
-        Assert.Empty(BlueprintValidator.Validate(bp));
+        Assert.Empty(PlanValidator.Validate(bp));
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public class BlueprintValidatorTests
         var gated = bp.AddScene("Gated", null, SceneMedium.Virtual, null, T0);
         bp.Connect(free.Id, gated.Id, enforced: true, T0);
 
-        Assert.Empty(BlueprintValidator.Validate(bp));
+        Assert.Empty(PlanValidator.Validate(bp));
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public class BlueprintValidatorTests
         bp.AddScene("A", null, SceneMedium.Virtual, null, T0);
         bp.AddScene("B", null, SceneMedium.Virtual, null, T0);
 
-        Assert.Empty(BlueprintValidator.Validate(bp));
+        Assert.Empty(PlanValidator.Validate(bp));
     }
 
     // --- locks that can never open ---
@@ -115,7 +115,7 @@ public class BlueprintValidatorTests
     {
         var (bp, a, b) = TwoScenes(State("door", "true"));
 
-        var issue = Assert.Single(BlueprintValidator.Validate(bp), i => i.Code == "connection.lock.unsatisfiable");
+        var issue = Assert.Single(PlanValidator.Validate(bp), i => i.Code == "connection.lock.unsatisfiable");
 
         Assert.Equal(bp.Connections.Single().Id.ToString(), issue.Subject);
         Assert.Equal((a.Id.ToString(), b.Id.ToString()), (issue.Parameters!["from"], issue.Parameters["to"]));
@@ -218,7 +218,7 @@ public class BlueprintValidatorTests
     [Fact]
     public void Only_locks_are_judged_so_an_enforced_connection_without_a_condition_is_fine()
     {
-        Assert.Empty(BlueprintValidator.Validate(TwoScenes(null).Blueprint));
+        Assert.Empty(PlanValidator.Validate(TwoScenes(null).Blueprint));
     }
 
     // --- items that are used but not defined ---
@@ -231,7 +231,7 @@ public class BlueprintValidatorTests
             Rule("""{ "type": "consumeItem", "item": "apple" }""", "r2"),
             """{ "id": "r3", "on": { "type": "itemUsed", "item": "mango" }, "effects": [] }"""));
 
-        var unknown = BlueprintValidator.Validate(bp).Where(i => i.Code == "item.unknown").Select(i => i.Subject).ToArray();
+        var unknown = PlanValidator.Validate(bp).Where(i => i.Code == "item.unknown").Select(i => i.Subject).ToArray();
 
         Assert.Equal(["apple", "mango", "zebra"], unknown);
     }
@@ -244,13 +244,13 @@ public class BlueprintValidatorTests
             Rule("""{ "type": "grantItem", "item": "key" }"""),
             """[ { "id": "key", "name": "Key" } ]""");
 
-        Assert.Empty(BlueprintValidator.Validate(bp));
+        Assert.Empty(PlanValidator.Validate(bp));
     }
 
     // --- puzzles and scenes rules point at ---
 
     private static (string Code, string? Subject)[] Unknown(Blueprint bp) =>
-        BlueprintValidator.Validate(bp)
+        PlanValidator.Validate(bp)
             .Where(i => i.Code is "rule.puzzle.unknown" or "rule.scene.unknown")
             .Select(i => (i.Code, i.Subject))
             .ToArray();
@@ -310,7 +310,7 @@ public class BlueprintValidatorTests
     {
         var (bp, _, _) = TwoScenes(null, """{ "id": "later", "on": { "type": "timeEvent", "name": "tick" }, "effects": [] }""");
 
-        var issue = Assert.Single(BlueprintValidator.Validate(bp));
+        var issue = Assert.Single(PlanValidator.Validate(bp));
 
         Assert.Equal(("rule.time-event.unsupported", "later", ValidationIssue.Warning), (issue.Code, issue.Subject, issue.Severity));
     }
@@ -320,7 +320,7 @@ public class BlueprintValidatorTests
     {
         var (bp, _, _) = TwoScenes("""{ "type": "hasItem", "item": "ghost" }""", Rule("""{ "type": "grantItem", "item": "ghost" }"""));
 
-        var issue = Assert.Single(BlueprintValidator.Validate(bp));
+        var issue = Assert.Single(PlanValidator.Validate(bp));
 
         Assert.Equal(("item.unknown", "ghost"), (issue.Code, issue.Subject));
     }

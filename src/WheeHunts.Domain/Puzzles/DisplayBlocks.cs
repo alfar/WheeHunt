@@ -32,6 +32,9 @@ internal sealed class HintCard : IBlockType
         o.Finish();
     }
 
+    public IReadOnlyList<string> Missing(JsonElement config) =>
+        config.TryGetProperty("image", out var image) && MediaReference.IsEmpty(image) ? ["image"] : [];
+
     public JsonObject View(JsonElement config, BlockStatus status) => new()
     {
         ["title"] = config.TryGetProperty("title", out var title) ? title.GetString() : null,
@@ -71,7 +74,7 @@ internal sealed class MorseLamp : IBlockType
     public void ValidateConfig(JsonElement config, string path)
     {
         var o = Obj.Of(config, path);
-        var message = ConfigChecks.Text(o, "message", MaxMessageLength);
+        var message = ConfigChecks.DraftText(o, "message", MaxMessageLength); // may be empty while the plan is unfinished
         foreach (var c in message.ToLowerInvariant())
         {
             if (c != ' ' && !Code.ContainsKey(c))
@@ -80,15 +83,13 @@ internal sealed class MorseLamp : IBlockType
             }
         }
 
-        if (message.All(c => c == ' '))
-        {
-            throw new RuleParseException("rules.invalid-value", $"{path}.message", "The message cannot be empty.");
-        }
-
         ConfigChecks.OptionalInt(o, "unitMs", 50, 2000, 300);
         ConfigChecks.OptionalText(o, "prompt", 500);
         o.Finish();
     }
+
+    public IReadOnlyList<string> Missing(JsonElement config) =>
+        config.GetProperty("message").GetString()!.All(c => c == ' ') ? ["message"] : [];
 
     public JsonObject View(JsonElement config, BlockStatus status) => new()
     {

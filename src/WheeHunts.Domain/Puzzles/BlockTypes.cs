@@ -30,6 +30,13 @@ public interface IBlockType
     /// <summary>Throws <see cref="RuleParseException"/> (with the path) when the author's config is not valid.</summary>
     void ValidateConfig(JsonElement config, string path);
 
+    /// <summary>
+    /// The fields a hunt must fill before it can be played, and which are still empty: paths relative to the block
+    /// (<c>image</c>, <c>answer</c>). A config that passes <see cref="ValidateConfig"/> may still have some, because
+    /// a plan can be saved unfinished. Types with nothing to fill in return none.
+    /// </summary>
+    IReadOnlyList<string> Missing(JsonElement config) => [];
+
     /// <summary>What the player app is given to draw this block.</summary>
     JsonObject View(JsonElement config, BlockStatus status);
 
@@ -83,6 +90,15 @@ internal static class ConfigChecks
     public static string Text(Obj o, string name, int maxLength)
     {
         var value = o.String(name);
+        return value.Length <= maxLength
+            ? value
+            : throw new RuleParseException("rules.invalid-value", $"{o.Path}.{name}", $"At most {maxLength} characters.");
+    }
+
+    /// <summary>Like <see cref="Text"/>, but the text may be empty while the plan is unfinished.</summary>
+    public static string DraftText(Obj o, string name, int maxLength)
+    {
+        var value = o.DraftString(name);
         return value.Length <= maxLength
             ? value
             : throw new RuleParseException("rules.invalid-value", $"{o.Path}.{name}", $"At most {maxLength} characters.");
@@ -222,6 +238,9 @@ internal sealed class ImageBlock : IBlockType
         o.Finish();
     }
 
+    public IReadOnlyList<string> Missing(JsonElement config) =>
+        MediaReference.IsEmpty(config.GetProperty("image")) ? ["image"] : [];
+
     public JsonObject View(JsonElement config, BlockStatus status)
     {
         return new JsonObject
@@ -249,15 +268,13 @@ internal sealed class CodeWordPuzzle : IBlockType
     public void ValidateConfig(JsonElement config, string path)
     {
         var o = Obj.Of(config, path);
-        var answer = ConfigChecks.Text(o, "answer", 100);
-        if (CodeNormaliser.Normalise(answer).Length == 0)
-        {
-            throw new RuleParseException("rules.invalid-value", $"{path}.answer", "The answer cannot be empty.");
-        }
-
+        ConfigChecks.DraftText(o, "answer", 100); // may be empty while the plan is unfinished; see Missing
         ConfigChecks.OptionalText(o, "prompt", 500);
         o.Finish();
     }
+
+    public IReadOnlyList<string> Missing(JsonElement config) =>
+        CodeNormaliser.Normalise(config.GetProperty("answer").GetString()!).Length == 0 ? ["answer"] : [];
 
     public JsonObject View(JsonElement config, BlockStatus status) => new()
     {
@@ -271,7 +288,9 @@ internal sealed class CodeWordPuzzle : IBlockType
             throw new DomainException("play.attempt.invalid", "A code word attempt must be a text of 1 to 200 characters.");
         }
 
-        return CodeNormaliser.Normalise(typed) == CodeNormaliser.Normalise(config.GetProperty("answer").GetString()!)
+        // A puzzle with no answer yet can never be solved (typing only spaces must not match an empty answer).
+        var answer = CodeNormaliser.Normalise(config.GetProperty("answer").GetString()!);
+        return answer.Length > 0 && CodeNormaliser.Normalise(typed) == answer
             ? new AttemptResult(AttemptStatus.Solved)
             : new AttemptResult(AttemptStatus.Wrong, "wrong");
     }

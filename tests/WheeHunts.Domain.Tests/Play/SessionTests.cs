@@ -42,7 +42,7 @@ public class SessionTests
     {
         var empty = Blueprint.Create(PlayFixtures.Owner, "Tom", null, null, T0);
 
-        AssertCode("hunt.blueprint.empty", () => Session.Start(Guid.NewGuid(), empty, "ABC234", T0));
+        AssertCode("hunt.empty", () => Session.Start(empty, "ABC234", T0));
     }
 
     [Fact]

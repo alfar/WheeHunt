@@ -88,28 +88,27 @@ public sealed class Session
     private Journal Reveals => _journal ??= Journal.Parse(JournalJson);
 
     /// <summary>
-    /// Starts a game on a Blueprint. <paramref name="slotPhotos"/> are the Hunt's photos by slot id (Media asset ids);
-    /// they take the place of the slots in the content the game plays.
+    /// Starts a game on a Hunt. The game plays a copy of the hunt as it is now, so editing the hunt later never
+    /// changes a game in progress.
     /// </summary>
-    public static Session Start(
-        Guid huntId, Blueprint blueprint, string joinCode, DateTimeOffset now, IReadOnlyDictionary<string, Guid>? slotPhotos = null)
+    public static Session Start(Plan hunt, string joinCode, DateTimeOffset now)
     {
-        if (blueprint.Scenes.Count == 0)
+        if (hunt.Scenes.Count == 0)
         {
-            throw new DomainException("hunt.blueprint.empty", "A session needs a blueprint with at least one scene.");
+            throw new DomainException("hunt.empty", "A session needs a hunt with at least one scene.");
         }
 
         return new Session
         {
             Id = Guid.CreateVersion7(),
-            HuntId = huntId,
-            OwnerId = blueprint.OwnerId,
+            HuntId = hunt.Id,
+            OwnerId = hunt.OwnerId,
             JoinCode = joinCode,
             Status = SessionStatus.Active,
             Version = 1,
             CreatedAt = now,
-            SnapshotJson = PlayContent.Snapshot(blueprint, slotPhotos),
-            StateJson = SessionStateJson.ToJson(StartingState(blueprint)).ToJsonString(),
+            SnapshotJson = PlayContent.Snapshot(hunt),
+            StateJson = SessionStateJson.ToJson(StartingState(hunt)).ToJsonString(),
             JournalJson = Journal.Empty.ToJson(),
         };
     }
@@ -118,7 +117,7 @@ public sealed class Session
     /// The state a game starts in: the items the Blueprint places on a Scene's floor or in a Character's inventory.
     /// A place that no longer exists is skipped (the Blueprint drops those itself, this is only a safeguard).
     /// </summary>
-    private static SessionState StartingState(Blueprint blueprint)
+    private static SessionState StartingState(Plan blueprint)
     {
         var state = new SessionState();
         var scenes = blueprint.Scenes.Select(s => s.Id.ToString()).ToHashSet(StringComparer.Ordinal);

@@ -58,6 +58,18 @@ internal sealed class Obj
     public string String(string name) =>
         OptionalString(name) ?? throw new RuleParseException("rules.missing-property", $"{Path}.{name}", "This property is required.");
 
+    /// <summary>
+    /// A required text that may still be empty: for fields of a plan that is saved unfinished (the answer of a code
+    /// word the author has not decided yet). The property must be there and be text.
+    /// </summary>
+    public string DraftString(string name)
+    {
+        var v = Required(name);
+        return v.ValueKind == JsonValueKind.String
+            ? v.GetString()!
+            : throw new RuleParseException("rules.invalid-value", $"{Path}.{name}", "Expected a text.");
+    }
+
     public string? OptionalString(string name)
     {
         if (Get(name) is not { } v) return null;

@@ -64,20 +64,16 @@ public sealed class PlayContent
     /// <summary>The connections between Scenes. A game started before connections were enforced has none, so it is not gated.</summary>
     public IReadOnlyList<PlayConnection> Connections { get; private init; } = [];
 
-    /// <summary>
-    /// Freezes a Blueprint into the JSON stored with the Session. A slot (a picture the Hunt fills with its own photo) is
-    /// replaced by the Hunt's photo of it; one without a photo stays a slot and shows no image.
-    /// </summary>
-    public static string Snapshot(Blueprint blueprint, IReadOnlyDictionary<string, Guid>? slotPhotos = null)
+    /// <summary>Freezes a Hunt into the JSON stored with the Session.</summary>
+    public static string Snapshot(Plan blueprint)
     {
-        var photos = slotPhotos ?? new Dictionary<string, Guid>();
         var scenes = new JsonArray();
         foreach (var scene in blueprint.Scenes)
         {
             scenes.Add(new JsonObject
             {
                 ["id"] = scene.Id.ToString(),
-                ["blocks"] = SubstituteSlots(JsonNode.Parse(scene.BlocksJson), photos),
+                ["blocks"] = JsonNode.Parse(scene.BlocksJson),
             });
         }
 
@@ -105,41 +101,10 @@ public sealed class PlayContent
             ["startSceneId"] = blueprint.StartSceneId?.ToString(),
             ["scenes"] = scenes,
             ["characters"] = characters,
-            ["items"] = SubstituteSlots(JsonNode.Parse(blueprint.ItemsJson), photos),
+            ["items"] = JsonNode.Parse(blueprint.ItemsJson),
             ["connections"] = connections,
             ["rules"] = JsonNode.Parse(blueprint.RulesJson),
         }.ToJsonString();
-    }
-
-    private static string? TextOf(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
-
-    /// <summary>Swaps every <c>{ "kind": "slot", "slot": "x" }</c> that has a photo for <c>{ "kind": "asset", "mediaId": "..." }</c>.</summary>
-    private static JsonNode? SubstituteSlots(JsonNode? node, IReadOnlyDictionary<string, Guid> photos)
-    {
-        switch (node)
-        {
-            case JsonObject obj when TextOf(obj["kind"]) == "slot" && TextOf(obj["slot"]) is { } slot && photos.TryGetValue(slot, out var photo):
-                return new JsonObject { ["kind"] = "asset", ["mediaId"] = photo.ToString() };
-            case JsonObject obj:
-                foreach (var (key, child) in obj.ToList())
-                {
-                    var replaced = SubstituteSlots(child, photos);
-                    if (!ReferenceEquals(replaced, child)) obj[key] = replaced;
-                }
-
-                return obj;
-            case JsonArray array:
-                for (var i = 0; i < array.Count; i++)
-                {
-                    var child = array[i];
-                    var replaced = SubstituteSlots(child, photos);
-                    if (!ReferenceEquals(replaced, child)) array[i] = replaced;
-                }
-
-                return array;
-            default:
-                return node;
-        }
     }
 
     public static PlayContent Parse(string snapshotJson)

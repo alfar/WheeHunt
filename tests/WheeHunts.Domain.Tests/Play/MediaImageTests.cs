@@ -63,10 +63,10 @@ public class MediaImageTests
     }
 
     [Fact]
-    public void An_image_block_with_a_slot_shows_no_image_until_the_hunt_fills_the_slot()
+    public void An_image_block_with_no_image_yet_shows_no_image()
     {
         var type = PuzzleHelpers.Type("image");
-        var config = J("""{ "image": { "kind": "slot", "slot": "screwdriver" }, "alt": "The screwdriver" }""");
+        var config = J("""{ "image": { "kind": "none" }, "alt": "The screwdriver" }""");
         type.ValidateConfig(config, "$");
 
         var view = type.View(config, PuzzleHelpers.Fresh);
@@ -90,10 +90,10 @@ public class MediaImageTests
     [InlineData("""{ "image": { "kind": "asset", "mediaId": "0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", "url": "https://e.test/a.png" }, "alt": "x" }""")] // mixed kinds
     [InlineData("""{ "image": { "kind": "url", "url": "javascript:alert(1)" }, "alt": "x" }""")]
     [InlineData("""{ "image": { "kind": "url", "url": "//evil.example/a.png" }, "alt": "x" }""")]
-    [InlineData("""{ "image": { "kind": "slot", "slot": "has space" }, "alt": "x" }""")]
-    [InlineData("""{ "image": { "kind": "slot" }, "alt": "x" }""")]
+    [InlineData("""{ "image": { "kind": "none", "url": "https://e.test/a.png" }, "alt": "x" }""")]            // an empty image carries nothing
+    [InlineData("""{ "image": { "kind": "slot", "slot": "screwdriver" }, "alt": "x" }""")]                  // slots are gone
     [InlineData("""{ "image": { "kind": "sprite", "columns": 2, "rows": 2, "index": 0 }, "alt": "x" }""")] // no sheet
-    [InlineData("""{ "image": { "kind": "sprite", "sheet": { "kind": "slot", "slot": "s" }, "columns": 2, "rows": 2, "index": 0 }, "alt": "x" }""")] // a sheet cannot be a slot
+    [InlineData("""{ "image": { "kind": "sprite", "sheet": { "kind": "none" }, "columns": 2, "rows": 2, "index": 0 }, "alt": "x" }""")] // a sheet cannot be empty
     [InlineData("""{ "image": { "kind": "sprite", "sheet": { "kind": "sprite", "sheet": { "kind": "url", "url": "/a.png" }, "columns": 1, "rows": 1, "index": 0 }, "columns": 2, "rows": 2, "index": 0 }, "alt": "x" }""")] // no nesting
     [InlineData("""{ "image": { "kind": "sprite", "sheet": { "kind": "url", "url": "/a.png" }, "columns": 2, "rows": 2, "index": 4 }, "alt": "x" }""")] // index past the last cell
     [InlineData("""{ "image": { "kind": "sprite", "sheet": { "kind": "url", "url": "/a.png" }, "columns": 2, "rows": 2, "index": -1 }, "alt": "x" }""")]
@@ -119,10 +119,10 @@ public class MediaImageTests
     }
 
     [Fact]
-    public void A_hint_card_with_a_slot_shows_its_text_only_until_the_hunt_fills_the_slot()
+    public void A_hint_card_with_no_image_yet_shows_its_text_only()
     {
         var type = PuzzleHelpers.Type("hint-card");
-        var config = J("""{ "text": "Look where the tools live.", "image": { "kind": "slot", "slot": "toolbox" }, "imageAlt": "The toolbox" }""");
+        var config = J("""{ "text": "Look where the tools live.", "image": { "kind": "none" }, "imageAlt": "The toolbox" }""");
         type.ValidateConfig(config, "$");
 
         var view = type.View(config, PuzzleHelpers.Fresh);

@@ -40,7 +40,7 @@ public class ItemAndStatusBlockTests
         bp.SetItems(J($$"""
             [ { "id": "key", "name": "  Nøglen ", "description": "Åbner kassen.", "icon": { "kind": "asset", "mediaId": "{{MediaId}}" } },
               { "id": "coin", "name": "Mønt" },
-              { "id": "tool", "name": "Skruetrækker", "icon": { "kind": "slot", "slot": "screwdriver" } } ]
+              { "id": "tool", "name": "Skruetrækker", "icon": { "kind": "none" } } ]
             """), T0.AddMinutes(1));
 
         Assert.Equal(["key", "coin", "tool"], bp.Items.Select(i => i.Id));
@@ -78,7 +78,8 @@ public class ItemAndStatusBlockTests
     [InlineData("""[ { "id": "a", "name": "A", "icon": { "kind": "emoji" } } ]""", "rules.invalid-value", "$[0].icon.kind")]
     [InlineData("""[ { "id": "a", "name": "A", "icon": { "kind": "asset", "mediaId": "nope" } } ]""", "rules.invalid-value", "$[0].icon.mediaId")]
     [InlineData("""[ { "id": "a", "name": "A", "icon": { "kind": "url", "url": "javascript:alert(1)" } } ]""", "rules.invalid-value", "$[0].icon.url")]
-    [InlineData("""[ { "id": "a", "name": "A", "icon": { "kind": "slot" } } ]""", "rules.missing-property", "$[0].icon.slot")]
+    [InlineData("""[ { "id": "a", "name": "A", "icon": { "kind": "slot" } } ]""", "rules.invalid-value", "$[0].icon.kind")] // slots are gone
+    [InlineData("""[ { "id": "a", "name": "A", "icon": { "kind": "none", "url": "/a.png" } } ]""", "rules.unknown-property", "$[0].icon.url")]
     [InlineData("""{ "id": "a" }""", "rules.expected-array", "$")]
     public void Invalid_items_are_rejected_with_a_code_and_the_path(string items, string code, string path)
     {
@@ -153,10 +154,10 @@ public class ItemAndStatusBlockTests
     }
 
     [Fact]
-    public void An_item_icon_in_a_slot_shows_no_image_until_the_hunt_fills_the_slot()
+    public void An_item_with_no_icon_yet_shows_no_image()
     {
         var (session, device, _) = Playing(
-            """[ { "id": "key", "name": "Nøgle", "icon": { "kind": "slot", "slot": "the-key" } } ]""",
+            """[ { "id": "key", "name": "Nøgle", "icon": { "kind": "none" } } ]""",
             "[ { \"id\": \"gate\", \"type\": \"code-word\", \"config\": { \"answer\": \"JULEAND\" } } ]");
         session.Attempt(device, "gate", Text("juleand"), T0);
 

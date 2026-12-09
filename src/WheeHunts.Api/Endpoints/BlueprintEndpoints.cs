@@ -92,13 +92,7 @@ public static class BlueprintEndpoints
         var blueprint = await Load(db, id, user, ct);
         if (blueprint is null) return Results.NotFound();
 
-        // Hunts (and the games played on them) depend on the blueprint; deleting it would orphan them.
-        if (await db.Hunts.AnyAsync(h => h.BlueprintId == id, ct))
-        {
-            throw new DomainException(
-                "blueprint.in-use", "This blueprint has hunts. Delete the hunts first.", kind: DomainErrorKind.Conflict);
-        }
-
+        // A hunt holds its own copy of whatever it took from a blueprint, so deleting one never affects a hunt.
         db.Blueprints.Remove(blueprint);
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
@@ -263,7 +257,7 @@ public static class BlueprintEndpoints
     private static async Task<IResult> Validate(Guid id, ClaimsPrincipal user, WheeHuntsDbContext db, CancellationToken ct)
     {
         var blueprint = await Load(db, id, user, ct);
-        return blueprint is null ? Results.NotFound() : Results.Ok(new ValidationDto(BlueprintValidator.Validate(blueprint)));
+        return blueprint is null ? Results.NotFound() : Results.Ok(new ValidationDto(PlanValidator.Validate(blueprint)));
     }
 
     private static async Task<IResult> Disconnect(

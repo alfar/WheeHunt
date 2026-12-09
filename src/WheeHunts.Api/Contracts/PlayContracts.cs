@@ -7,46 +7,37 @@ namespace WheeHunts.Api.Contracts;
 
 // ---- Parent (signed in) ----
 
-public sealed record HuntRequest(Guid BlueprintId, string? Name);
+public sealed record HuntRequest(string Title, string? Description, string? Language);
 
 /// <summary>One card to print: the token goes into the QR code or URL (design document section 7.4).</summary>
 /// <summary><see cref="Code"/> is the short code to type when the QR will not scan, as stored (ABCDEFGH).</summary>
 public sealed record EntryPointDto(Guid Id, Guid SceneId, string SceneTitle, string Token, string Code);
 
-public sealed record HuntSummaryDto(Guid Id, Guid BlueprintId, string Name, int EntryPointCount, DateTimeOffset UpdatedAt);
-
-/// <summary>
-/// A picture slot of the plan and this Hunt's photo of it. <see cref="MediaId"/> is a private image of the parent: the
-/// editor shows it through the address Media gives the signed-in owner, and it never reaches anyone else this way.
-/// </summary>
-public sealed record HuntSlotDto(string Slot, Guid? MediaId);
-
-public sealed record HuntSlotRequest(Guid MediaId);
+public sealed record HuntSummaryDto(Guid Id, string Title, int EntryPointCount, DateTimeOffset UpdatedAt);
 
 public sealed record HuntDto(
     Guid Id,
-    Guid BlueprintId,
-    string Name,
+    string Title,
+    string? Description,
+    string? Language,
     IReadOnlyList<EntryPointDto> EntryPoints,
-    IReadOnlyList<HuntSlotDto> Slots,
     IReadOnlyList<ValidationIssue> Issues,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt)
 {
-    public static HuntDto From(Hunt hunt, Blueprint blueprint)
+    public static HuntDto From(Hunt hunt)
     {
-        var sceneTitles = blueprint.Scenes.ToDictionary(s => s.Id, s => s.Title);
-        var photos = hunt.SlotPhotos;
+        var sceneTitles = hunt.Scenes.ToDictionary(s => s.Id, s => s.Title);
         return new(
             hunt.Id,
-            hunt.BlueprintId,
-            hunt.Name,
+            hunt.Title,
+            hunt.Description,
+            hunt.Language,
             hunt.EntryPoints
                 .Select(e => new EntryPointDto(e.Id, e.SceneId, sceneTitles.GetValueOrDefault(e.SceneId, ""), e.Token, e.Code))
                 .OrderBy(e => e.SceneTitle, StringComparer.CurrentCulture)
                 .ToList(),
-            blueprint.SlotIds().Select(slot => new HuntSlotDto(slot, photos.TryGetValue(slot, out var photo) ? photo : null)).ToList(),
-            HuntValidator.Validate(hunt, blueprint),
+            PlanValidator.Validate(hunt),
             hunt.CreatedAt,
             hunt.UpdatedAt);
     }

@@ -11,63 +11,71 @@ namespace WheeHunts.Domain.Tests.Play;
 
 public class HuntTests
 {
+    /// <summary>A hunt with two scenes and a card for each.</summary>
+    private static (Hunt Hunt, Scene Hall, Scene Box) NewHunt()
+    {
+        var hunt = Hunt.Create(PlayFixtures.Owner, "Julejagt", null, null, T0);
+        var hall = hunt.AddScene("Hallen", null, SceneMedium.Virtual, null, T0);
+        var box = hunt.AddScene("Kassen", null, SceneMedium.Virtual, null, T0);
+        hunt.SyncEntryPoints(T0);
+        return (hunt, hall, box);
+    }
+
     [Fact]
     public void A_hunt_gets_one_entry_point_per_scene_with_unique_unguessable_tokens()
     {
-        var f = new PlayFixtures();
-
-        var hunt = Hunt.Create(f.Blueprint, null, T0);
+        var (hunt, hall, box) = NewHunt();
 
         Assert.Equal(2, hunt.EntryPoints.Count);
-        Assert.Equal(new[] { f.Hall.Id, f.Box.Id }.Order(), hunt.EntryPoints.Select(e => e.SceneId).Order());
+        Assert.Equal(new[] { hall.Id, box.Id }.Order(), hunt.EntryPoints.Select(e => e.SceneId).Order());
         Assert.Equal(2, hunt.EntryPoints.Select(e => e.Token).Distinct().Count());
         Assert.All(hunt.EntryPoints, e => Assert.Matches("^[A-Za-z0-9_-]{22}$", e.Token)); // 128 random bits, URL-safe
         Assert.Equal(PlayFixtures.Owner, hunt.OwnerId);
-        Assert.Equal(f.Blueprint.Id, hunt.BlueprintId);
     }
 
     [Fact]
-    public void The_name_defaults_to_the_blueprint_title_and_can_be_given()
+    public void A_new_hunt_is_empty_and_needs_a_title_and_an_owner()
     {
-        var f = new PlayFixtures();
+        var hunt = Hunt.Create(PlayFixtures.Owner, "  Hjemme hos mormor ", null, null, T0);
 
-        Assert.Equal("Julejagt", Hunt.Create(f.Blueprint, null, T0).Name);
-        Assert.Equal("Julejagt", Hunt.Create(f.Blueprint, "   ", T0).Name);
-        Assert.Equal("Hjemme hos mormor", Hunt.Create(f.Blueprint, "  Hjemme hos mormor ", T0).Name);
+        Assert.Equal("Hjemme hos mormor", hunt.Title);
+        Assert.Empty(hunt.Scenes);
+        Assert.Empty(hunt.EntryPoints);
+        Assert.Equal("blueprint.title.required", Assert.Throws<DomainException>(() => Hunt.Create(PlayFixtures.Owner, "  ", null, null, T0)).Code);
+        Assert.Equal("blueprint.owner.required", Assert.Throws<DomainException>(() => Hunt.Create(Guid.Empty, "x", null, null, T0)).Code);
     }
 
     [Fact]
-    public void A_name_that_is_too_long_is_rejected()
+    public void A_title_that_is_too_long_is_rejected()
     {
-        var e = Assert.Throws<DomainException>(() => Hunt.Create(new PlayFixtures().Blueprint, new string('x', Hunt.MaxNameLength + 1), T0));
+        var e = Assert.Throws<DomainException>(() => Hunt.Create(PlayFixtures.Owner, new string('x', Plan.MaxTitleLength + 1), null, null, T0));
 
-        Assert.Equal("hunt.name.too-long", e.Code);
-        Assert.Equal(Hunt.MaxNameLength, e.Parameters["max"]);
+        Assert.Equal("blueprint.title.too-long", e.Code);
+        Assert.Equal(Plan.MaxTitleLength, e.Parameters["max"]);
     }
 
     [Fact]
-    public void A_blueprint_without_scenes_has_nothing_to_hide()
+    public void A_hunt_without_scenes_cannot_be_played()
     {
-        var empty = Blueprint.Create(PlayFixtures.Owner, "Tom", null, null, T0);
+        var empty = Hunt.Create(PlayFixtures.Owner, "Tom", null, null, T0);
 
-        Assert.Equal("hunt.blueprint.empty", Assert.Throws<DomainException>(() => Hunt.Create(empty, null, T0)).Code);
+        Assert.Equal("hunt.empty", Assert.Throws<DomainException>(() => Session.Start(empty, "ABC234", T0)).Code);
     }
 
     [Fact]
     public void Syncing_adds_new_scenes_keeps_existing_tokens_and_drops_dead_ones()
     {
-        var f = new PlayFixtures();
-        var hunt = Hunt.Create(f.Blueprint, null, T0);
-        var hallToken = hunt.EntryPoints.Single(e => e.SceneId == f.Hall.Id).Token;
-        var boxToken = hunt.EntryPoints.Single(e => e.SceneId == f.Box.Id).Token;
+        var (hunt, hall, box) = NewHunt();
+        var hallToken = hunt.EntryPoints.Single(e => e.SceneId == hall.Id).Token;
+        var boxToken = hunt.EntryPoints.Single(e => e.SceneId == box.Id).Token;
 
-        Assert.False(hunt.SyncEntryPoints(f.Blueprint, T0.AddMinutes(1))); // nothing changed
+        Assert.False(hunt.SyncEntryPoints(T0.AddMinutes(1))); // nothing changed
 
-        var attic = f.Blueprint.AddScene("Loftet", null, SceneMedium.Virtual, null, T0);
-        f.Blueprint.RemoveScene(f.Box.Id, T0);
-        Assert.True(hunt.SyncEntryPoints(f.Blueprint, T0.AddMinutes(2)));
+        var attic = hunt.AddScene("Loftet", null, SceneMedium.Virtual, null, T0);
+        hunt.RemoveScene(box.Id, T0);
+        Assert.True(hunt.SyncEntryPoints(T0.AddMinutes(2)));
 
-        Assert.Equal(hallToken, hunt.EntryPoints.Single(e => e.SceneId == f.Hall.Id).Token);
+        Assert.Equal(hallToken, hunt.EntryPoints.Single(e => e.SceneId == hall.Id).Token);
         Assert.Contains(hunt.EntryPoints, e => e.SceneId == attic.Id);
         Assert.Null(hunt.FindEntryPoint(boxToken)); // the card for a deleted scene stops working
         Assert.Equal(2, hunt.EntryPoints.Count);
@@ -77,8 +85,7 @@ public class HuntTests
     [Fact]
     public void An_entry_point_is_found_by_its_token_only()
     {
-        var f = new PlayFixtures();
-        var hunt = Hunt.Create(f.Blueprint, null, T0);
+        var (hunt, _, _) = NewHunt();
         var entry = hunt.EntryPoints[0];
 
         Assert.Same(entry, hunt.FindEntryPoint(entry.Token));
@@ -97,15 +104,14 @@ public class HuntTests
     [Fact]
     public void Every_entry_point_has_a_short_code_that_is_unique_in_the_hunt_and_never_changes()
     {
-        var f = new PlayFixtures();
-        var hunt = Hunt.Create(f.Blueprint, null, T0);
+        var (hunt, _, _) = NewHunt();
         var codes = hunt.EntryPoints.ToDictionary(e => e.SceneId, e => e.Code);
 
         Assert.All(hunt.EntryPoints, e => Assert.Matches("^[A-HJKMNP-Z2-9]{8}$", e.Code)); // no 0, O, 1, I or L
         Assert.Equal(hunt.EntryPoints.Count, hunt.EntryPoints.Select(e => e.Code).Distinct().Count());
 
-        f.Blueprint.AddScene("Loftet", null, SceneMedium.Virtual, null, T0);
-        hunt.SyncEntryPoints(f.Blueprint, T0.AddMinutes(1));
+        hunt.AddScene("Loftet", null, SceneMedium.Virtual, null, T0);
+        hunt.SyncEntryPoints(T0.AddMinutes(1));
 
         Assert.All(codes, c => Assert.Equal(c.Value, hunt.EntryPoints.Single(e => e.SceneId == c.Key).Code));
         Assert.Equal(3, hunt.EntryPoints.Select(e => e.Code).Distinct().Count());
@@ -211,7 +217,7 @@ public class ContentValidationTests
     [InlineData("""[ { "id": "a", "type": "image", "config": { "image": { "kind": "url", "url": "https://x.test/a.png" } } } ]""", "rules.missing-property", "$[0].config.alt")]
     [InlineData("""[ { "id": "a", "type": "image", "config": { "alt": "x" } } ]""", "rules.missing-property", "$[0].config.image")]
     [InlineData("""[ { "id": "a", "type": "image", "config": { "image": { "kind": "teleport" }, "alt": "x" } } ]""", "rules.invalid-value", "$[0].config.image.kind")]
-    [InlineData("""[ { "id": "a", "type": "code-word", "config": { "answer": " " } } ]""", "rules.invalid-value", "$[0].config.answer")]
+    [InlineData("""[ { "id": "a", "type": "code-word", "config": { "answer": 5 } } ]""", "rules.invalid-value", "$[0].config.answer")] // an empty answer is saved and reported as to do instead
     [InlineData("""[ { "id": "a", "type": "text", "config": { "text": "x" } }, { "id": "a", "type": "text", "config": { "text": "y" } } ]""", "rules.duplicate-id", "$[1].id")]
     [InlineData("""[ { "id": "a", "type": "text", "config": { "text": "x" }, "visibleWhen": { "type": "weather" } } ]""", "rules.unknown-type", "$[0].visibleWhen.type")]
     [InlineData("""{ "id": "a" }""", "rules.expected-array", "$")]

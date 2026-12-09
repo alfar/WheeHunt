@@ -15,33 +15,88 @@ public sealed record ValidationIssue(
 }
 
 /// <summary>
-/// The Blueprint validator (design document section 3.6): finds mistakes that would only show up when the hunt is
+/// The plan validator (design document section 3.6): finds mistakes that would only show up when the hunt is
 /// played. It only warns about what it is sure of. Free-form rules can do almost anything, so "this can never happen"
-/// is only said when nothing in the plan could make it happen.
+/// is only said when nothing in the plan could make it happen. For a <see cref="Hunts.Hunt"/> it also lists what is
+/// still to do before the hunt can be played (an empty image, a code word with no answer); a
+/// <see cref="Blueprint"/> may stay unfinished, so it never reports those.
 /// </summary>
-public static class BlueprintValidator
+public static class PlanValidator
 {
-    public static IReadOnlyList<ValidationIssue> Validate(Blueprint blueprint)
+    public static IReadOnlyList<ValidationIssue> Validate(Plan plan)
     {
         var issues = new List<ValidationIssue>();
-        if (blueprint.Scenes.Count == 0)
+        if (plan.Scenes.Count == 0)
         {
-            issues.Add(new ValidationIssue(ValidationIssue.Warning, "blueprint.empty"));
+            issues.Add(new ValidationIssue(ValidationIssue.Warning, "plan.empty"));
             return issues;
         }
 
-        if (blueprint.StartSceneId is not { } start || blueprint.Scenes.All(s => s.Id != start))
+        if (plan.StartSceneId is not { } start || plan.Scenes.All(s => s.Id != start))
         {
-            issues.Add(new ValidationIssue(ValidationIssue.Error, "blueprint.no-start-scene"));
+            issues.Add(new ValidationIssue(ValidationIssue.Error, "plan.no-start-scene"));
         }
 
-        var rules = blueprint.Rules;
-        UnreachableScenes(blueprint, issues);
-        UnsatisfiableLocks(blueprint, rules, issues);
-        UnknownItems(blueprint, rules, issues);
-        UnknownPuzzlesAndScenes(blueprint, rules, issues);
+        var rules = plan.Rules;
+        UnreachableScenes(plan, issues);
+        UnsatisfiableLocks(plan, rules, issues);
+        UnknownItems(plan, rules, issues);
+        UnknownPuzzlesAndScenes(plan, rules, issues);
         TimeEvents(rules, issues);
+
+        if (plan is Hunts.Hunt hunt)
+        {
+            Unfinished(hunt, issues);
+        }
+
         return issues;
+    }
+
+    /// <summary>
+    /// Whether the hunt still has something to fill in. Starting a game from the QR code is refused while it has.
+    /// </summary>
+    public static bool IsUnfinished(Plan plan) => plan is Hunts.Hunt hunt && Unfinished(hunt, []);
+
+    // ---- What is still to do before the hunt can be played ----
+
+    /// <summary>
+    /// One issue per empty required field, in scene order. <see cref="ValidationIssue.Subject"/> is the block id and
+    /// the parameters name the scene and the field, so the editor can jump to it. Returns whether there were any.
+    /// </summary>
+    private static bool Unfinished(Hunts.Hunt hunt, List<ValidationIssue> issues)
+    {
+        var found = false;
+        foreach (var scene in hunt.Scenes)
+        {
+            foreach (var block in scene.Blocks.Flatten())
+            {
+                if (Puzzles.BlockTypes.Find(block.Type) is not { } type)
+                {
+                    continue;
+                }
+
+                foreach (var field in type.Missing(block.Config))
+                {
+                    found = true;
+                    issues.Add(new ValidationIssue(
+                        ValidationIssue.Warning,
+                        "hunt.field.missing",
+                        block.Id,
+                        new Dictionary<string, string> { ["scene"] = scene.Id.ToString(), ["field"] = field }));
+                }
+            }
+        }
+
+        // With several roles to choose from, the start scene is where the players choose, so it needs the picker.
+        if (hunt.Characters.Count(c => c.StartScene is null) > 1 && hunt.StartSceneId is { } startId
+            && hunt.Scenes.FirstOrDefault(s => s.Id == startId) is { } startScene
+            && !startScene.Blocks.Flatten().Any(b => b.Type == "character-picker"))
+        {
+            found = true;
+            issues.Add(new ValidationIssue(ValidationIssue.Warning, "hunt.start.no-role-picker", startId.ToString()));
+        }
+
+        return found;
     }
 
     // ---- Rules that point at a puzzle or scene that is not there ----
@@ -50,7 +105,7 @@ public static class BlueprintValidator
     /// Rules name puzzles (block ids) and scenes. After a block or scene is deleted or renamed such a rule silently
     /// never matches, so the validator points at it.
     /// </summary>
-    private static void UnknownPuzzlesAndScenes(Blueprint blueprint, RuleSet rules, List<ValidationIssue> issues)
+    private static void UnknownPuzzlesAndScenes(Plan blueprint, RuleSet rules, List<ValidationIssue> issues)
     {
         var puzzles = blueprint.Scenes.SelectMany(s => s.Blocks.Flatten()).Select(b => b.Id).ToHashSet(StringComparer.Ordinal);
         var scenes = blueprint.Scenes.Select(s => s.Id.ToString()).ToHashSet(StringComparer.Ordinal);
@@ -148,7 +203,7 @@ public static class BlueprintValidator
     /// reached if no Scene that is open to everyone (nothing enforced points at it) leads to it, however far along the
     /// connections. Rules can still move a Character there, so this is a warning.
     /// </summary>
-    private static void UnreachableScenes(Blueprint blueprint, List<ValidationIssue> issues)
+    private static void UnreachableScenes(Plan blueprint, List<ValidationIssue> issues)
     {
         var gated = blueprint.Connections.Where(c => c.Enforced).Select(c => c.ToSceneId).ToHashSet();
         var reached = blueprint.Scenes.Where(s => !gated.Contains(s.Id) || s.Id == blueprint.StartSceneId).Select(s => s.Id).ToHashSet();
@@ -172,7 +227,7 @@ public static class BlueprintValidator
 
     // ---- Locks that can never open ----
 
-    private static void UnsatisfiableLocks(Blueprint blueprint, RuleSet rules, List<ValidationIssue> issues)
+    private static void UnsatisfiableLocks(Plan blueprint, RuleSet rules, List<ValidationIssue> issues)
     {
         var facts = new Facts(blueprint, rules);
         foreach (var connection in blueprint.Connections.Where(c => c.Enforced && c.UnlockWhen is not null))
@@ -195,7 +250,7 @@ public static class BlueprintValidator
         public readonly HashSet<string> ItemsThatCanAppear = new(StringComparer.Ordinal);
         public readonly HashSet<string> PuzzleIds;
 
-        public Facts(Blueprint blueprint, RuleSet rules)
+        public Facts(Plan blueprint, RuleSet rules)
         {
             PuzzleIds = blueprint.Scenes.SelectMany(s => s.Blocks.Flatten()).Select(b => b.Id).ToHashSet(StringComparer.Ordinal);
             foreach (var item in blueprint.Items.Where(i => i.Start.Count > 0))
@@ -294,7 +349,7 @@ public static class BlueprintValidator
     /// Rules refer to items by id and may use an id that is not defined (it then shows its id as its name). That is
     /// usually a typo, so the validator points at it.
     /// </summary>
-    private static void UnknownItems(Blueprint blueprint, RuleSet rules, List<ValidationIssue> issues)
+    private static void UnknownItems(Plan blueprint, RuleSet rules, List<ValidationIssue> issues)
     {
         var defined = blueprint.Items.Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
         var used = new SortedSet<string>(StringComparer.Ordinal);

@@ -10,21 +10,7 @@ internal sealed class HuntConfiguration : IEntityTypeConfiguration<Hunt>
 {
     public void Configure(EntityTypeBuilder<Hunt> builder)
     {
-        builder.ToTable("hunts");
-        builder.HasKey(h => h.Id);
-        builder.Property(h => h.Id).ValueGeneratedNever();
-        builder.Property(h => h.OwnerId).IsRequired();
-        builder.Property(h => h.Name).HasMaxLength(Hunt.MaxNameLength).IsRequired();
-        builder.Property(h => h.CreatedAt).IsRequired();
-        builder.Property(h => h.UpdatedAt).IsRequired();
-        builder.HasIndex(h => h.OwnerId);
-        builder.Property(h => h.SlotsJson).HasColumnType("jsonb").IsRequired();
-        builder.Ignore(h => h.SlotPhotos);
-
-        // A blueprint that has hunts cannot be deleted by accident (the API answers 409 first); a game in
-        // progress must never silently lose its definition.
-        builder.HasOne<Blueprint>().WithMany().HasForeignKey(h => h.BlueprintId).OnDelete(DeleteBehavior.Restrict);
-
+        // The row and the shared content are configured on Plan; a hunt adds its entry points.
         builder.HasMany(h => h.EntryPoints).WithOne().HasForeignKey("HuntId").OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(h => h.EntryPoints).UsePropertyAccessMode(PropertyAccessMode.Field);
     }

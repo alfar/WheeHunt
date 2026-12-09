@@ -112,8 +112,6 @@ public sealed class MigrationTests : IAsyncLifetime
         // Existing hunts have no photos (an empty string is not valid jsonb), and existing connections no unlock condition.
         Assert.Equal("{}", await Scalar<string>(db, $"""SELECT "SlotsJson"::text AS "Value" FROM hunts WHERE "Id" = '{hunt}'"""));
         Assert.Equal(1, await Scalar<int>(db, $"""SELECT COUNT(*)::int AS "Value" FROM connections WHERE "Id" = '{connection}' AND "UnlockWhenJson" IS NULL AND "Enforced" """));
-        var loadedHunt = await db.Hunts.SingleAsync(TestContext.Current.CancellationToken);
-        Assert.Empty(loadedHunt.SlotPhotos);
         var loadedConnection = (await db.Blueprints.Include(b => b.Connections).SingleAsync(TestContext.Current.CancellationToken)).Connections.Single();
         Assert.Null(loadedConnection.UnlockWhen);
         Assert.True(loadedConnection.Enforced);

@@ -90,8 +90,7 @@ public class MorseLampTests
     }
 
     [Theory]
-    [InlineData("""{ "message": "" }""")]
-    [InlineData("""{ "message": "   " }""")]
+    [InlineData("""{ "message": 5 }""")] // not text (an empty message is saved and reported as to do instead)
     [InlineData("""{ "message": "hello!" }""")]
     [InlineData("""{ "message": "ü" }""")]
     [InlineData("""{ "message": "ok", "unitMs": 10 }""")]

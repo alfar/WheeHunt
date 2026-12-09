@@ -59,7 +59,7 @@ internal sealed class PlayFixtures
         }
     }
 
-    public Session StartSession(string code = "ABC234") => Session.Start(Guid.NewGuid(), Blueprint, code, T0);
+    public Session StartSession(string code = "ABC234") => Session.Start(Blueprint, code, T0);
 
     public static JsonElement J(string json)
     {

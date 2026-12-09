@@ -1,14 +1,23 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using WheeHunts.Domain.Blueprints;
+using WheeHunts.Domain.Hunts;
 
 namespace WheeHunts.Infrastructure.Configurations;
 
-internal sealed class BlueprintConfiguration : IEntityTypeConfiguration<Blueprint>
+/// <summary>
+/// Hunts and blueprints share one table (<c>plans</c>, one row per plan, told apart by <c>Kind</c>): they have the same
+/// content, and a hunt only adds entry points.
+/// </summary>
+internal sealed class PlanConfiguration : IEntityTypeConfiguration<Plan>
 {
-    public void Configure(EntityTypeBuilder<Blueprint> builder)
+    public void Configure(EntityTypeBuilder<Plan> builder)
     {
-        builder.ToTable("blueprints");
+        builder.ToTable("plans");
+        builder.HasDiscriminator<string>("Kind")
+            .HasValue<Hunt>("hunt")
+            .HasValue<Blueprint>("blueprint");
+        builder.Property("Kind").HasMaxLength(20);
 
         // Ids are generated in the domain (GUID v7). ValueGeneratedNever makes EF treat a new child with
         // a pre-set key as Added instead of Modified when it is discovered through the aggregate.
@@ -16,9 +25,9 @@ internal sealed class BlueprintConfiguration : IEntityTypeConfiguration<Blueprin
         builder.Property(b => b.Id).ValueGeneratedNever();
 
         builder.Property(b => b.OwnerId).IsRequired();
-        builder.Property(b => b.Title).HasMaxLength(Blueprint.MaxTitleLength).IsRequired();
-        builder.Property(b => b.Description).HasMaxLength(Blueprint.MaxDescriptionLength);
-        builder.Property(b => b.Language).HasMaxLength(Blueprint.MaxLanguageLength);
+        builder.Property(b => b.Title).HasMaxLength(Plan.MaxTitleLength).IsRequired();
+        builder.Property(b => b.Description).HasMaxLength(Plan.MaxDescriptionLength);
+        builder.Property(b => b.Language).HasMaxLength(Plan.MaxLanguageLength);
         builder.Property(b => b.CreatedAt).IsRequired();
         builder.Property(b => b.UpdatedAt).IsRequired();
         builder.HasIndex(b => b.OwnerId);
@@ -41,12 +50,12 @@ internal sealed class BlueprintConfiguration : IEntityTypeConfiguration<Blueprin
 
         builder.HasMany(b => b.Scenes)
             .WithOne()
-            .HasForeignKey("BlueprintId")
+            .HasForeignKey("PlanId")
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasMany(b => b.Connections)
             .WithOne()
-            .HasForeignKey("BlueprintId")
+            .HasForeignKey("PlanId")
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.Navigation(b => b.Scenes).UsePropertyAccessMode(PropertyAccessMode.Field);
@@ -64,7 +73,7 @@ internal sealed class SceneConfiguration : IEntityTypeConfiguration<Scene>
 
         // The owning key is declared required. Left to convention it is nullable, and removing a Scene from the
         // Blueprint's collection would then only null the key and leave an orphaned row instead of deleting it.
-        builder.Property<Guid>("BlueprintId");
+        builder.Property<Guid>("PlanId");
         builder.Property(s => s.Title).HasMaxLength(Scene.MaxTitleLength).IsRequired();
         builder.Property(s => s.Description).HasMaxLength(Scene.MaxDescriptionLength);
         builder.Property(s => s.Place).HasMaxLength(Scene.MaxPlaceLength);
@@ -87,7 +96,7 @@ internal sealed class ConnectionConfiguration : IEntityTypeConfiguration<Connect
         builder.ToTable("connections");
         builder.HasKey(c => c.Id);
         builder.Property(c => c.Id).ValueGeneratedNever();
-        builder.Property<Guid>("BlueprintId"); // required, for the same reason as on scenes
+        builder.Property<Guid>("PlanId"); // required, for the same reason as on scenes
         builder.Property(c => c.Enforced).IsRequired();
         builder.Property(c => c.UnlockWhenJson).HasColumnType("jsonb"); // null: nothing unlocks it but being connected
         builder.Ignore(c => c.UnlockWhen);
@@ -97,6 +106,6 @@ internal sealed class ConnectionConfiguration : IEntityTypeConfiguration<Connect
         builder.HasOne<Scene>().WithMany().HasForeignKey(c => c.FromSceneId).OnDelete(DeleteBehavior.NoAction);
         builder.HasOne<Scene>().WithMany().HasForeignKey(c => c.ToSceneId).OnDelete(DeleteBehavior.NoAction);
 
-        builder.HasIndex("BlueprintId", nameof(Connection.FromSceneId), nameof(Connection.ToSceneId)).IsUnique();
+        builder.HasIndex("PlanId", nameof(Connection.FromSceneId), nameof(Connection.ToSceneId)).IsUnique();
     }
 }

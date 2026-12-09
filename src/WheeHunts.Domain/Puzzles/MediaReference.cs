@@ -14,15 +14,15 @@ namespace WheeHunts.Domain.Puzzles;
 /// <item><c>url</c>: <c>{ "kind": "url", "url": "https://..." }</c>, an external https address or a path on our own site.</item>
 /// <item><c>sprite</c>: one cell of a sprite sheet, <c>{ "kind": "sprite", "sheet": {asset or url}, "columns": 4,
 /// "rows": 4, "index": 5 }</c>. The cells are numbered from the top left, row by row.</item>
-/// <item><c>slot</c>: <c>{ "kind": "slot", "slot": "screwdriver" }</c>, a picture the Hunt supplies (a photo of the real
-/// object). Until the Hunt has a photo for the slot the view shows no image.</item>
+/// <item><c>none</c>: <c>{ "kind": "none" }</c>, a picture still to be chosen. The view shows no image, and the
+/// plan validator lists it as to do for a hunt (a blueprint may keep it empty).</item>
 /// </list>
 /// The domain only stores and checks the value. <see cref="ToView"/> flattens it for the player, and the host
 /// turns the <c>mediaId</c> in that into a (signed) address.
 /// </summary>
 internal static class MediaReference
 {
-    private static readonly string[] AllKinds = ["asset", "url", "sprite", "slot"];
+    private static readonly string[] AllKinds = ["asset", "url", "sprite", "none"];
     private static readonly string[] SheetKinds = ["asset", "url"];
 
     public const int MaxSpriteGrid = 32;
@@ -49,13 +49,6 @@ internal static class MediaReference
             case "url":
                 ConfigChecks.ImageUrl(o, "url");
                 break;
-            case "slot":
-                if (!Identifiers.IsValid(o.String("slot")))
-                {
-                    throw new RuleParseException("rules.invalid-value", $"{o.Path}.slot", "Use letters, digits, '-' and '_' (at most 64).");
-                }
-
-                break;
             case "sprite":
                 Validate(o.Object("sheet"), SheetKinds);
                 var columns = ConfigChecks.Int(o, "columns", 1, MaxSpriteGrid);
@@ -67,10 +60,17 @@ internal static class MediaReference
         o.Finish();
     }
 
+    /// <summary>Whether a valid reference is still empty (<c>{ "kind": "none" }</c>).</summary>
+    public static bool IsEmpty(JsonElement value) =>
+        value.ValueKind == JsonValueKind.Object
+        && value.TryGetProperty("kind", out var kind)
+        && kind.ValueKind == JsonValueKind.String
+        && kind.GetString() == "none";
+
     /// <summary>
     /// What the player is given for a valid reference: <c>{ "url" }</c>, or <c>{ "mediaId" }</c> for the host to swap
-    /// for a <c>url</c>, plus <c>sprite: { columns, rows, index }</c> when the picture is one cell of a sheet. A slot
-    /// that has no photo gives <c>null</c>.
+    /// for a <c>url</c>, plus <c>sprite: { columns, rows, index }</c> when the picture is one cell of a sheet. An empty
+    /// reference gives <c>null</c>.
     /// </summary>
     public static JsonObject? ToView(JsonElement value)
     {
