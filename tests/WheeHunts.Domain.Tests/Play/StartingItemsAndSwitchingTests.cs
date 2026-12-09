@@ -266,12 +266,36 @@ public class StartingItemsAndSwitchingTests
     }
 
     [Fact]
-    public void A_role_that_has_not_entered_any_scene_is_elsewhere_too()
+    public void A_role_that_has_not_entered_any_scene_is_in_the_start_scene_so_a_phone_there_can_swap_to_it()
     {
         var (session, thief, _, f) = TwoRoles();
-        session.OpenScene(thief, f.Hall.Id.ToString(), T0); // the priest has not opened anything
+        session.OpenScene(thief, f.Hall.Id.ToString(), T0); // the Hall is the start scene; the priest has not opened anything
+
+        session.ChooseCharacter(thief, "priest");
+
+        Assert.Equal("priest", thief.CharacterId);
+    }
+
+    [Fact]
+    public void A_role_that_has_not_entered_any_scene_is_not_where_a_phone_in_another_scene_is()
+    {
+        var (session, thief, _, f) = TwoRoles();
+        session.OpenScene(thief, f.Box.Id.ToString(), T0); // away from the start scene
 
         Assert.Equal("play.character.elsewhere", Assert.Throws<DomainException>(() => session.ChooseCharacter(thief, "priest")).Code);
+    }
+
+    [Fact]
+    public void Swapping_to_a_role_that_has_not_been_anywhere_enters_the_start_scene_as_that_role()
+    {
+        var (session, thief, _, f) = TwoRoles();
+        session.OpenScene(thief, f.Hall.Id.ToString(), T0);
+
+        session.ChooseCharacter(thief, "priest", T0);
+
+        var view = session.View(thief, T0);
+        Assert.Equal("priest", view.Character!.Id);
+        Assert.Equal(f.Hall.Id.ToString(), view.Scene!.Id); // not left without a place
     }
 
     [Fact]
@@ -302,13 +326,14 @@ public class StartingItemsAndSwitchingTests
     {
         var (session, thief, priest, f) = TwoRoles();
         session.OpenScene(thief, f.Hall.Id.ToString(), T0);
-        Assert.Equal(["thief"], Listed(session, thief)); // alone in the hall, so nothing to swap to
-
-        session.OpenScene(priest, f.Hall.Id.ToString(), T0);
+        // The priest has not been anywhere, which counts as being in the start scene (the Hall).
         Assert.Equal(["thief", "priest"], Listed(session, thief));
 
         session.OpenScene(priest, f.Box.Id.ToString(), T0);
-        Assert.Equal(["thief"], Listed(session, thief));
+        Assert.Equal(["thief"], Listed(session, thief)); // alone in the hall, so nothing to swap to
+
+        session.OpenScene(priest, f.Hall.Id.ToString(), T0);
+        Assert.Equal(["thief", "priest"], Listed(session, thief)); // brought back
     }
 
     [Fact]

@@ -103,19 +103,64 @@ public class OneScanEntryTests
     }
 
     [Fact]
-    public void A_phone_that_chooses_a_role_that_is_already_somewhere_goes_where_the_role_is_without_running_the_scene_again()
+    public void A_role_that_has_moved_to_another_scene_is_not_on_offer_in_the_start_scene_until_it_is_brought_back()
     {
         var f = TwoRoles();
         var session = f.StartSession();
         var first = session.Arrive("h1", T0);
         session.ChooseCharacter(first, "thief", T0);
-        session.OpenScene(first, f.Box.Id.ToString(), T0);
+        session.OpenScene(first, f.Box.Id.ToString(), T0); // the thief walks off to the Box
         var second = session.Arrive("h2", T0);
+
+        Assert.Equal(["priest"], Picked(session.View(second, T1))); // only the role that is here
+        Assert.Equal(["priest"], session.View(second, T1).Characters.Select(c => c.Id));
+        Assert.Equal("play.character.elsewhere", Assert.Throws<DomainException>(() => session.ChooseCharacter(second, "thief", T1)).Code);
+        Assert.Null(session.View(second, T1).Character); // refused, and nothing changed
+
+        session.OpenScene(first, f.Hall.Id.ToString(), T1); // the thief comes back to the start scene
+        Assert.Equal(["thief", "priest"], Picked(session.View(second, T1)));
 
         session.ChooseCharacter(second, "thief", T1);
 
-        Assert.Equal(f.Box.Id.ToString(), session.View(second, T1).Scene!.Id); // a role has one place
-        Assert.Single(Journal(session, second), "Psst"); // the Hall opened once, for the first phone
+        Assert.Equal(f.Hall.Id.ToString(), session.View(second, T1).Scene!.Id);
+        Assert.Equal("thief", session.View(second, T1).Character!.Id);
+        // The Hall greets the thief each time it opens: when the thief arrived and when it came back. Taking the role over
+        // is not the Hall opening, so there is no third greeting.
+        Assert.Equal(2, Journal(session, second).Count(j => j == "Psst"));
+    }
+
+    [Fact]
+    public void A_role_can_be_handed_over_in_the_start_scene_and_a_third_new_role_taken()
+    {
+        var f = new PlayFixtures(twoCharacters: true);
+        f.Blueprint.SetCharacters(J("""[ { "id": "thief", "name": "Tyven" }, { "id": "priest", "name": "Præsten" }, { "id": "kid", "name": "Barnet" } ]"""), T0);
+        f.Blueprint.SetSceneBlocks(f.Hall.Id, J($"[ {Picker} ]"), T0);
+        var session = f.StartSession();
+        var holder = session.Arrive("h1", T0);
+        session.ChooseCharacter(holder, "thief", T0);
+        session.OpenScene(holder, f.Box.Id.ToString(), T0); // the thief is away from the start scene
+        var newcomer = session.Arrive("h2", T0);
+        Assert.DoesNotContain("thief", Picked(session.View(newcomer, T1)));
+
+        session.OpenScene(holder, f.Hall.Id.ToString(), T1); // brought back to the start scene
+        session.ChooseCharacter(newcomer, "thief", T1); // handed over
+        session.ChooseCharacter(holder, "kid", T1); // and the first player takes a third, new role
+
+        Assert.Equal("thief", session.View(newcomer, T1).Character!.Id);
+        Assert.Equal("kid", session.View(holder, T1).Character!.Id);
+        Assert.Equal(f.Hall.Id.ToString(), session.View(holder, T1).Scene!.Id);
+    }
+
+    [Fact]
+    public void A_phone_away_from_the_start_scene_cannot_take_a_new_role_until_it_is_back()
+    {
+        var f = TwoRoles();
+        var session = f.StartSession();
+        var device = session.Arrive("h1", T0);
+        session.ChooseCharacter(device, "thief", T0);
+        session.OpenScene(device, f.Box.Id.ToString(), T0);
+
+        Assert.Equal("play.character.elsewhere", Assert.Throws<DomainException>(() => session.ChooseCharacter(device, "priest", T1)).Code);
     }
 
     [Fact]

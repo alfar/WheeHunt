@@ -217,19 +217,16 @@ public sealed class Session
     }
 
     /// <summary>
-    /// A phone that has no role chooses one from the start Scene's picker: like <see cref="ChooseCharacter(Device, string)"/>,
-    /// and then the phone enters the start Scene as that role if the role is not anywhere yet. A phone that already
-    /// had a role swaps as before.
+    /// A phone takes a role from a picker: like <see cref="ChooseCharacter(Device, string)"/>, and then the phone enters
+    /// the start Scene as that role if the role has not been anywhere yet (running the rules of that Scene opening). This
+    /// is how a phone with no role takes one in the start Scene, and how a phone that is in the start Scene hands its role
+    /// over and takes a new one. A role that has moved to another Scene cannot be taken from here: bring it back first.
     /// </summary>
     public void ChooseCharacter(Device device, string characterId, DateTimeOffset now)
     {
-        var hadRole = device.CharacterId is not null;
         ChooseCharacter(device, characterId);
         Touch(now);
-        if (!hadRole)
-        {
-            EnterStartScene(device, now);
-        }
+        EnterStartScene(device, now);
     }
 
     /// <summary>Records that someone did something, so an idle game can be told from a busy one.</summary>
@@ -257,13 +254,14 @@ public sealed class Session
 
         if (device.CharacterId is not { } current)
         {
-            // From the start, only the roles that do not start in a Scene can be picked.
-            if (target.StartScene is not null)
+            // From the start, only a role that does not start in a Scene and is not off in another Scene can be picked.
+            // A role that has moved away has to be brought back to the start Scene first.
+            if (target.StartScene is not null || EffectiveScene(characterId) != Content.StartSceneId)
             {
                 throw new DomainException("play.character.elsewhere", "That character is somewhere else in the game.", kind: DomainErrorKind.Conflict);
             }
         }
-        else if (current != characterId && CurrentScene(characterId) != CurrentScene(current))
+        else if (current != characterId && EffectiveScene(characterId) != EffectiveScene(current))
         {
             // A phone that already plays someone can only swap with a Character who is where it is: taking a role that
             // is elsewhere would move the phone to a different Scene.
@@ -492,12 +490,15 @@ public sealed class Session
 
         var characters = Content.Characters.Select(c => new CharacterView(c.Id, c.Name)).ToList();
         // What a phone with no role may pick: the roles that do not start in a Scene.
-        var pickable = Content.PickableAtStart.Select(c => new CharacterView(c.Id, c.Name)).ToList();
+        // A role that has moved to another Scene is not on offer: it has to come back to the start Scene first.
+        var pickable = Content.PickableAtStart
+            .Where(c => EffectiveScene(c.Id) == Content.StartSceneId)
+            .Select(c => new CharacterView(c.Id, c.Name)).ToList();
         // Who this phone could swap to: the roles in the same Scene (the current one included), never the default role.
         // With no role yet, the roles it may pick.
         var switchable = character is null
             ? pickable
-            : characters.Where(c => CurrentScene(c.Id) == scene && (!Content.IsDefaultRole(c.Id) || c.Id == character)).ToList();
+            : characters.Where(c => EffectiveScene(c.Id) == scene && (!Content.IsDefaultRole(c.Id) || c.Id == character)).ToList();
         var facts = new SessionFacts(
             characters.FirstOrDefault(c => c.Id == character),
             pickable,
@@ -593,6 +594,13 @@ public sealed class Session
 
     private string? CurrentScene(string character) =>
         State.CharacterScenes.TryGetValue(character, out var scene) ? scene : null;
+
+    /// <summary>
+    /// Where a role is for the purpose of handing it over: the Scene it is in, or the start Scene while it has not been
+    /// anywhere yet (the same rule that lets any role enter the start Scene freely). A role that starts in a Scene is
+    /// placed from the beginning, so it is never "unplaced".
+    /// </summary>
+    private string? EffectiveScene(string character) => CurrentScene(character) ?? Content.StartSceneId;
 
     private string RequireCharacter(Device device) =>
         device.CharacterId
