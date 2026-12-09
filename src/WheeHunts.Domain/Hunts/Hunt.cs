@@ -1,6 +1,7 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using WheeHunts.Domain.Blueprints;
+using WheeHunts.Domain.Play;
 
 namespace WheeHunts.Domain.Hunts;
 
@@ -74,7 +75,20 @@ public sealed class Hunt : Plan
     {
     }
 
+    public const int DefaultMaxActiveSessions = 5;
+    public const int MaxActiveSessionsLimit = 50;
+
     public IReadOnlyList<EntryPoint> EntryPoints => _entryPoints;
+
+    /// <summary>
+    /// The secret in the "new session" QR code (128 random bits, like an entry point's token). Scanning it creates a game on
+    /// this hunt and lands in the start scene, so it is printed once and works for every play-through. Whoever holds it can
+    /// start games, which is why <see cref="MaxActiveSessions"/> exists and why the code can be replaced.
+    /// </summary>
+    public string StartToken { get; private set; } = EntryTokens.Generate();
+
+    /// <summary>How many games may be running at once when they are started from the QR code.</summary>
+    public int MaxActiveSessions { get; private set; } = DefaultMaxActiveSessions;
 
     /// <summary>Creates an empty Hunt for its owner. Scenes arrive through the plan's own methods.</summary>
     public static Hunt Create(Guid ownerId, string title, string? description, string? language, DateTimeOffset now)
@@ -82,6 +96,60 @@ public sealed class Hunt : Plan
         var hunt = new Hunt(Guid.CreateVersion7(), ownerId, now);
         hunt.SetDetails(title, description, language);
         return hunt;
+    }
+
+    /// <summary>
+    /// Replaces the start token, so a printed "new session" code that has leaked or been scanned too often stops working.
+    /// Entry points (the scene cards) are not affected.
+    /// </summary>
+    public void RegenerateStartToken(DateTimeOffset now)
+    {
+        StartToken = EntryTokens.Generate();
+        Touch(now);
+    }
+
+    public void SetMaxActiveSessions(int max, DateTimeOffset now)
+    {
+        if (max < 1 || max > MaxActiveSessionsLimit)
+        {
+            throw new DomainException(
+                "hunt.sessions.max",
+                $"The number of games at once must be from 1 to {MaxActiveSessionsLimit}.",
+                new Dictionary<string, object?> { ["min"] = 1, ["max"] = MaxActiveSessionsLimit });
+        }
+
+        MaxActiveSessions = max;
+        Touch(now);
+    }
+
+    /// <summary>
+    /// Starts a game for someone who scanned the "new session" code (design document 3.7). Unlike the author's own test
+    /// run, which is always allowed, this is refused while the hunt still has things to do (an empty image, a code word with
+    /// no answer: <c>play.start.incomplete</c>) and while <see cref="MaxActiveSessions"/> games are already running
+    /// (<c>play.start.limit</c>). The caller says how many are running, because the hunt does not hold its sessions.
+    /// </summary>
+    public Session StartFromCode(int activeSessions, string joinCode, DateTimeOffset now)
+    {
+        var todo = PlanValidator.Validate(this).Count(i => i.Code.StartsWith("hunt.", StringComparison.Ordinal));
+        if (todo > 0)
+        {
+            throw new DomainException(
+                "play.start.incomplete",
+                "This hunt is not finished yet.",
+                new Dictionary<string, object?> { ["count"] = todo },
+                DomainErrorKind.Conflict);
+        }
+
+        if (activeSessions >= MaxActiveSessions)
+        {
+            throw new DomainException(
+                "play.start.limit",
+                "This hunt already has the most games it allows at once.",
+                new Dictionary<string, object?> { ["max"] = MaxActiveSessions },
+                DomainErrorKind.Conflict);
+        }
+
+        return Session.Start(this, joinCode, now);
     }
 
     /// <summary>

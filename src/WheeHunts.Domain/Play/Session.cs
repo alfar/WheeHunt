@@ -68,6 +68,15 @@ public sealed class Session
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>
+    /// When a phone last did something that counts: joined, opened a scene, tried a puzzle, used an item, chose a role
+    /// (and when the host calls <see cref="Touch"/>, for taking and dropping). Only an idle game ends by itself.
+    /// </summary>
+    public DateTimeOffset LastActivityAt { get; private set; }
+
+    /// <summary>A game nobody has touched for this long can be ended by the host (design document 3.7).</summary>
+    public static readonly TimeSpan DefaultIdleTimeout = TimeSpan.FromHours(12);
+
     public DateTimeOffset? EndedAt { get; private set; }
 
     /// <summary>The Blueprint as it was when the Session started (see <see cref="PlayContent"/>). Stored as jsonb.</summary>
@@ -107,6 +116,7 @@ public sealed class Session
             Status = SessionStatus.Active,
             Version = 1,
             CreatedAt = now,
+            LastActivityAt = now,
             SnapshotJson = PlayContent.Snapshot(hunt),
             StateJson = SessionStateJson.ToJson(StartingState(hunt)).ToJsonString(),
             JournalJson = Journal.Empty.ToJson(),
@@ -178,8 +188,62 @@ public sealed class Session
         };
         var device = new Device(Guid.CreateVersion7(), tokenHash, only, now);
         _devices.Add(device);
+        Touch(now);
         return device;
     }
+
+    /// <summary>
+    /// A phone scanned the join or start code: it joins and lands in the game's start Scene (design document 3.7, "one scan
+    /// to play"), running the rules of that Scene opening. A phone that has a role (the only one that can be picked, or the
+    /// default role) is in the start Scene at once, unless its role is already somewhere (a team that has moved on: the
+    /// phone is with the team, because a role has one place). A phone that must choose a role has none yet; it is shown the
+    /// start Scene (see <see cref="View"/>) and enters it when it chooses (<see cref="ChooseCharacter(Device, string, DateTimeOffset)"/>).
+    /// </summary>
+    public Device Arrive(string tokenHash, DateTimeOffset now)
+    {
+        var device = Join(tokenHash, now);
+        EnterStartScene(device, now);
+        return device;
+    }
+
+    /// <summary>Opens the start Scene for a phone whose role is not anywhere yet. Does nothing otherwise.</summary>
+    private void EnterStartScene(Device device, DateTimeOffset now)
+    {
+        if (device.CharacterId is { } character && CurrentScene(character) is null && Content.StartSceneId is { } start
+            && Content.FindScene(start) is not null)
+        {
+            OpenScene(device, start, now);
+        }
+    }
+
+    /// <summary>
+    /// A phone that has no role chooses one from the start Scene's picker: like <see cref="ChooseCharacter(Device, string)"/>,
+    /// and then the phone enters the start Scene as that role if the role is not anywhere yet. A phone that already
+    /// had a role swaps as before.
+    /// </summary>
+    public void ChooseCharacter(Device device, string characterId, DateTimeOffset now)
+    {
+        var hadRole = device.CharacterId is not null;
+        ChooseCharacter(device, characterId);
+        Touch(now);
+        if (!hadRole)
+        {
+            EnterStartScene(device, now);
+        }
+    }
+
+    /// <summary>Records that someone did something, so an idle game can be told from a busy one.</summary>
+    public void Touch(DateTimeOffset now)
+    {
+        if (now > LastActivityAt)
+        {
+            LastActivityAt = now;
+        }
+    }
+
+    /// <summary>Whether the game is still active but nobody has done anything for <paramref name="idleFor"/>.</summary>
+    public bool IsIdle(DateTimeOffset now, TimeSpan idleFor) =>
+        Status == SessionStatus.Active && now - LastActivityAt >= idleFor;
 
     public void ChooseCharacter(Device device, string characterId)
     {
@@ -317,6 +381,7 @@ public sealed class Session
         }
 
         var result = type.Attempt(block.Config, input, status);
+        Touch(now); // a wrong answer is still somebody playing
 
         if (result.NewState is { } roundState)
         {
@@ -419,16 +484,20 @@ public sealed class Session
     public PlayerView View(Device device, DateTimeOffset now)
     {
         var character = device.CharacterId;
-        var scene = character is null ? null : CurrentScene(character);
+
+        // A phone with no role yet is shown the start Scene, so that is where it chooses a role (a character-picker block
+        // there lists the roles it may take). It has not entered the Scene: that happens when it chooses.
+        var scene = character is null ? Content.StartSceneId : CurrentScene(character);
         var context = new EvaluationContext(Content.Rules, State, character, now);
 
         var characters = Content.Characters.Select(c => new CharacterView(c.Id, c.Name)).ToList();
-        // Who this phone could swap to: the roles in the same Scene (the current one included), never the default role.
-        var switchable = character is null
-            ? []
-            : characters.Where(c => CurrentScene(c.Id) == scene && (!Content.IsDefaultRole(c.Id) || c.Id == character)).ToList();
         // What a phone with no role may pick: the roles that do not start in a Scene.
         var pickable = Content.PickableAtStart.Select(c => new CharacterView(c.Id, c.Name)).ToList();
+        // Who this phone could swap to: the roles in the same Scene (the current one included), never the default role.
+        // With no role yet, the roles it may pick.
+        var switchable = character is null
+            ? pickable
+            : characters.Where(c => CurrentScene(c.Id) == scene && (!Content.IsDefaultRole(c.Id) || c.Id == character)).ToList();
         var facts = new SessionFacts(
             characters.FirstOrDefault(c => c.Id == character),
             pickable,
@@ -556,6 +625,7 @@ public sealed class Session
     private IReadOnlyList<string> Apply(EvaluationResult result, string character, DateTimeOffset now)
     {
         _state = result.State;
+        Touch(now);
         foreach (var reveal in result.Reveals)
         {
             // Whoever caused a reveal sees it, unless the rule names a Character.
