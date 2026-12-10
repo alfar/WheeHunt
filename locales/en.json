@@ -38,15 +38,15 @@
   "media.variant.unknown": "There is no such image size.",
   "media.forbidden": "You may not see this file.",
   "media.in-use": "The file is still in use and cannot be deleted.",
-  "blueprint.media.unavailable": "That image does not exist or is not public. A plan can only use public images.",
+  "blueprint.media.unavailable": "That image does not exist or is not available to you. A blueprint can only use public images; a hunt can also use your own photos.",
 
   "request.invalid": "The request could not be read.",
 
-  "blueprint.in-use": "The blueprint is used by a hunt. Delete the hunt first.",
-  "hunt.blueprint.empty": "The blueprint needs at least one scene.",
-  "hunt.slot.unknown": "The plan has no picture slot with that name.",
-  "hunt.slot.photo-unavailable": "That photo does not exist or is not yours.",
-  "hunt.name.too-long": "The name must be at most {max} characters.",
+  "blueprint.not-found": "There is no such blueprint.",
+  "fragment.empty": "There is nothing to add: it has no scenes.",
+  "lift.empty": "Pick at least one scene.",
+  "hunt.empty": "The hunt needs at least one scene.",
+  "hunt.sessions.max": "The number of games at once must be from 1 to {max}.",
 
   "rules.expected-object": "Expected an object at {path}.",
   "rules.expected-array": "Expected a list at {path}.",
@@ -59,6 +59,9 @@
   "rules.not-allowed": "This is not allowed at {path}.",
 
   "play.join.invalid": "There is no running game with that code.",
+  "play.start.invalid": "That code does not start a game.",
+  "play.start.incomplete": "This hunt is not finished yet: {count} things are still to do.",
+  "play.start.limit": "This hunt already has {max} games running. Wait for one to end, or join it.",
   "play.session.full": "This game has no room for more phones.",
   "play.session.ended": "The game has ended.",
   "play.conflict": "The game was busy. Try again.",

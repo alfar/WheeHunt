@@ -26,6 +26,14 @@ public interface IMediaService
     Task<IReadOnlySet<Guid>> FilterPublicAsync(
         IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Returns those of <paramref name="ids"/> that exist and that <paramref name="userId"/> may put in their own private
+    /// content (a Hunt): every public image, and the user's own private ones. Someone else's private image is left out,
+    /// like a missing one.
+    /// </summary>
+    Task<IReadOnlySet<Guid>> FilterUsableAsync(
+        IReadOnlyCollection<Guid> ids, Guid userId, CancellationToken cancellationToken = default);
+
     /// <summary>Deletes the owner's own asset, only while nothing refers to it.</summary>
     Task DeleteAsync(MediaId id, Guid ownerId, CancellationToken cancellationToken = default);
 

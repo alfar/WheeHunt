@@ -19,11 +19,11 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         return value ?? throw new InvalidOperationException("Empty response body.");
     }
 
-    private static async Task<BlueprintDto> CreateBlueprint(HttpClient client, string title = "Julejagt")
+    private static async Task<PlanDto> CreateBlueprint(HttpClient client, string title = "Julejagt")
     {
         var response = await client.PostAsJsonAsync("/api/blueprints", new BlueprintRequest(title, null, "da"), Json, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        return await Read<BlueprintDto>(response);
+        return await Read<PlanDto>(response);
     }
 
     private static async Task<SceneDto> AddScene(
@@ -52,7 +52,7 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var created = await CreateBlueprint(client, "  Julejagt 2026  ");
 
-        var fetched = await Read<BlueprintDto>(await client.GetAsync($"/api/blueprints/{created.Id}", TestContext.Current.CancellationToken));
+        var fetched = await Read<PlanDto>(await client.GetAsync($"/api/blueprints/{created.Id}", TestContext.Current.CancellationToken));
         Assert.Equal("Julejagt 2026", fetched.Title);
         Assert.Equal("da", fetched.Language);
 
@@ -149,7 +149,7 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
             $"/api/blueprints/{blueprint.Id}/connections", new ConnectionRequest(hall.Id, piano.Id, true), Json, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, connectResponse.StatusCode);
 
-        var fetched = await Read<BlueprintDto>(await client.GetAsync($"/api/blueprints/{blueprint.Id}", TestContext.Current.CancellationToken));
+        var fetched = await Read<PlanDto>(await client.GetAsync($"/api/blueprints/{blueprint.Id}", TestContext.Current.CancellationToken));
         Assert.Equal(2, fetched.Scenes.Count);
         Assert.Equal(hall.Id, fetched.StartSceneId);
         Assert.Contains(fetched.Scenes, s => s.Id == piano.Id && s.Medium == SceneMedium.Physical);
@@ -195,7 +195,7 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
             $"/api/blueprints/{blueprint.Id}/start-scene", new StartSceneRequest(b.Id), Json, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, startResponse.StatusCode);
 
-        var fetched = await Read<BlueprintDto>(await client.GetAsync($"/api/blueprints/{blueprint.Id}", TestContext.Current.CancellationToken));
+        var fetched = await Read<PlanDto>(await client.GetAsync($"/api/blueprints/{blueprint.Id}", TestContext.Current.CancellationToken));
         var updated = Assert.Single(fetched.Scenes, s => s.Id == b.Id);
         Assert.Equal("Nyt navn", updated.Title);
         Assert.Equal("Køkkenet", updated.Place);
@@ -217,7 +217,7 @@ public class BlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var response = await client.DeleteAsync($"/api/blueprints/{blueprint.Id}/scenes/{a.Id}", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
 
-        var fetched = await Read<BlueprintDto>(await client.GetAsync($"/api/blueprints/{blueprint.Id}", TestContext.Current.CancellationToken));
+        var fetched = await Read<PlanDto>(await client.GetAsync($"/api/blueprints/{blueprint.Id}", TestContext.Current.CancellationToken));
         Assert.Single(fetched.Scenes);
         Assert.Empty(fetched.Connections);
         Assert.Equal(b.Id, fetched.StartSceneId);

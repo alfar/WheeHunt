@@ -29,10 +29,10 @@ public class ItemsApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         client.PutAsync(url, new StringContent(json, Encoding.UTF8, "application/json"), Ct);
 
     private static Task<HttpResponseMessage> PutItems(PlayScenario s, string json) =>
-        Put(s.Parent, $"/api/blueprints/{s.BlueprintId}/items", json);
+        Put(s.Parent, $"/api/hunts/{s.HuntId}/items", json);
 
     private static Task<HttpResponseMessage> PutHall(PlayScenario s, string blocks) =>
-        Put(s.Parent, $"/api/blueprints/{s.BlueprintId}/scenes/{s.HallId}/blocks", blocks);
+        Put(s.Parent, $"/api/hunts/{s.HuntId}/scenes/{s.HallId}/blocks", blocks);
 
     private static async Task<JsonElement> Body(HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct)).RootElement;
@@ -56,7 +56,7 @@ public class ItemsApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal("Nøglen", item.GetProperty("name").GetString());
         Assert.Equal(image.ToString(), item.GetProperty("icon").GetProperty("mediaId").GetString());
 
-        var read = await Body(await s.Parent.GetAsync($"/api/blueprints/{s.BlueprintId}", Ct));
+        var read = await Body(await s.Parent.GetAsync($"/api/hunts/{s.HuntId}", Ct));
         Assert.Equal("nøgle", read.GetProperty("items")[0].GetProperty("id").GetString());
     }
 
@@ -72,7 +72,7 @@ public class ItemsApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var body = await Body(response);
         Assert.Equal("rules.duplicate-id", body.GetProperty("code").GetString());
         Assert.Equal("$[1].id", body.GetProperty("parameters").GetProperty("path").GetString());
-        var read = await Body(await s.Parent.GetAsync($"/api/blueprints/{s.BlueprintId}", Ct));
+        var read = await Body(await s.Parent.GetAsync($"/api/hunts/{s.HuntId}", Ct));
         Assert.Equal(["a"], read.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetString()));
     }
 
@@ -82,25 +82,26 @@ public class ItemsApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
         using var other = await factory.CreateAuthorClientAsync("Someone Else");
 
-        var stranger = await Put(other, $"/api/blueprints/{s.BlueprintId}/items", """[ { "id": "a", "name": "Mine now" } ]""");
+        var stranger = await Put(other, $"/api/hunts/{s.HuntId}/items", """[ { "id": "a", "name": "Mine now" } ]""");
         using var anonymous = factory.CreateClient();
-        var visitor = await Put(anonymous, $"/api/blueprints/{s.BlueprintId}/items", "[]");
+        var visitor = await Put(anonymous, $"/api/hunts/{s.HuntId}/items", "[]");
 
         Assert.Equal(HttpStatusCode.NotFound, stranger.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, visitor.StatusCode);
-        var read = await Body(await s.Parent.GetAsync($"/api/blueprints/{s.BlueprintId}", Ct));
+        var read = await Body(await s.Parent.GetAsync($"/api/hunts/{s.HuntId}", Ct));
         Assert.Equal(0, read.GetProperty("items").GetArrayLength());
     }
 
     [Fact]
-    public async Task An_icon_must_be_a_public_image_that_exists()
+    public async Task An_icon_in_a_blueprint_must_be_a_public_image_that_exists()
     {
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
         var mine = await Upload(s.Parent, "private");
+        var (blueprint, _) = await s.NewBlueprintWithScene();
 
         foreach (var id in new[] { mine, Guid.NewGuid() })
         {
-            var response = await PutItems(s, $$"""[ { "id": "a", "name": "A", "icon": {{Icon(id)}} } ]""");
+            var response = await Put(s.Parent, $"/api/blueprints/{blueprint}/items", $$"""[ { "id": "a", "name": "A", "icon": {{Icon(id)}} } ]""");
 
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
             Assert.Equal("blueprint.media.unavailable", (await Body(response)).GetProperty("code").GetString());
@@ -183,7 +184,7 @@ public class ItemsApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
             Assert.Equal(path, body.GetProperty("parameters").GetProperty("path").GetString());
         }
 
-        var read = await Body(await s.Parent.GetAsync($"/api/blueprints/{s.BlueprintId}", Ct));
+        var read = await Body(await s.Parent.GetAsync($"/api/hunts/{s.HuntId}", Ct));
         Assert.Equal(["a"], read.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetString()));
     }
 
@@ -195,9 +196,9 @@ public class ItemsApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
             [ { "id": "a", "name": "A", "start": [ { "scene": "{{s.BoxId}}" }, { "scene": "{{s.HallId}}" } ] } ]
             """)).StatusCode);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await s.Parent.DeleteAsync($"/api/blueprints/{s.BlueprintId}/scenes/{s.BoxId}", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await s.Parent.DeleteAsync($"/api/hunts/{s.HuntId}/scenes/{s.BoxId}", Ct)).StatusCode);
 
-        var start = (await Body(await s.Parent.GetAsync($"/api/blueprints/{s.BlueprintId}", Ct))).GetProperty("items")[0].GetProperty("start");
+        var start = (await Body(await s.Parent.GetAsync($"/api/hunts/{s.HuntId}", Ct))).GetProperty("items")[0].GetProperty("start");
         Assert.Equal(1, start.GetArrayLength());
         Assert.Equal(s.HallId.ToString(), start[0].GetProperty("scene").GetString());
     }

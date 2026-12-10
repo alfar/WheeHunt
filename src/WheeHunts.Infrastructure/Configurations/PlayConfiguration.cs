@@ -13,6 +13,12 @@ internal sealed class HuntConfiguration : IEntityTypeConfiguration<Hunt>
         // The row and the shared content are configured on Plan; a hunt adds its entry points.
         builder.HasMany(h => h.EntryPoints).WithOne().HasForeignKey("HuntId").OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(h => h.EntryPoints).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // The secret in the "new session" QR code; a phone is matched to its hunt by it, so it is unique. Both columns
+        // are on the shared plans table, so a blueprint (which has neither) holds nulls.
+        builder.Property(h => h.StartToken).HasMaxLength(64);
+        builder.HasIndex(h => h.StartToken).IsUnique();
+        builder.Property(h => h.MaxActiveSessions);
     }
 }
 

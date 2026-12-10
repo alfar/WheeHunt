@@ -1,9 +1,29 @@
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
 using System.Net;
 using System.Net.Http.Json;
 
 namespace WheeHunts.Api.Tests;
+
+/// <summary>The real clock, moved forward by a settable amount. Dispose what <see cref="Advance"/> returns to move it back.</summary>
+public sealed class ShiftedClock : TimeProvider
+{
+    private long _offsetTicks;
+
+    public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + TimeSpan.FromTicks(Interlocked.Read(ref _offsetTicks));
+
+    public IDisposable Advance(TimeSpan by)
+    {
+        Interlocked.Add(ref _offsetTicks, by.Ticks);
+        return new Reset(this, by);
+    }
+
+    private sealed class Reset(ShiftedClock clock, TimeSpan by) : IDisposable
+    {
+        public void Dispose() => Interlocked.Add(ref clock._offsetTicks, -by.Ticks);
+    }
+}
 
 /// <summary>
 /// Hosts the real API against a throwaway PostgreSQL container (needs Docker). The Development environment
@@ -31,7 +51,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Media:StoragePath", _mediaDirectory);
         builder.UseSetting("Media:SigningKeys:0", Convert.ToBase64String(MediaSigningKey));
         builder.UseSetting("Media:Upload:PermitsPerMinute", "100000");
+
+        // The host's clock is the real one plus an offset that a test can move forward for a while (see ShiftedClock), to
+        // prove that a game left alone for hours ends.
+        builder.ConfigureServices(services => services.AddSingleton<TimeProvider>(Clock));
     }
+
+    public ShiftedClock Clock { get; } = new();
 
     private readonly string _mediaDirectory = Path.Combine(Path.GetTempPath(), "wheehunts-tests-" + Guid.NewGuid().ToString("N"));
 

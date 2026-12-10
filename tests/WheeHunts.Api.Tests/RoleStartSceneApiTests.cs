@@ -16,10 +16,10 @@ public class RoleStartSceneApiTests(ApiFactory factory) : IClassFixture<ApiFacto
         client.PutAsync(url, new StringContent(json, Encoding.UTF8, "application/json"), Ct);
 
     private static Task<HttpResponseMessage> PutRoles(PlayScenario s, string json) =>
-        Put(s.Parent, $"/api/blueprints/{s.BlueprintId}/characters", json);
+        Put(s.Parent, $"/api/hunts/{s.HuntId}/characters", json);
 
     private static Task<HttpResponseMessage> PutHall(PlayScenario s, string blocks) =>
-        Put(s.Parent, $"/api/blueprints/{s.BlueprintId}/scenes/{s.HallId}/blocks", blocks);
+        Put(s.Parent, $"/api/hunts/{s.HuntId}/scenes/{s.HallId}/blocks", blocks);
 
     private static async Task<JsonElement> Body(HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct)).RootElement;
@@ -61,7 +61,7 @@ public class RoleStartSceneApiTests(ApiFactory factory) : IClassFixture<ApiFacto
             Assert.Equal(path, body.GetProperty("parameters").GetProperty("path").GetString());
         }
 
-        var read = await Body(await s.Parent.GetAsync($"/api/blueprints/{s.BlueprintId}", Ct));
+        var read = await Body(await s.Parent.GetAsync($"/api/hunts/{s.HuntId}", Ct));
         Assert.Equal(["keep"], read.GetProperty("characters").EnumerateArray().Select(c => c.GetProperty("id").GetString()));
     }
 
@@ -71,9 +71,9 @@ public class RoleStartSceneApiTests(ApiFactory factory) : IClassFixture<ApiFacto
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
         Assert.Equal(HttpStatusCode.OK, (await PutRoles(s, $$"""[ { "id": "thief", "name": "Tyven", "startScene": "{{s.BoxId}}" } ]""")).StatusCode);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await s.Parent.DeleteAsync($"/api/blueprints/{s.BlueprintId}/scenes/{s.BoxId}", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await s.Parent.DeleteAsync($"/api/hunts/{s.HuntId}/scenes/{s.BoxId}", Ct)).StatusCode);
 
-        var thief = (await Body(await s.Parent.GetAsync($"/api/blueprints/{s.BlueprintId}", Ct))).GetProperty("characters")[0];
+        var thief = (await Body(await s.Parent.GetAsync($"/api/hunts/{s.HuntId}", Ct))).GetProperty("characters")[0];
         Assert.False(thief.TryGetProperty("startScene", out _));
         Assert.Equal("Tyven", thief.GetProperty("name").GetString());
     }
@@ -108,7 +108,7 @@ public class RoleStartSceneApiTests(ApiFactory factory) : IClassFixture<ApiFacto
             [ { "id": "thief", "name": "Tyven", "startScene": "{{s.HallId}}" }, { "id": "priest", "name": "Præsten", "startScene": "{{s.BoxId}}" } ]
             """)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await PutHall(s, Picker)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Put(s.Parent, $"/api/blueprints/{s.BlueprintId}/items", """
+        Assert.Equal(HttpStatusCode.OK, (await Put(s.Parent, $"/api/hunts/{s.HuntId}/items", """
             [ { "id": "rope", "name": "Rebet", "start": [ { "character": "team", "count": 2 } ] } ]
             """)).StatusCode);
         await s.StartSession();

@@ -30,7 +30,7 @@ public class ContainerBlocksApiTests(ApiFactory factory) : IClassFixture<ApiFact
 
     private static Task<HttpResponseMessage> PutBlocks(PlayScenario s, Guid sceneId, string json) =>
         s.Parent.PutAsync(
-            $"/api/blueprints/{s.BlueprintId}/scenes/{sceneId}/blocks",
+            $"/api/hunts/{s.HuntId}/scenes/{sceneId}/blocks",
             new StringContent(json, Encoding.UTF8, "application/json"), Ct);
 
     private static string Gate() =>
@@ -107,12 +107,15 @@ public class ContainerBlocksApiTests(ApiFactory factory) : IClassFixture<ApiFact
     }
 
     [Fact]
-    public async Task A_private_image_inside_a_container_is_refused_like_one_at_the_top_level()
+    public async Task A_private_image_inside_a_container_is_refused_in_a_blueprint_like_one_at_the_top_level()
     {
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
         var mine = await Upload(s.Parent, "private");
+        var (blueprint, scene) = await s.NewBlueprintWithScene();
 
-        var response = await PutBlocks(s, s.HallId, $"[ {Box("kasse", Image("pic", mine))} ]");
+        var response = await s.Parent.PutAsync(
+            $"/api/blueprints/{blueprint}/scenes/{scene}/blocks",
+            new StringContent($"[ {Box("kasse", Image("pic", mine))} ]", Encoding.UTF8, "application/json"), Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("blueprint.media.unavailable", (await Body(response)).GetProperty("code").GetString());

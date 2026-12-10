@@ -70,6 +70,23 @@ public sealed class MediaService(
         return found.Select(i => i.Value).ToHashSet();
     }
 
+    public async Task<IReadOnlySet<Guid>> FilterUsableAsync(
+        IReadOnlyCollection<Guid> ids, Guid userId, CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        var wanted = ids.Select(MediaId.From).ToList();
+        var found = await db.Assets
+            .AsNoTracking()
+            .Where(a => (a.Visibility == MediaVisibility.Public || a.OwnerId == userId) && wanted.Contains(a.Id))
+            .Select(a => a.Id)
+            .ToListAsync(cancellationToken);
+        return found.Select(i => i.Value).ToHashSet();
+    }
+
     public async Task DeleteAsync(MediaId id, Guid ownerId, CancellationToken cancellationToken = default)
     {
         var asset = await db.Assets.FirstOrDefaultAsync(a => a.Id == id, cancellationToken);

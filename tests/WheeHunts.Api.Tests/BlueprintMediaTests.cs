@@ -104,6 +104,9 @@ public class BlueprintMediaTests
             return Task.FromResult<IReadOnlySet<Guid>>(ids.Where(_public.Contains).ToHashSet());
         }
 
+        public Task<IReadOnlySet<Guid>> FilterUsableAsync(
+            IReadOnlyCollection<Guid> ids, Guid userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public Task<MediaAsset> UploadAsync(Guid ownerId, Stream content, MediaVisibility visibility, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<MediaAsset?> FindAsync(MediaId id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task DeleteAsync(MediaId id, Guid ownerId, CancellationToken cancellationToken = default) => throw new NotSupportedException();

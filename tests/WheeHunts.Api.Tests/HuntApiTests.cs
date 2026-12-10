@@ -26,7 +26,7 @@ public class HuntApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var s = await PlayScenario.CreateAsync(factory, twoCharacters: true, startSession: false);
 
-        var blueprint = await Json(await s.Parent.GetAsync($"/api/blueprints/{s.BlueprintId}", Ct));
+        var blueprint = await Json(await s.Parent.GetAsync($"/api/hunts/{s.HuntId}", Ct));
 
         var hall = blueprint.GetProperty("scenes").EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == s.HallId);
         Assert.Equal(["intro", "gate", "secret"], hall.GetProperty("blocks").EnumerateArray().Select(b => b.GetProperty("id").GetString()));
@@ -50,7 +50,7 @@ public class HuntApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
 
-        var response = await PutRaw(s.Parent, $"/api/blueprints/{s.BlueprintId}/scenes/{s.HallId}/blocks",
+        var response = await PutRaw(s.Parent, $"/api/hunts/{s.HuntId}/scenes/{s.HallId}/blocks",
             """[ { "id": "a", "type": "hologram", "config": {} } ]""");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -66,7 +66,7 @@ public class HuntApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
 
-        var response = await PutRaw(s.Parent, $"/api/blueprints/{s.BlueprintId}/rules",
+        var response = await PutRaw(s.Parent, $"/api/hunts/{s.HuntId}/rules",
             """{ "interactions": [ { "id": "x", "on": { "type": "sneeze" } } ] }""", language: "en");
 
         var problem = await Json(response);
@@ -79,9 +79,9 @@ public class HuntApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
 
-        await PutRaw(s.Parent, $"/api/blueprints/{s.BlueprintId}/scenes/{s.HallId}/blocks", """[ { "id": "x", "type": "nope", "config": {} } ]""");
+        await PutRaw(s.Parent, $"/api/hunts/{s.HuntId}/scenes/{s.HallId}/blocks", """[ { "id": "x", "type": "nope", "config": {} } ]""");
 
-        var blueprint = await Json(await s.Parent.GetAsync($"/api/blueprints/{s.BlueprintId}", Ct));
+        var blueprint = await Json(await s.Parent.GetAsync($"/api/hunts/{s.HuntId}", Ct));
         var hall = blueprint.GetProperty("scenes").EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == s.HallId);
         Assert.Equal(3, hall.GetProperty("blocks").GetArrayLength());
     }
@@ -91,7 +91,7 @@ public class HuntApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
 
-        var response = await PutRaw(s.Parent, $"/api/blueprints/{s.BlueprintId}/rules", "{ not json");
+        var response = await PutRaw(s.Parent, $"/api/hunts/{s.HuntId}/rules", "{ not json");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await Json(response);
@@ -105,7 +105,7 @@ public class HuntApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
 
-        var response = await PutRaw(s.Parent, $"/api/blueprints/{s.BlueprintId}/scenes/{s.BoxId}/blocks",
+        var response = await PutRaw(s.Parent, $"/api/hunts/{s.HuntId}/scenes/{s.BoxId}/blocks",
             """[ { "id": "gate", "type": "text", "config": { "text": "x" } } ]""");
 
         Assert.Equal("rules.duplicate-id", (await Json(response)).GetProperty("code").GetString());
@@ -117,9 +117,9 @@ public class HuntApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
         using var other = await factory.CreateAuthorClientAsync();
 
-        Assert.Equal(HttpStatusCode.NotFound, (await PutRaw(other, $"/api/blueprints/{s.BlueprintId}/scenes/{s.HallId}/blocks", "[]")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await PutRaw(other, $"/api/blueprints/{s.BlueprintId}/characters", "[]")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await PutRaw(other, $"/api/blueprints/{s.BlueprintId}/rules", "{}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await PutRaw(other, $"/api/hunts/{s.HuntId}/scenes/{s.HallId}/blocks", "[]")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await PutRaw(other, $"/api/hunts/{s.HuntId}/characters", "[]")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await PutRaw(other, $"/api/hunts/{s.HuntId}/rules", "{}")).StatusCode);
     }
 
     // --- Hunts ---
@@ -131,7 +131,7 @@ public class HuntApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var hunt = await Json(await s.Parent.GetAsync($"/api/hunts/{s.HuntId}", Ct));
 
-        Assert.Equal("Julejagt", hunt.GetProperty("name").GetString());
+        Assert.Equal("Julejagt", hunt.GetProperty("title").GetString());
         var entries = hunt.GetProperty("entryPoints").EnumerateArray().ToList();
         Assert.Equal(["Hallen", "Kassen"], entries.Select(e => e.GetProperty("sceneTitle").GetString()));
         Assert.All(entries, e => Assert.Matches("^[A-Za-z0-9_-]{22}$", e.GetProperty("token").GetString()!));
@@ -139,13 +139,19 @@ public class HuntApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task A_hunt_can_be_named()
+    public async Task A_new_hunt_is_blank_and_has_its_own_start_token_and_limit()
     {
-        var s = await PlayScenario.CreateAsync(factory, startSession: false);
+        using var parent = await factory.CreateAuthorClientAsync();
 
-        var hunt = await Json(await s.Post("/api/hunts", new { blueprintId = s.BlueprintId, name = "Hos mormor" }));
+        var created = await parent.PostAsJsonAsync("/api/hunts", new { title = "Hos mormor", language = "da" }, Ct);
 
-        Assert.Equal("Hos mormor", hunt.GetProperty("name").GetString());
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var hunt = await Json(created);
+        Assert.Equal("hunt", hunt.GetProperty("kind").GetString());
+        Assert.Equal("Hos mormor", hunt.GetProperty("title").GetString());
+        Assert.Equal(0, hunt.GetProperty("scenes").GetArrayLength());
+        Assert.Matches("^[A-Za-z0-9_-]{22}$", hunt.GetProperty("startToken").GetString()!);
+        Assert.Equal(5, hunt.GetProperty("maxActiveSessions").GetInt32());
     }
 
     [Fact]
@@ -154,23 +160,29 @@ public class HuntApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         using var parent = await factory.CreateAuthorClientAsync();
         var blueprint = await Json(await parent.PostAsJsonAsync("/api/blueprints", new { title = "Tom" }, Ct));
 
-        var response = await parent.PostAsJsonAsync("/api/hunts", new { blueprintId = blueprint.GetProperty("id").GetGuid() }, Ct);
+        var response = await parent.PostAsJsonAsync(
+            "/api/hunts", new { title = "Jagt", blueprintId = blueprint.GetProperty("id").GetGuid() }, Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await Json(response);
-        Assert.Equal("hunt.blueprint.empty", problem.GetProperty("code").GetString());
-        Assert.Equal("Planen skal have mindst én scene.", problem.GetProperty("detail").GetString());
+        Assert.Equal("fragment.empty", problem.GetProperty("code").GetString());
+        Assert.Equal("Der er ikke noget at tilføje: den har ingen scener.", problem.GetProperty("detail").GetString());
+        Assert.Equal(0, (await Json(await parent.GetAsync("/api/hunts", Ct))).GetArrayLength()); // nothing was created
     }
 
     [Fact]
     public async Task A_hunt_cannot_be_made_from_someone_elses_blueprint()
     {
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
+        var lifted = await Json(await s.Post($"/api/hunts/{s.HuntId}/lift", new { title = "Min", sceneIds = new[] { s.HallId } }));
+        var blueprintId = lifted.GetProperty("blueprint").GetProperty("id").GetGuid();
         using var other = await factory.CreateAuthorClientAsync();
 
-        var response = await other.PostAsJsonAsync("/api/hunts", new { blueprintId = s.BlueprintId }, Ct);
+        var response = await other.PostAsJsonAsync("/api/hunts", new { title = "Stjålet", blueprintId }, Ct);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("blueprint.not-found", (await Json(response)).GetProperty("code").GetString());
+        Assert.Equal(0, (await Json(await other.GetAsync("/api/hunts", Ct))).GetArrayLength());
     }
 
     [Fact]
@@ -200,43 +212,64 @@ public class HuntApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task Syncing_gives_new_scenes_a_card_and_never_changes_existing_tokens()
+    public async Task A_new_scene_gets_its_card_at_once_and_syncing_never_changes_existing_tokens()
     {
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
         var before = new Dictionary<Guid, string>(s.Cards);
         var attic = await s.AddScene("Loftet");
 
-        var hunt = await Json(await s.Parent.PostAsync($"/api/hunts/{s.HuntId}/entry-points", null, Ct));
-        s.ReadCards(hunt);
+        var hunt = await s.Refresh();
+        Assert.Equal(3, s.Cards.Count);
+        Assert.True(s.Cards.ContainsKey(attic));
+
+        // The explicit sync only repairs, so it changes nothing here.
+        s.ReadCards(await Json(await s.Parent.PostAsync($"/api/hunts/{s.HuntId}/entry-points", null, Ct)));
 
         Assert.Equal(3, s.Cards.Count);
         Assert.Equal(before[s.HallId], s.Cards[s.HallId]);
         Assert.Equal(before[s.BoxId], s.Cards[s.BoxId]);
-        Assert.True(s.Cards.ContainsKey(attic));
+        Assert.Equal(hunt.GetProperty("entryPoints").GetArrayLength(), s.Cards.Count);
     }
 
     [Fact]
-    public async Task Hunts_are_listed_with_their_card_count()
+    public async Task Hunts_are_listed_with_their_scene_card_and_running_game_counts()
     {
-        var s = await PlayScenario.CreateAsync(factory, startSession: false);
+        var s = await PlayScenario.CreateAsync(factory); // one game running
 
         var list = await Json(await s.Parent.GetAsync("/api/hunts", Ct));
 
         var item = list.EnumerateArray().Single(h => h.GetProperty("id").GetGuid() == s.HuntId);
+        Assert.Equal(2, item.GetProperty("sceneCount").GetInt32());
         Assert.Equal(2, item.GetProperty("entryPointCount").GetInt32());
+        Assert.Equal(1, item.GetProperty("activeSessionCount").GetInt32());
     }
 
     [Fact]
-    public async Task A_blueprint_with_hunts_cannot_be_deleted_until_the_hunts_are_gone()
+    public async Task Deleting_a_blueprint_never_touches_the_hunts_made_from_it()
     {
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
+        var lifted = await Json(await s.Post($"/api/hunts/{s.HuntId}/lift", new { title = "Del", sceneIds = new[] { s.HallId, s.BoxId } }));
+        var blueprintId = lifted.GetProperty("blueprint").GetProperty("id").GetGuid();
+        var copy = await Json(await s.Post("/api/hunts", new { title = "Kopi", blueprintId }));
+        var copyId = copy.GetProperty("id").GetGuid();
 
-        var blocked = await s.Parent.DeleteAsync($"/api/blueprints/{s.BlueprintId}", Ct);
-        Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
-        Assert.Equal("blueprint.in-use", (await Json(blocked)).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await s.Parent.DeleteAsync($"/api/blueprints/{blueprintId}", Ct)).StatusCode);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await s.Parent.DeleteAsync($"/api/hunts/{s.HuntId}", Ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await s.Parent.DeleteAsync($"/api/blueprints/{s.BlueprintId}", Ct)).StatusCode);
+        var after = await Json(await s.Parent.GetAsync($"/api/hunts/{copyId}", Ct));
+        Assert.Equal(2, after.GetProperty("scenes").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_hunt_and_a_blueprint_do_not_answer_to_each_others_addresses()
+    {
+        var s = await PlayScenario.CreateAsync(factory, startSession: false);
+        var lifted = await Json(await s.Post($"/api/hunts/{s.HuntId}/lift", new { title = "Del", sceneIds = new[] { s.HallId } }));
+        var blueprintId = lifted.GetProperty("blueprint").GetProperty("id").GetGuid();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Parent.GetAsync($"/api/blueprints/{s.HuntId}", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Parent.GetAsync($"/api/hunts/{blueprintId}", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Parent.PostAsync($"/api/hunts/{blueprintId}/sessions", null, Ct)).StatusCode);
+        Assert.Equal(0, (await Json(await s.Parent.GetAsync("/api/hunts", Ct))).EnumerateArray().Count(h => h.GetProperty("id").GetGuid() == blueprintId));
     }
 
     [Fact]
@@ -246,7 +279,7 @@ public class HuntApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var phone = await s.JoinAsync();
         var boxCard = s.BoxCard;
 
-        Assert.Equal(HttpStatusCode.NoContent, (await s.Parent.DeleteAsync($"/api/blueprints/{s.BlueprintId}/scenes/{s.BoxId}", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await s.Parent.DeleteAsync($"/api/hunts/{s.HuntId}/scenes/{s.BoxId}", Ct)).StatusCode);
 
         var response = await phone.Open(boxCard);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);

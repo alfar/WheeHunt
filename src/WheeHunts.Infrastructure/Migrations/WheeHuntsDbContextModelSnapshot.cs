@@ -22,7 +22,39 @@ namespace WheeHunts.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("WheeHunts.Domain.Blueprints.Blueprint", b =>
+            modelBuilder.Entity("WheeHunts.Domain.Blueprints.Connection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Enforced")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("FromSceneId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ToSceneId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UnlockWhenJson")
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FromSceneId");
+
+                    b.HasIndex("ToSceneId");
+
+                    b.HasIndex("PlanId", "FromSceneId", "ToSceneId")
+                        .IsUnique();
+
+                    b.ToTable("connections", (string)null);
+                });
+
+            modelBuilder.Entity("WheeHunts.Domain.Blueprints.Plan", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
@@ -41,6 +73,11 @@ namespace WheeHunts.Infrastructure.Migrations
                     b.Property<string>("ItemsJson")
                         .IsRequired()
                         .HasColumnType("jsonb");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("Language")
                         .HasMaxLength(35)
@@ -68,39 +105,11 @@ namespace WheeHunts.Infrastructure.Migrations
 
                     b.HasIndex("OwnerId");
 
-                    b.ToTable("blueprints", (string)null);
-                });
+                    b.ToTable("plans", (string)null);
 
-            modelBuilder.Entity("WheeHunts.Domain.Blueprints.Connection", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
+                    b.HasDiscriminator<string>("Kind").HasValue("Plan");
 
-                    b.Property<Guid>("BlueprintId")
-                        .HasColumnType("uuid");
-
-                    b.Property<bool>("Enforced")
-                        .HasColumnType("boolean");
-
-                    b.Property<Guid>("FromSceneId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("ToSceneId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("UnlockWhenJson")
-                        .HasColumnType("jsonb");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("FromSceneId");
-
-                    b.HasIndex("ToSceneId");
-
-                    b.HasIndex("BlueprintId", "FromSceneId", "ToSceneId")
-                        .IsUnique();
-
-                    b.ToTable("connections", (string)null);
+                    b.UseTphMappingStrategy();
                 });
 
             modelBuilder.Entity("WheeHunts.Domain.Blueprints.Scene", b =>
@@ -111,9 +120,6 @@ namespace WheeHunts.Infrastructure.Migrations
                     b.Property<string>("BlocksJson")
                         .IsRequired()
                         .HasColumnType("jsonb");
-
-                    b.Property<Guid>("BlueprintId")
-                        .HasColumnType("uuid");
 
                     b.Property<string>("Description")
                         .HasMaxLength(4000)
@@ -128,6 +134,9 @@ namespace WheeHunts.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("SetupBlocksJson")
                         .IsRequired()
                         .HasColumnType("jsonb");
@@ -139,7 +148,7 @@ namespace WheeHunts.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BlueprintId");
+                    b.HasIndex("PlanId");
 
                     b.ToTable("scenes", (string)null);
                 });
@@ -176,41 +185,6 @@ namespace WheeHunts.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("entry_points", (string)null);
-                });
-
-            modelBuilder.Entity("WheeHunts.Domain.Hunts.Hunt", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("BlueprintId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<Guid>("OwnerId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("SlotsJson")
-                        .IsRequired()
-                        .HasColumnType("jsonb");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("BlueprintId");
-
-                    b.HasIndex("OwnerId");
-
-                    b.ToTable("hunts", (string)null);
                 });
 
             modelBuilder.Entity("WheeHunts.Domain.Play.Device", b =>
@@ -266,6 +240,9 @@ namespace WheeHunts.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb");
 
+                    b.Property<DateTimeOffset>("LastActivityAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uuid");
 
@@ -300,9 +277,61 @@ namespace WheeHunts.Infrastructure.Migrations
 
             modelBuilder.Entity("WheeHunts.Domain.Blueprints.Blueprint", b =>
                 {
+                    b.HasBaseType("WheeHunts.Domain.Blueprints.Plan");
+
+                    b.Property<Guid?>("EntrySceneId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ExitSceneId")
+                        .HasColumnType("uuid");
+
+                    b.HasDiscriminator().HasValue("blueprint");
+                });
+
+            modelBuilder.Entity("WheeHunts.Domain.Hunts.Hunt", b =>
+                {
+                    b.HasBaseType("WheeHunts.Domain.Blueprints.Plan");
+
+                    b.Property<int>("MaxActiveSessions")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StartToken")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasIndex("StartToken")
+                        .IsUnique();
+
+                    b.HasDiscriminator().HasValue("hunt");
+                });
+
+            modelBuilder.Entity("WheeHunts.Domain.Blueprints.Connection", b =>
+                {
+                    b.HasOne("WheeHunts.Domain.Blueprints.Scene", null)
+                        .WithMany()
+                        .HasForeignKey("FromSceneId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("WheeHunts.Domain.Blueprints.Plan", null)
+                        .WithMany("Connections")
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("WheeHunts.Domain.Blueprints.Scene", null)
+                        .WithMany()
+                        .HasForeignKey("ToSceneId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("WheeHunts.Domain.Blueprints.Plan", b =>
+                {
                     b.OwnsOne("WheeHunts.Domain.Blueprints.Lineage", "Lineage", b1 =>
                         {
-                            b1.Property<Guid>("BlueprintId")
+                            b1.Property<Guid>("PlanId")
                                 .HasColumnType("uuid");
 
                             b1.Property<string>("License")
@@ -318,43 +347,22 @@ namespace WheeHunts.Infrastructure.Migrations
                                 .HasColumnType("uuid")
                                 .HasColumnName("lineage_source_blueprint_id");
 
-                            b1.HasKey("BlueprintId");
+                            b1.HasKey("PlanId");
 
-                            b1.ToTable("blueprints");
+                            b1.ToTable("plans");
 
                             b1.WithOwner()
-                                .HasForeignKey("BlueprintId");
+                                .HasForeignKey("PlanId");
                         });
 
                     b.Navigation("Lineage");
                 });
 
-            modelBuilder.Entity("WheeHunts.Domain.Blueprints.Connection", b =>
-                {
-                    b.HasOne("WheeHunts.Domain.Blueprints.Blueprint", null)
-                        .WithMany("Connections")
-                        .HasForeignKey("BlueprintId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("WheeHunts.Domain.Blueprints.Scene", null)
-                        .WithMany()
-                        .HasForeignKey("FromSceneId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-
-                    b.HasOne("WheeHunts.Domain.Blueprints.Scene", null)
-                        .WithMany()
-                        .HasForeignKey("ToSceneId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("WheeHunts.Domain.Blueprints.Scene", b =>
                 {
-                    b.HasOne("WheeHunts.Domain.Blueprints.Blueprint", null)
+                    b.HasOne("WheeHunts.Domain.Blueprints.Plan", null)
                         .WithMany("Scenes")
-                        .HasForeignKey("BlueprintId")
+                        .HasForeignKey("PlanId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -371,15 +379,6 @@ namespace WheeHunts.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("SceneId")
                         .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("WheeHunts.Domain.Hunts.Hunt", b =>
-                {
-                    b.HasOne("WheeHunts.Domain.Blueprints.Blueprint", null)
-                        .WithMany()
-                        .HasForeignKey("BlueprintId")
-                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -401,21 +400,21 @@ namespace WheeHunts.Infrastructure.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("WheeHunts.Domain.Blueprints.Blueprint", b =>
+            modelBuilder.Entity("WheeHunts.Domain.Blueprints.Plan", b =>
                 {
                     b.Navigation("Connections");
 
                     b.Navigation("Scenes");
                 });
 
-            modelBuilder.Entity("WheeHunts.Domain.Hunts.Hunt", b =>
-                {
-                    b.Navigation("EntryPoints");
-                });
-
             modelBuilder.Entity("WheeHunts.Domain.Play.Session", b =>
                 {
                     b.Navigation("Devices");
+                });
+
+            modelBuilder.Entity("WheeHunts.Domain.Hunts.Hunt", b =>
+                {
+                    b.Navigation("EntryPoints");
                 });
 #pragma warning restore 612, 618
         }

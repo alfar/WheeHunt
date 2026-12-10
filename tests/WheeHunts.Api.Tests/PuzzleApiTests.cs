@@ -21,7 +21,7 @@ public class PuzzleApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     private async Task<(PlayScenario Scenario, Phone Phone)> StartAsync()
     {
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
-        await s.PutOk($"/api/blueprints/{s.BlueprintId}/scenes/{s.HallId}/blocks", Blocks);
+        await s.PutOk($"/api/hunts/{s.HuntId}/scenes/{s.HallId}/blocks", Blocks);
         await s.StartSession();
         var phone = await s.JoinAsync();
         await phone.Open(s.HallCard);
@@ -136,7 +136,7 @@ public class PuzzleApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
 
         var response = await s.Parent.PutAsync(
-            $"/api/blueprints/{s.BlueprintId}/scenes/{s.HallId}/blocks",
+            $"/api/hunts/{s.HuntId}/scenes/{s.HallId}/blocks",
             new StringContent(blocks, Encoding.UTF8, "application/json"),
             TestContext.Current.CancellationToken);
 

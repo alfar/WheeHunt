@@ -42,13 +42,31 @@ Run `dotnet ef` against the Infrastructure project itself, not the API project.
   what a puzzle type chooses to show.
 - **Errors are codes, not strings.** The domain throws `DomainException` (or `AccessException`, `MediaException`,
   `RuleParseException`) with a stable code and parameters. The host turns them into localised problem responses.
-- **Images are referenced by asset id, never by URL, and a Blueprint may only use public ones.** A Blueprint is
-  shareable, so its blocks (`image`, `hint-card`, the `image` setup block) take a `MediaReference` (`WheeHunts.Domain/Puzzles/MediaReference.cs`): a public asset (`mediaId`), an
-  external `url`, a sprite cell or a slot. The property name `mediaId` is reserved for references to an upload, because
-  the sweep query looks for it. Private images belong to a Hunt and reach phones only as signed, short-lived addresses, which the
-  API layer adds to the player view (`WheeHunts.Api/Attachments`); the domain never knows about Media.
-  Media keeps no reference count: its sweep asks the host what is still used. **Anything new that stores an image id
-  must be added to the query in `WheeHuntsMediaReferences`**, or its images are deleted after 24 hours.
+- **Hunt first.** The author edits a **Hunt**; a **Blueprint** is a reusable fragment (some scenes with the items, roles
+  and rules they need) that is *lifted* from a hunt or built alone, and *copied* into hunts (ids remapped, no link back).
+  Both are a `Plan` (`WheeHunts.Domain/Blueprints/Plan.cs`), stored in one `plans` table (TPH, discriminator `Kind`), so
+  every content mutation lives on `Plan` and works for both. `Hunt` adds entry points (scene cards), `StartToken` and
+  `MaxActiveSessions`; `Blueprint` adds optional entry/exit scene hints. Lift and add are in `PlanFragments` and
+  `Plan.AddFragment`. There are no slots: an empty image is a `MediaReference` of kind `none`.
+- **Completeness is a validator, not a parser error.** Parsers accept an unfilled field and each block type reports its
+  `Missing(config)`. `PlanValidator` runs the logic checks for both kinds, and the `hunt.*` to-do checks (empty image, no role
+  picker) for hunts only; a blueprint is never checked for completeness. `play.start.incomplete` refuses the "new session"
+  code while a hunt has `hunt.*` issues; the author's own test run (`POST /api/hunts/{id}/sessions`) is not gated.
+- **Entry.** Two QR codes per hunt: *new session* (`POST /api/play/start`, the hunt's `StartToken`, capped by
+  `MaxActiveSessions`, rate limited like join) and *join* (a running session's code). Both land the phone in the start scene
+  (`Session.Arrive`). Idle sessions end by themselves (`IdleSessionSweeper`, `Play:IdleHours`, default 12).
+- **Images are referenced by asset id, never by URL. A Blueprint may only use public ones; a Hunt may also use its
+  author's own private ones.** Blocks (`image`, `hint-card`, the `image` setup block) and item icons take a `MediaReference`
+  (`WheeHunts.Domain/Puzzles/MediaReference.cs`): a public asset (`mediaId`), an external `url`, a sprite cell, or empty
+  (`none`). The check is kind-aware (`WheeHunts.Api/Attachments/BlueprintMedia.cs`): another author's private image and a
+  missing one give the same `blueprint.media.unavailable`, so ids cannot be probed. Lifting strips private images (they become
+  empty). The property name `mediaId` is reserved for references to an upload, because the sweep query looks for it. Private
+  images reach phones only as signed, short-lived addresses, which the API layer adds to the player view; the domain never
+  knows about Media. Media keeps no reference count: its sweep asks the host what is still used. **Anything new that stores
+  an image id must be added to the query in `WheeHuntsMediaReferences`**, or its images are deleted after 24 hours.
+- **Hunt and blueprint content endpoints are one mapping** (`WheeHunts.Api/Endpoints/PlanEndpoints.cs`), mounted under
+  `/api/hunts/{id}` and `/api/blueprints/{id}`. Add new content endpoints there, not twice. Someone else's plan, or one of the
+  other kind, is a 404.
 
 ## Localisation
 
@@ -56,13 +74,19 @@ Danish (`da`) is the default, English (`en`) the second language. Every new erro
 **both** `locales/da.json` and `locales/en.json` (same keys, same `{placeholders}`) **and** an entry in the code
 list in `tests/WheeHunts.Api.Tests/LocalizationTests.cs`. The tests fail otherwise.
 
+Validation issue codes (`hunt.field.missing`, `scene.unreachable`, ...) are not errors: they are not in the locale files,
+the editor words them. Only codes thrown as exceptions need messages.
+
 Danish terms: Blueprint = **plan**, Hunt = **jagt**, Character = **rolle**, Scene = **scene**.
 
 ## Database and migrations
 
 - Review every generated migration. Check that new non-null `jsonb` columns get valid defaults (`"[]"` or `"{}"`,
   never `""`), and that tightening a column to NOT NULL cannot fail on existing rows.
-- Migrations that change data are tested against a database seeded in the old shape (`MigrationTests`).
+- Migrations that change data are tested against a database seeded in the old shape (`MigrationTests`). The WheeHunts
+  migration set was reset to a single `Initial` for the hunt-first change (nothing was released, no data converted), so
+  `MigrationTests` only checks a fresh build against the model. Add an old-shape case with the first migration that has to
+  keep real data.
 - Declare owning foreign keys as required (`builder.Property<Guid>("...")`), or removing a child from a collection
   only nulls the key and leaves an orphan row.
 - Ids are generated in the domain (`Guid.CreateVersion7()`), with `ValueGeneratedNever()` in the mapping.

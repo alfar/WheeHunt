@@ -54,6 +54,9 @@ builder.Services.AddMedia(ConnectionString, allowEphemeralSigningKey: builder.En
 // Media never deletes an image that something still uses; this is how it asks what is in use.
 builder.Services.AddScoped<IMediaReferences, WheeHuntsMediaReferences>();
 
+// Games started from a code and then forgotten end by themselves (Play:IdleHours, default 12).
+builder.Services.AddHostedService<IdleSessionSweeper>();
+
 // Joining a game with a six-character code is the one anonymous way in, so it is rate limited per client
 // address. (The limiter itself is registered by AddAccess; policies from several contexts add up.)
 builder.Services.AddOptions<RateLimiterOptions>().Configure<IConfiguration>((limiter, configuration) =>

@@ -38,7 +38,8 @@ public class PlayApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var view = joined.GetProperty("view");
         Assert.Equal("Active", view.GetProperty("status").GetString());
         Assert.Equal("Julejagt", view.GetProperty("title").GetString());
-        Assert.Equal(JsonValueKind.Null, view.GetProperty("scene").ValueKind); // nothing scanned yet
+        // Joining is the one scan to play: the phone is already in the start scene (the first one made).
+        Assert.Equal(s.HallId.ToString(), view.GetProperty("scene").GetProperty("id").GetString());
         Assert.Equal("Holdet", view.GetProperty("character").GetProperty("name").GetString()); // the one implicit team character
     }
 
@@ -287,12 +288,10 @@ public class PlayApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var s = await PlayScenario.CreateAsync(factory);
         var phone = await s.JoinAsync();
 
-        // Before any scene is open.
-        var early = await phone.Attempt("gate", "x");
+        // A puzzle that is not in the scene the phone is in (it joined into the hall).
+        var early = await phone.Attempt("no-such-puzzle", "x");
         Assert.Equal(HttpStatusCode.Conflict, early.StatusCode);
         Assert.Equal("play.puzzle.not-here", await Code(early));
-
-        await phone.Open(s.HallCard);
 
         var number = await phone.Attempt("gate", 42);
         Assert.Equal(HttpStatusCode.BadRequest, number.StatusCode);
@@ -548,7 +547,7 @@ public class PlayApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var phone = await s.JoinAsync();
         await phone.Open(s.HallCard);
 
-        await s.PutOk($"/api/blueprints/{s.BlueprintId}/scenes/{s.HallId}/blocks",
+        await s.PutOk($"/api/hunts/{s.HuntId}/scenes/{s.HallId}/blocks",
             """[ { "id": "intro", "type": "text", "config": { "text": "Ændret" } } ]""");
 
         var running = await phone.CurrentView();

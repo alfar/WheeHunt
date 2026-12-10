@@ -34,6 +34,7 @@ public static class PlayEndpoints
         var play = app.MapGroup("/api/play");
 
         play.MapPost("/join", Join).RequireRateLimiting(JoinRateLimitPolicy);
+        play.MapPost("/start", Start).RequireRateLimiting(JoinRateLimitPolicy);
         play.MapGet("/session", GetView);
         play.MapPut("/character", ChooseCharacter);
         play.MapPost("/open", OpenScene);
@@ -58,12 +59,53 @@ public static class PlayEndpoints
             throw new DomainException("play.join.invalid", "There is no running game with that code.", kind: DomainErrorKind.NotFound);
         }
 
+        // Joining lands in the start scene (one scan to play), as starting does.
         var token = DeviceTokens.Generate();
         var now = clock.GetUtcNow();
-        var device = session.Join(DeviceTokens.Hash(token), now);
+        var device = session.Arrive(DeviceTokens.Hash(token), now);
         await db.SaveChangesAsync(ct);
 
         var view = session.View(device, now);
+        await PlayerViewMedia.ResolveAsync(view, http.RequestServices.GetRequiredService<IMediaService>(), ct);
+        return Results.Ok(new JoinResponse(token, view));
+    }
+
+    /// <summary>
+    /// A phone scanned a hunt's "new session" code. This starts a game on the hunt and puts the phone in its start scene,
+    /// without the parent doing anything. Because anyone holding the code can do it, it is rate limited like joining, refused
+    /// while the hunt is unfinished (<c>play.start.incomplete</c>) and while the hunt already has as many games running as it
+    /// allows (<c>play.start.limit</c>). A game nobody has touched for a long while is not counted: it is about to be ended.
+    /// An unknown code and a code that was replaced look the same.
+    /// </summary>
+    private static async Task<IResult> Start(
+        StartRequest request, HttpContext http, WheeHuntsDbContext db, TimeProvider clock, IConfiguration configuration,
+        CancellationToken ct)
+    {
+        var secret = (request.Token ?? "").Trim();
+        var hunt = secret.Length is 0 or > 64
+            ? null
+            : await db.Hunts.AsNoTracking().Include(h => h.Scenes).Include(h => h.Connections)
+                .FirstOrDefaultAsync(h => h.StartToken == secret, ct);
+        if (hunt is null)
+        {
+            throw new DomainException("play.start.invalid", "That code does not start a game.", kind: DomainErrorKind.NotFound);
+        }
+
+        var now = clock.GetUtcNow();
+        var cutoff = now - IdleSessionSweeper.IdleTimeout(configuration);
+        var running = await db.Sessions.CountAsync(
+            s => s.HuntId == hunt.Id && s.Status == SessionStatus.Active && s.LastActivityAt > cutoff, ct);
+
+        var token = DeviceTokens.Generate();
+        Device? device = null;
+        var session = await SessionStarter.SaveAsync(db, code =>
+        {
+            var started = hunt.StartFromCode(running, code, now);
+            device = started.Arrive(DeviceTokens.Hash(token), now);
+            return started;
+        }, ct);
+
+        var view = session.View(device!, now);
         await PlayerViewMedia.ResolveAsync(view, http.RequestServices.GetRequiredService<IMediaService>(), ct);
         return Results.Ok(new JoinResponse(token, view));
     }
@@ -96,9 +138,10 @@ public static class PlayEndpoints
 
     private static Task<IResult> ChooseCharacter(
         ChooseCharacterRequest request, HttpContext http, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct) =>
-        Act(http, db, clock, ct, (session, device, _) =>
+        Act(http, db, clock, ct, (session, device, now) =>
         {
-            session.ChooseCharacter(device, request.CharacterId);
+            // Choosing a role in the start scene also enters it as that role (and counts as activity).
+            session.ChooseCharacter(device, request.CharacterId, now);
             return null;
         });
 

@@ -33,7 +33,7 @@ public class MediaInBlocksApiTests(ApiFactory factory) : IClassFixture<ApiFactor
 
     private static Task<HttpResponseMessage> PutBlocks(PlayScenario s, Guid sceneId, string json, string kind = "blocks") =>
         s.Parent.PutAsync(
-            $"/api/blueprints/{s.BlueprintId}/scenes/{sceneId}/{kind}",
+            $"/api/hunts/{s.HuntId}/scenes/{sceneId}/{kind}",
             new StringContent(json, Encoding.UTF8, "application/json"), Ct);
 
     private static string Image(string id, Guid media, string? visibleWhen = null) =>
@@ -90,42 +90,49 @@ public class MediaInBlocksApiTests(ApiFactory factory) : IClassFixture<ApiFactor
     }
 
     [Fact]
-    public async Task A_private_image_and_an_unknown_one_are_refused_for_blocks_and_setup_blocks()
+    public async Task A_private_image_and_an_unknown_one_are_refused_in_a_blueprint_for_blocks_and_setup_blocks()
     {
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
         var mine = await Upload(s.Parent, visibility: "private"); // even the author's own private image
+        var (blueprint, scene) = await s.NewBlueprintWithScene();
 
         foreach (var id in new[] { mine, Guid.NewGuid() })
         {
-            var blocks = await PutBlocks(s, s.HallId, $"[ {Image("picture", id)} ]");
+            var blocks = await PutToBlueprint(s, blueprint, scene, $"[ {Image("picture", id)} ]");
             Assert.Equal(HttpStatusCode.BadRequest, blocks.StatusCode);
             Assert.Equal("blueprint.media.unavailable", await ErrorCode(blocks));
 
-            var setup = await PutBlocks(s, s.HallId, $$"""
+            var setup = await PutToBlueprint(s, blueprint, scene, $$"""
                 [ { "id": "step", "section": "setup", "type": "image", "config": { "image": { "kind": "asset", "mediaId": "{{id}}" }, "alt": "x" } } ]
                 """, "setup-blocks");
             Assert.Equal(HttpStatusCode.BadRequest, setup.StatusCode);
             Assert.Equal("blueprint.media.unavailable", await ErrorCode(setup));
         }
 
-        // Nothing was saved: the scene still has the blocks it started with.
-        var phone = await StartAndJoin(s);
-        Assert.DoesNotContain("picture", Phone.BlockIds(await phone.CurrentView()));
+        // Nothing was saved.
+        var saved = PlayScenario.Json(await s.Parent.GetAsync($"/api/blueprints/{blueprint}", Ct));
+        Assert.Equal(0, (await saved).GetProperty("scenes")[0].GetProperty("blocks").GetArrayLength());
     }
 
     [Fact]
-    public async Task A_hint_card_with_a_private_image_is_refused()
+    public async Task A_hint_card_with_a_private_image_is_refused_in_a_blueprint()
     {
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
         var mine = await Upload(s.Parent, visibility: "private");
+        var (blueprint, scene) = await s.NewBlueprintWithScene();
 
-        var response = await PutBlocks(s, s.HallId, $$"""
+        var response = await PutToBlueprint(s, blueprint, scene, $$"""
             [ { "id": "hint", "type": "hint-card", "config": { "text": "x", "image": { "kind": "asset", "mediaId": "{{mine}}" }, "imageAlt": "y" } } ]
             """);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("blueprint.media.unavailable", await ErrorCode(response));
     }
+
+    private static Task<HttpResponseMessage> PutToBlueprint(PlayScenario s, Guid blueprint, Guid scene, string json, string kind = "blocks") =>
+        s.Parent.PutAsync(
+            $"/api/blueprints/{blueprint}/scenes/{scene}/{kind}",
+            new StringContent(json, Encoding.UTF8, "application/json"), Ct);
 
     // --- what the player's phone gets ---
 
@@ -181,17 +188,10 @@ public class MediaInBlocksApiTests(ApiFactory factory) : IClassFixture<ApiFactor
     [Fact]
     public async Task A_private_image_in_a_game_is_given_a_signed_address_that_only_works_with_its_signature()
     {
-        // Blueprints cannot hold private images, so this makes one private after the fact. It stands in for what
-        // Hunt photos will be (private, shown to the phones of one game) and proves the signing path end to end.
+        // A hunt may hold the author's private photos; they are shown to the phones of one game and proves the signing path end to end.
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
-        var image = await Upload(s.Parent);
+        var image = await Upload(s.Parent, visibility: "private");
         Assert.Equal(HttpStatusCode.OK, (await PutBlocks(s, s.HallId, $"[ {Image("picture", image)} ]")).StatusCode);
-        using (var scope = factory.Services.CreateScope())
-        {
-            await scope.ServiceProvider.GetRequiredService<MediaContext>().Assets
-                .Where(a => a.Id == MediaId.From(image))
-                .ExecuteUpdateAsync(set => set.SetProperty(a => a.Visibility, MediaVisibility.Private), Ct);
-        }
 
         var phone = await StartAndJoin(s);
         var view = await phone.CurrentView();

@@ -26,7 +26,7 @@ public class LockedConnectionsApiTests(ApiFactory factory) : IClassFixture<ApiFa
         JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct)).RootElement;
 
     private static Task<HttpResponseMessage> Connect(PlayScenario s, Guid from, Guid to, bool enforced, string? unlockWhen = null) =>
-        Post(s.Parent, $"/api/blueprints/{s.BlueprintId}/connections",
+        Post(s.Parent, $"/api/hunts/{s.HuntId}/connections",
             $$"""{ "fromSceneId": "{{from}}", "toSceneId": "{{to}}", "enforced": {{(enforced ? "true" : "false")}}{{(unlockWhen is null ? "" : $", \"unlockWhen\": {unlockWhen}")}} }""");
 
     private static async Task<string> ErrorCode(HttpResponseMessage response) =>
@@ -43,7 +43,7 @@ public class LockedConnectionsApiTests(ApiFactory factory) : IClassFixture<ApiFa
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Equal("state", (await Body(response)).GetProperty("unlockWhen").GetProperty("type").GetString());
-        var read = await Body(await s.Parent.GetAsync($"/api/blueprints/{s.BlueprintId}", Ct));
+        var read = await Body(await s.Parent.GetAsync($"/api/hunts/{s.HuntId}", Ct));
         Assert.Equal("state", read.GetProperty("connections")[0].GetProperty("unlockWhen").GetProperty("type").GetString());
     }
 
@@ -66,7 +66,7 @@ public class LockedConnectionsApiTests(ApiFactory factory) : IClassFixture<ApiFa
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("connection.unlock.not-enforced", await ErrorCode(response));
-        var read = await Body(await s.Parent.GetAsync($"/api/blueprints/{s.BlueprintId}", Ct));
+        var read = await Body(await s.Parent.GetAsync($"/api/hunts/{s.HuntId}", Ct));
         Assert.Equal(0, read.GetProperty("connections").GetArrayLength());
     }
 
@@ -88,7 +88,7 @@ public class LockedConnectionsApiTests(ApiFactory factory) : IClassFixture<ApiFa
     {
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
         var id = (await Body(await Connect(s, s.HallId, s.BoxId, enforced: true, WhenOpen))).GetProperty("id").GetGuid();
-        var url = $"/api/blueprints/{s.BlueprintId}/connections/{id}";
+        var url = $"/api/hunts/{s.HuntId}/connections/{id}";
 
         var changed = await Put(s.Parent, url, $$"""{ "enforced": true, "unlockWhen": {{WhenOpen.Replace("true", "false")}} }""");
         Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
@@ -108,15 +108,15 @@ public class LockedConnectionsApiTests(ApiFactory factory) : IClassFixture<ApiFa
         var id = (await Body(await Connect(s, s.HallId, s.BoxId, enforced: true, WhenOpen))).GetProperty("id").GetGuid();
         using var other = await factory.CreateAuthorClientAsync("Someone Else");
 
-        var change = await Put(other, $"/api/blueprints/{s.BlueprintId}/connections/{id}", """{ "enforced": false }""");
-        var validate = await other.GetAsync($"/api/blueprints/{s.BlueprintId}/validation", Ct);
+        var change = await Put(other, $"/api/hunts/{s.HuntId}/connections/{id}", """{ "enforced": false }""");
+        var validate = await other.GetAsync($"/api/hunts/{s.HuntId}/validation", Ct);
         using var anonymous = factory.CreateClient();
-        var visitor = await anonymous.GetAsync($"/api/blueprints/{s.BlueprintId}/validation", Ct);
+        var visitor = await anonymous.GetAsync($"/api/hunts/{s.HuntId}/validation", Ct);
 
         Assert.Equal(HttpStatusCode.NotFound, change.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, validate.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, visitor.StatusCode);
-        var read = await Body(await s.Parent.GetAsync($"/api/blueprints/{s.BlueprintId}", Ct));
+        var read = await Body(await s.Parent.GetAsync($"/api/hunts/{s.HuntId}", Ct));
         Assert.True(read.GetProperty("connections")[0].GetProperty("enforced").GetBoolean());
     }
 
@@ -129,7 +129,7 @@ public class LockedConnectionsApiTests(ApiFactory factory) : IClassFixture<ApiFa
         var never = """{ "type": "state", "ref": { "scope": "hunt", "name": "never-set" }, "value": true }""";
         var connection = (await Body(await Connect(s, s.HallId, s.BoxId, enforced: true, never))).GetProperty("id").GetGuid();
 
-        var issues = (await Body(await s.Parent.GetAsync($"/api/blueprints/{s.BlueprintId}/validation", Ct))).GetProperty("issues");
+        var issues = (await Body(await s.Parent.GetAsync($"/api/hunts/{s.HuntId}/validation", Ct))).GetProperty("issues");
 
         var codes = issues.EnumerateArray().Select(i => (i.GetProperty("code").GetString(), i.GetProperty("severity").GetString())).ToArray();
         Assert.Contains(("connection.lock.unsatisfiable", "warning"), codes);
@@ -144,18 +144,20 @@ public class LockedConnectionsApiTests(ApiFactory factory) : IClassFixture<ApiFa
     public async Task A_phone_cannot_open_a_locked_or_unreachable_scene_by_scanning_its_card_and_is_not_told_the_rule()
     {
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
+        var attic = await s.AddScene("Loftet");
         Assert.Equal(HttpStatusCode.Created, (await Connect(s, s.HallId, s.BoxId, enforced: true, WhenOpen)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await Connect(s, s.BoxId, attic, enforced: true)).StatusCode);
+        await s.Refresh();
         await s.StartSession();
-        var phone = await s.JoinAsync();
+        var phone = await s.JoinAsync(); // lands in the start scene, the hall
 
-        // Scanning the box first is the wrong way in.
-        var wrongWay = await phone.Open(s.BoxCard);
+        // The attic can only be entered from the box, so scanning it from the hall is the wrong way in.
+        var wrongWay = await phone.Open(s.Cards[attic]);
         Assert.Equal(HttpStatusCode.Conflict, wrongWay.StatusCode);
         Assert.Equal("play.scene.not-reachable", await ErrorCode(wrongWay));
-        Assert.Equal(JsonValueKind.Null, (await phone.CurrentView()).GetProperty("scene").ValueKind);
+        Assert.Equal(s.HallId.ToString(), (await phone.CurrentView()).GetProperty("scene").GetProperty("id").GetString());
 
-        // From the hall the way exists but is locked until the gate is solved.
-        (await phone.Open(s.HallCard)).EnsureSuccessStatusCode();
+        // From the hall the way to the box exists but is locked until the gate is solved.
         var locked = await phone.Open(s.BoxCard);
         var lockedText = await locked.Content.ReadAsStringAsync(Ct);
         Assert.Equal(HttpStatusCode.Conflict, locked.StatusCode);
@@ -203,7 +205,7 @@ public class LockedConnectionsApiTests(ApiFactory factory) : IClassFixture<ApiFa
         (await phone.Open(s.HallCard)).EnsureSuccessStatusCode();
 
         // The author removes the connection afterwards: the running game still plays by the old plan.
-        Assert.Equal(HttpStatusCode.NoContent, (await s.Parent.DeleteAsync($"/api/blueprints/{s.BlueprintId}/connections/{id}", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await s.Parent.DeleteAsync($"/api/hunts/{s.HuntId}/connections/{id}", Ct)).StatusCode);
 
         (await phone.Open(s.BoxCard)).EnsureSuccessStatusCode(); // the connection it started with lets it through
     }

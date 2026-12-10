@@ -38,15 +38,15 @@
   "media.variant.unknown": "Den billedstørrelse findes ikke.",
   "media.forbidden": "Du må ikke se denne fil.",
   "media.in-use": "Filen er stadig i brug og kan ikke slettes.",
-  "blueprint.media.unavailable": "Billedet findes ikke, eller det er ikke offentligt. En plan kan kun bruge offentlige billeder.",
+  "blueprint.media.unavailable": "Billedet findes ikke, eller du har ikke adgang til det. En plan kan kun bruge offentlige billeder; en jagt kan også bruge dine egne fotos.",
 
   "request.invalid": "Forespørgslen kunne ikke læses.",
 
-  "blueprint.in-use": "Planen bruges af en jagt. Slet jagten først.",
-  "hunt.blueprint.empty": "Planen skal have mindst én scene.",
-  "hunt.slot.unknown": "Planen har ingen billedplads med det navn.",
-  "hunt.slot.photo-unavailable": "Det foto findes ikke, eller det er ikke dit.",
-  "hunt.name.too-long": "Navnet må højst være på {max} tegn.",
+  "blueprint.not-found": "Der findes ingen sådan plan.",
+  "fragment.empty": "Der er ikke noget at tilføje: den har ingen scener.",
+  "lift.empty": "Vælg mindst én scene.",
+  "hunt.empty": "Jagten skal have mindst én scene.",
+  "hunt.sessions.max": "Antallet af spil på samme tid skal være fra 1 til {max}.",
 
   "rules.expected-object": "Forventede et objekt ved {path}.",
   "rules.expected-array": "Forventede en liste ved {path}.",
@@ -59,6 +59,9 @@
   "rules.not-allowed": "Det er ikke tilladt ved {path}.",
 
   "play.join.invalid": "Der findes intet spil med den kode.",
+  "play.start.invalid": "Den kode starter ikke et spil.",
+  "play.start.incomplete": "Jagten er ikke færdig endnu: {count} ting mangler.",
+  "play.start.limit": "Jagten har allerede {max} spil i gang. Vent til et af dem slutter, eller join det.",
   "play.session.full": "Der er ikke plads til flere telefoner i dette spil.",
   "play.session.ended": "Spillet er afsluttet.",
   "play.conflict": "Spillet havde travlt. Prøv igen.",

@@ -236,11 +236,11 @@ public class CatalogueApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var s = await PlayScenario.CreateAsync(factory, startSession: false);
         const string marker = "PARENTS-ONLY-MARKER";
-        await s.PutOk($"/api/blueprints/{s.BlueprintId}/scenes/{s.HallId}/setup-blocks", $$"""
+        await s.PutOk($"/api/hunts/{s.HuntId}/scenes/{s.HallId}/setup-blocks", $$"""
             [ { "id": "ladder", "section": "runbook", "type": "text", "config": { "text": "{{marker}} the code is JULEAND" } } ]
             """);
         Assert.Equal(HttpStatusCode.OK, (await s.Post(
-            $"/api/blueprints/{s.BlueprintId}/scenes/{s.HallId}/recipes", new { recipeId = "padlocked-box", language = "en" })).StatusCode);
+            $"/api/hunts/{s.HuntId}/scenes/{s.HallId}/recipes", new { recipeId = "padlocked-box", language = "en" })).StatusCode);
         await s.StartSession();
         var phone = await s.JoinAsync();
 

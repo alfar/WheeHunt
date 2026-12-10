@@ -1,5 +1,6 @@
 using System.Text.Json;
 using WheeHunts.Domain.Blueprints;
+using WheeHunts.Domain.Hunts;
 
 namespace WheeHunts.Api.Contracts;
 
@@ -49,8 +50,14 @@ public sealed record ValidationDto(IReadOnlyList<ValidationIssue> Issues);
 public sealed record BlueprintSummaryDto(
     Guid Id, string Title, string? Description, string? Language, int SceneCount, DateTimeOffset UpdatedAt);
 
-public sealed record BlueprintDto(
+/// <summary>
+/// A hunt or a blueprint as the author edits it: the same content either way. <see cref="Kind"/> is <c>hunt</c> or
+/// <c>blueprint</c>. The members after <see cref="UpdatedAt"/> belong to one kind and are null for the other: a blueprint may
+/// mark an entry and an exit scene, a hunt has its cards, its "new session" token and its session limit.
+/// </summary>
+public sealed record PlanDto(
     Guid Id,
+    string Kind,
     string Title,
     string? Description,
     string? Language,
@@ -61,20 +68,59 @@ public sealed record BlueprintDto(
     JsonElement Items,
     JsonElement Rules,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt)
+    DateTimeOffset UpdatedAt,
+    Guid? EntrySceneId = null,
+    Guid? ExitSceneId = null,
+    IReadOnlyList<EntryPointDto>? EntryPoints = null,
+    string? StartToken = null,
+    int? MaxActiveSessions = null)
 {
-    public static BlueprintDto From(Blueprint blueprint) =>
-        new(
-            blueprint.Id,
-            blueprint.Title,
-            blueprint.Description,
-            blueprint.Language,
-            blueprint.StartSceneId,
-            blueprint.Scenes.Select(SceneDto.From).ToList(),
-            blueprint.Connections.Select(ConnectionDto.From).ToList(),
-            SceneDto.Raw(blueprint.CharactersJson),
-            SceneDto.Raw(blueprint.ItemsJson),
-            SceneDto.Raw(blueprint.RulesJson),
-            blueprint.CreatedAt,
-            blueprint.UpdatedAt);
+    public static PlanDto From(Plan plan)
+    {
+        var sceneTitles = plan.Scenes.ToDictionary(s => s.Id, s => s.Title);
+        var blueprint = plan as Blueprint;
+        var hunt = plan as Hunt;
+        return new PlanDto(
+            plan.Id,
+            hunt is not null ? "hunt" : "blueprint",
+            plan.Title,
+            plan.Description,
+            plan.Language,
+            plan.StartSceneId,
+            plan.Scenes.Select(SceneDto.From).ToList(),
+            plan.Connections.Select(ConnectionDto.From).ToList(),
+            SceneDto.Raw(plan.CharactersJson),
+            SceneDto.Raw(plan.ItemsJson),
+            SceneDto.Raw(plan.RulesJson),
+            plan.CreatedAt,
+            plan.UpdatedAt,
+            blueprint?.EntrySceneId,
+            blueprint?.ExitSceneId,
+            hunt?.EntryPoints
+                .Select(e => new EntryPointDto(e.Id, e.SceneId, sceneTitles.GetValueOrDefault(e.SceneId, ""), e.Token, e.Code))
+                .OrderBy(e => e.SceneTitle, StringComparer.CurrentCulture)
+                .ToList(),
+            hunt?.StartToken,
+            hunt?.MaxActiveSessions);
+    }
 }
+
+public sealed record EntryAndExitRequest(Guid? EntrySceneId, Guid? ExitSceneId);
+
+public sealed record LiftRequest(IReadOnlyList<Guid>? SceneIds, string Title, string? Description);
+
+/// <summary>What a lift made, and what it had to leave behind (kind, id and reason of each), so the author can see.</summary>
+public sealed record LiftResponse(PlanDto Blueprint, IReadOnlyList<LeftOutDto> LeftOut);
+
+public sealed record LeftOutDto(string Kind, string Id, string Reason);
+
+public sealed record AddBlueprintRequest(Guid BlueprintId);
+
+/// <summary>
+/// A fragment was added to a hunt. <see cref="Scenes"/> maps each scene of the blueprint to its copy in the hunt, and the
+/// entry and exit scene (when the blueprint marked them) are the copies to connect to the rest of the hunt.
+/// </summary>
+public sealed record AddBlueprintResponse(
+    PlanDto Hunt, IReadOnlyDictionary<Guid, Guid> Scenes, Guid? EntrySceneId, Guid? ExitSceneId);
+
+public sealed record HuntSettingsRequest(int MaxActiveSessions);
