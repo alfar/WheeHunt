@@ -23,7 +23,7 @@ const noDefinitions: Definitions = {
 }
 
 const noArgs = {
-  plan: { id: '', scenes: [], connections: [], startSceneId: null },
+  plan: { kind: 'blueprint' as const, id: '', scenes: [], connections: [], startSceneId: null },
   definitions: noDefinitions,
   onChanged: () => {}, selected: null, onSelect: () => {},
 }
@@ -77,9 +77,9 @@ export const WithConnections: Story = {
   render: () => (
     <Page prepare={async (api, plan) => {
       const [garden, shed, drawer] = plan.scenes
-      await api.connect(plan.id, garden.id, shed.id, true)
-      const locked = await api.connect(plan.id, shed.id, drawer.id, true)
-      await api.updateConnection(plan.id, locked.id, { enforced: true, unlockWhen: { type: 'hasItem', item: 'key' } })
+      await api.connect(plan, garden.id, shed.id, true)
+      const locked = await api.connect(plan, shed.id, drawer.id, true)
+      await api.updateConnection(plan, locked.id, { enforced: true, unlockWhen: { type: 'hasItem', item: 'key' } })
     }} />
   ),
 }
@@ -123,7 +123,7 @@ export const ClickingTheSameSceneTwiceLetsGo: Story = {
 /** Locking a connection: enforce it, add a flag condition, save, and the outline shows it as locked. */
 export const LockingAConnection: Story = {
   args: noArgs,
-  render: () => <Page prepare={async (api, plan) => { await api.connect(plan.id, plan.scenes[0].id, plan.scenes[1].id, false) }} />,
+  render: () => <Page prepare={async (api, plan) => { await api.connect(plan, plan.scenes[0].id, plan.scenes[1].id, false) }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await edge(canvas, 'the garden gate', 'the shed'))
@@ -144,7 +144,7 @@ export const LockingAConnection: Story = {
 /** The server refuses a condition it does not know (written as JSON), and the message shows next to the box. */
 export const ServerRefusesTheCondition: Story = {
   args: noArgs,
-  render: () => <Page prepare={async (api, plan) => { await api.connect(plan.id, plan.scenes[0].id, plan.scenes[1].id, true) }} />,
+  render: () => <Page prepare={async (api, plan) => { await api.connect(plan, plan.scenes[0].id, plan.scenes[1].id, true) }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await edge(canvas, 'the garden gate', 'the shed'))
@@ -248,7 +248,7 @@ export const AddingASceneAfterAnother: Story = {
 /** Deleting a scene takes its connections with it and clears the panel. */
 export const DeletingASceneFromTheGraph: Story = {
   args: noArgs,
-  render: () => <Page prepare={async (api, plan) => { await api.connect(plan.id, plan.scenes[0].id, plan.scenes[1].id, true) }} />,
+  render: () => <Page prepare={async (api, plan) => { await api.connect(plan, plan.scenes[0].id, plan.scenes[1].id, true) }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await edge(canvas, 'the garden gate', 'the shed')
@@ -290,7 +290,7 @@ export const TheOutlineIsADrawerClosedAtFirst: Story = {
 /** What a scene has tied to it shows under it in the outline, and clicking a connection there selects it in the graph. */
 export const TheOutlineShowsWhatHangsUnderAScene: Story = {
   args: noArgs,
-  render: () => <Page prepare={async (api, plan) => { await api.connect(plan.id, plan.scenes[0].id, plan.scenes[1].id, true) }} />,
+  render: () => <Page prepare={async (api, plan) => { await api.connect(plan, plan.scenes[0].id, plan.scenes[1].id, true) }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: /oversigt|outline/i }))
@@ -343,8 +343,8 @@ async function sayingYes(step: () => Promise<void>) {
 }
 
 const thiefWithAKey = async (api: ReturnType<typeof useApi>, plan: Blueprint) => {
-  await api.setCharacters(plan.id, [{ id: 'thief', name: 'Thief' }, { id: 'priest', name: 'Priest' }])
-  await api.setItems(plan.id, [{ id: 'key', name: 'Key', start: [{ character: 'thief', count: 2 }] }])
+  await api.setCharacters(plan, [{ id: 'thief', name: 'Thief' }, { id: 'priest', name: 'Priest' }])
+  await api.setItems(plan, [{ id: 'key', name: 'Key', start: [{ character: 'thief', count: 2 }] }])
 }
 
 /** "+" on the Roles group makes a role and opens it with the cursor in its name; what is typed shows in the outline. */
@@ -368,7 +368,7 @@ export const AddingARoleFromTheOutline: Story = {
 /** A role's start scene is chosen in its panel, and the outline then shows the role under that scene. It saves itself. */
 export const EditingARoleInThePanel: Story = {
   args: noArgs,
-  render: () => <Page prepare={async (api, plan) => { await api.setCharacters(plan.id, [{ id: 'thief', name: 'Thief' }]) }} />,
+  render: () => <Page prepare={async (api, plan) => { await api.setCharacters(plan, [{ id: 'thief', name: 'Thief' }]) }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const roles = await outlineGroup(canvas, rolesGroup)
@@ -481,8 +481,8 @@ export const DeletingASceneUnplacesRolesAndItems: Story = {
   args: noArgs,
   render: () => (
     <Page prepare={async (api, plan) => {
-      await api.setCharacters(plan.id, [{ id: 'thief', name: 'Thief', startScene: plan.scenes[1].id }])
-      await api.setItems(plan.id, [{ id: 'key', name: 'Key', start: [{ scene: plan.scenes[1].id, count: 1 }] }])
+      await api.setCharacters(plan, [{ id: 'thief', name: 'Thief', startScene: plan.scenes[1].id }])
+      await api.setItems(plan, [{ id: 'key', name: 'Key', start: [{ scene: plan.scenes[1].id, count: 1 }] }])
     }} />
   ),
   play: async ({ canvasElement }) => {

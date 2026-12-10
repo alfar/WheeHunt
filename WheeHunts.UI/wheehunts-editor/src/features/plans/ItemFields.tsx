@@ -19,7 +19,7 @@ interface Props {
 
 /**
  * What can be said about an item: its name and description, the id rules use, its picture (any picture the blocks can
- * use, including a slot the parent fills with a photo of the real object) and where it lies when a game starts.
+ * use; in a hunt that includes the author's own photo of the real object) and where it lies when a game starts.
  */
 export function ItemFields({ item, onChange, scenes, characters, otherIds, autoFocusName }: Props) {
   const t = useT()

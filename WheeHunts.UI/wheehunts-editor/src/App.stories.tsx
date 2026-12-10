@@ -5,8 +5,7 @@ import { useApi } from './api/ApiContext'
 import { AppShell } from './components/AppShell'
 import { Loading } from './components/ui'
 import { AuthPage } from './features/auth/AuthPage'
-import { HuntPage } from './features/hunts/HuntPage'
-import { PlanListPage } from './features/plans/PlanListPage'
+import { HomePage } from './features/plans/HomePage'
 import { PlanPage } from './features/plans/PlanPage'
 import { ScenePage } from './features/scene/ScenePage'
 import { sampleUser } from './api/mockApi'
@@ -21,7 +20,7 @@ const meta = { title: 'Pages/Editor' } satisfies Meta
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Signed in, with the real router: click through plans, scenes and hunts. */
+/** Signed in, with the real router: click through hunts, blueprints and scenes. */
 export const WholeEditor: Story = {
   render: () => <Walkthrough />,
 }
@@ -33,9 +32,10 @@ function Walkthrough() {
 
 export const SignIn: Story = { render: () => <AuthPage onSignedIn={() => {}} /> }
 
-export const PlanList: Story = { render: () => <PlanListPage /> }
+/** Hunts first, the blueprint library below. */
+export const Home: Story = { render: () => <HomePage /> }
 
-function WithPlan({ children }: { children: (plan: Blueprint) => ReactNode }) {
+function WithBlueprint({ children }: { children: (plan: Blueprint) => ReactNode }) {
   const api = useApi()
   const [plan, setPlan] = useState<Blueprint | null>(null)
   useEffect(() => {
@@ -44,30 +44,30 @@ function WithPlan({ children }: { children: (plan: Blueprint) => ReactNode }) {
   return plan ? <>{children(plan)}</> : <Loading />
 }
 
-export const PlanWithScenes: Story = {
-  render: () => <WithPlan>{(plan) => <PlanPage blueprintId={plan.id} />}</WithPlan>,
+export const BlueprintWithScenes: Story = {
+  render: () => <WithBlueprint>{(plan) => <PlanPage kind="blueprint" planId={plan.id} />}</WithBlueprint>,
 }
 
 export const SceneAutosaves: Story = {
-  render: () => <WithPlan>{(plan) => <ScenePage blueprintId={plan.id} sceneId={plan.scenes[0].id} />}</WithPlan>,
+  render: () => <WithBlueprint>{(plan) => <ScenePage kind="blueprint" planId={plan.id} sceneId={plan.scenes[0].id} />}</WithBlueprint>,
 }
 
 /** The mock server rejects every block save, to see how an error appears next to the block. */
 export const SceneSaveFails: Story = {
   parameters: { mockApi: { failBlocks: true } },
-  render: () => <WithPlan>{(plan) => <ScenePage blueprintId={plan.id} sceneId={plan.scenes[0].id} />}</WithPlan>,
+  render: () => <WithBlueprint>{(plan) => <ScenePage kind="blueprint" planId={plan.id} sceneId={plan.scenes[0].id} />}</WithBlueprint>,
 }
 
 export const HuntWithGame: Story = {
   render: () => (
-    <WithPlan>{(plan) => <HuntLoader blueprintId={plan.id} />}</WithPlan>
+    <WithBlueprint>{(plan) => <HuntLoader blueprintId={plan.id} />}</WithBlueprint>
   ),
 }
 
 /** Roles and items are chosen in the outline and edited in the panel next to the graph, and what is typed shows in the outline at once. */
 export const RolesAndItemsAreEditedInThePanel: Story = {
   parameters: { mockApi: { delay: 0 } },
-  render: () => <WithPlan>{(plan) => <PlanWithRoleAndItem blueprintId={plan.id} />}</WithPlan>,
+  render: () => <WithBlueprint>{(plan) => <PlanWithRoleAndItem blueprintId={plan.id} />}</WithBlueprint>,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: /oversigt|outline/i }))
@@ -89,7 +89,7 @@ export const RolesAndItemsAreEditedInThePanel: Story = {
 /** There are no Roles or Items sections lower on the page: they live in the outline and the panel. */
 export const NoRolesOrItemsSectionsOnThePage: Story = {
   parameters: { mockApi: { delay: 0 } },
-  render: () => <WithPlan>{(plan) => <PlanWithRoleAndItem blueprintId={plan.id} />}</WithPlan>,
+  render: () => <WithBlueprint>{(plan) => <PlanWithRoleAndItem blueprintId={plan.id} />}</WithBlueprint>,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await canvas.findByRole('button', { name: /oversigt|outline/i })
@@ -103,55 +103,48 @@ function PlanWithRoleAndItem({ blueprintId }: { blueprintId: string }) {
   const [ready, setReady] = useState(false)
   useEffect(() => {
     void (async () => {
-      await api.setCharacters(blueprintId, [{ id: 'priest', name: 'Priest' }])
-      await api.setItems(blueprintId, [{ id: 'rope', name: 'Rope' }])
+      const ref = { kind: 'blueprint' as const, id: blueprintId }
+      await api.setCharacters(ref, [{ id: 'priest', name: 'Priest' }])
+      await api.setItems(ref, [{ id: 'rope', name: 'Rope' }])
       setReady(true)
     })()
   }, [api, blueprintId])
-  return ready ? <PlanPage blueprintId={blueprintId} /> : <Loading />
+  return ready ? <PlanPage kind="blueprint" planId={blueprintId} /> : <Loading />
 }
 
-/** A plan with a picture slot: the hunt asks for a photo, takes one, and then says everything is ready. */
-export const HuntTakesAPhotoForASlot: Story = {
+/** A hunt with a picture still empty: the to-do list says so, and has a button that goes to the block. */
+export const HuntListsWhatIsStillToDo: Story = {
   parameters: { mockApi: { delay: 0 } },
-  render: () => <WithPlan>{(plan) => <SlotHuntLoader blueprintId={plan.id} sceneId={plan.scenes[0].id} />}</WithPlan>,
+  render: () => <WithBlueprint>{(plan) => <EmptyPictureHuntLoader blueprintId={plan.id} sceneId={plan.scenes[0].id} />}</WithBlueprint>,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const input = await canvas.findByLabelText(/vælg et foto til "screwdriver"|choose a photo for "screwdriver"/i)
-    await expect(canvas.getByText(/billedet "screwdriver" har endnu intet foto|picture "screwdriver" has no photo/i)).toBeInTheDocument()
-
-    await userEvent.upload(input, new File(['x'], 'screwdriver.png', { type: 'image/png' }))
-
-    await expect(await canvas.findByRole('img', { name: /foto af screwdriver|photo of screwdriver/i })).toBeInTheDocument()
-    await expect(await canvas.findByText(/alt er klar|everything is ready/i)).toBeInTheDocument()
-
-    await userEvent.click(canvas.getByRole('button', { name: /fjern fotoet|remove the photo/i }))
-    await expect(await canvas.findByText(/billedet "screwdriver" har endnu intet foto|picture "screwdriver" has no photo/i)).toBeInTheDocument()
+    await expect(await canvas.findByText(/feltet "image" stadig tomt|field "image" is still empty/i)).toBeInTheDocument()
+    await expect(canvas.getAllByRole('button', { name: /^(vis|show)$/i }).length).toBeGreaterThan(0)
   },
 }
 
-function SlotHuntLoader({ blueprintId, sceneId }: { blueprintId: string; sceneId: string }) {
+function EmptyPictureHuntLoader({ blueprintId, sceneId }: { blueprintId: string; sceneId: string }) {
   const api = useApi()
   const [huntId, setHuntId] = useState<string | null>(null)
   useEffect(() => {
     void (async () => {
-      await api.setBlocks(blueprintId, sceneId, [
-        { id: 'tool', type: 'image', config: { image: { kind: 'slot', slot: 'screwdriver' }, alt: 'The screwdriver' } },
+      await api.setBlocks({ kind: 'blueprint', id: blueprintId }, sceneId, [
+        { id: 'tool', type: 'image', config: { image: { kind: 'none' }, alt: 'The screwdriver' } },
       ])
-      setHuntId((await api.createHunt(blueprintId, null)).id)
+      setHuntId((await api.createHunt({ title: 'Home hunt', description: null, language: null, blueprintId })).id)
     })()
   }, [api, blueprintId, sceneId])
-  return huntId ? <HuntPage huntId={huntId} /> : <Loading />
+  return huntId ? <PlanPage kind="hunt" planId={huntId} /> : <Loading />
 }
 
 function HuntLoader({ blueprintId }: { blueprintId: string }) {
   const api = useApi()
   const [huntId, setHuntId] = useState<string | null>(null)
   useEffect(() => {
-    void api.createHunt(blueprintId, null).then(async (hunt) => {
+    void api.createHunt({ title: 'Home hunt', description: null, language: null, blueprintId }).then(async (hunt) => {
       await api.startSession(hunt.id)
       setHuntId(hunt.id)
     })
   }, [api, blueprintId])
-  return huntId ? <HuntPage huntId={huntId} /> : <Loading />
+  return huntId ? <PlanPage kind="hunt" planId={huntId} /> : <Loading />
 }

@@ -47,7 +47,7 @@ export function morseUnits(message: string): number[] {
   return units
 }
 
-/** The resolved picture of a reference, as the player view carries it: an address, plus a cell for a sprite. Null for a slot. */
+/** The resolved picture of a reference, as the player view carries it: an address, plus a cell for a sprite. Null for an empty picture. */
 export function imageView(ref: unknown, mediaUrl: (id: string) => string): { url: string; sprite?: { columns: number; rows: number; index: number } } | null {
   if (!ref || typeof ref !== 'object') return null
   const r = ref as MediaReference
@@ -64,7 +64,7 @@ export function imageView(ref: unknown, mediaUrl: (id: string) => string): { url
 }
 
 /**
- * Stands in for a picture the player would not see yet: a slot the Hunt has no photo for, or an upload not chosen yet.
+ * Stands in for a picture the player would not see yet: an empty picture, or an upload not chosen yet.
  * Without it the block draws nothing in the preview, and there is nothing to click. Only the preview uses it.
  */
 const placeholder = {

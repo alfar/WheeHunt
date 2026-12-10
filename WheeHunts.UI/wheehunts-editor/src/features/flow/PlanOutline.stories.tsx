@@ -35,7 +35,7 @@ const items: ItemDefinition[] = [
 ]
 
 const args = {
-  planId: 'p1', scenes, connections, characters, items, startSceneId: 'a', selected: null, open: true,
+  basePath: '/hunts/p1', scenes, connections, characters, items, startSceneId: 'a', selected: null, open: true,
   onToggle: fn(), onSelect: fn(),
   onAddScene: fn(), onAddRole: fn(), onAddItem: fn(), onAddConnection: fn(), canAddConnection: true,
 }

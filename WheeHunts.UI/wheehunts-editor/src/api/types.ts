@@ -22,12 +22,13 @@ export interface Block {
 
 /**
  * One way to say "show this picture" (src/WheeHunts.Domain/Puzzles/MediaReference.cs). Used by every block that has an
- * image. A Blueprint may only use public uploads; a slot is filled with a private photo by each Hunt.
+ * image. A Blueprint may only use public uploads; a Hunt may also use the author's own private photos. `none` is an
+ * empty image, "still to do": a hunt lists it on its to-do list and cannot be started from the QR code until it is filled.
  */
 export type MediaSource = { kind: 'asset'; mediaId: string } | { kind: 'url'; url: string }
 export type MediaReference =
   | MediaSource
-  | { kind: 'slot'; slot: string }
+  | { kind: 'none' }
   /** One cell of a sprite sheet, numbered from the top left, row by row. */
   | { kind: 'sprite'; sheet: MediaSource; columns: number; rows: number; index: number }
 
@@ -79,7 +80,7 @@ export interface Connection {
   unlockWhen?: Condition | null
 }
 
-/** What the validator found. `code` is stable; `subject` is the id of the scene, connection, item or slot it is about. */
+/** What the validator found. `code` is stable; `subject` is the id of the scene, connection, item or block it is about. */
 export interface ValidationIssue {
   severity: 'error' | 'warning'
   code: string
@@ -119,7 +120,7 @@ export interface ItemDefinition {
   description?: string
   /** Where it starts. Empty when the item only turns up through rules. */
   start?: ItemPlacement[]
-  /** A public image, an address, a cell of a sprite sheet, or a slot the Hunt fills with a photo of the real object. */
+  /** A public image (in a hunt also the author's own photo), an address, or a cell of a sprite sheet. */
   icon?: MediaReference
 }
 
@@ -139,7 +140,8 @@ export interface RuleSet {
   [other: string]: unknown
 }
 
-export interface Blueprint {
+/** What a hunt and a blueprint have in common: the content the author edits. */
+interface PlanBase {
   id: string
   title: string
   description: string | null
@@ -154,10 +156,43 @@ export interface Blueprint {
   updatedAt: string
 }
 
-export interface BlueprintInput {
+export type PlanKind = 'hunt' | 'blueprint'
+
+/** Names a hunt or a blueprint: the content endpoints are the same for both, at different addresses. A plan is one. */
+export interface PlanRef {
+  kind: PlanKind
+  id: string
+}
+
+/** A reusable fragment: some scenes with what they need. It holds no private photos and is never checked for completeness. */
+export interface Blueprint extends PlanBase {
+  kind: 'blueprint'
+  /** Optional hints: the scene a hunt leads into, and the scene that leads on. */
+  entrySceneId: string | null
+  exitSceneId: string | null
+}
+
+/** What the author edits and plays: a plan plus the cards to print, the "new session" code and the game limit. */
+export interface Hunt extends PlanBase {
+  kind: 'hunt'
+  entryPoints: EntryPoint[]
+  /** The secret in the "new session" QR code. */
+  startToken: string
+  /** How many games may run at once when they are started from that QR code. */
+  maxActiveSessions: number
+}
+
+export type Plan = Hunt | Blueprint
+
+export interface PlanInput {
   title: string
   description: string | null
   language: string | null
+}
+
+/** A new hunt: blank, or a copy of one of the author's blueprints. */
+export interface HuntInput extends PlanInput {
+  blueprintId?: string
 }
 
 export interface EntryPoint {
@@ -172,27 +207,10 @@ export interface EntryPoint {
 
 export interface HuntSummary {
   id: string
-  blueprintId: string
-  name: string
+  title: string
+  sceneCount: number
   entryPointCount: number
-  updatedAt: string
-}
-
-/** A picture slot of the plan and this hunt's photo of it (a private image of the parent), or null when it has none. */
-export interface HuntSlot {
-  slot: string
-  mediaId: string | null
-}
-
-export interface Hunt {
-  id: string
-  blueprintId: string
-  name: string
-  entryPoints: EntryPoint[]
-  slots: HuntSlot[]
-  /** What is still missing before the hunt can be played (the validator). */
-  issues: ValidationIssue[]
-  createdAt: string
+  activeSessionCount: number
   updatedAt: string
 }
 
@@ -214,44 +232,51 @@ export interface Api {
   logout(): Promise<void>
 
   listBlueprints(): Promise<BlueprintSummary[]>
-  createBlueprint(input: BlueprintInput): Promise<Blueprint>
+  createBlueprint(input: PlanInput): Promise<Blueprint>
+  listHunts(): Promise<HuntSummary[]>
+  /** Blank, or (with `blueprintId`) a copy of one of the author's blueprints. */
+  createHunt(input: HuntInput): Promise<Hunt>
+  getHunt(id: string): Promise<Hunt>
   getBlueprint(id: string): Promise<Blueprint>
-  updateBlueprint(id: string, input: BlueprintInput): Promise<Blueprint>
-  deleteBlueprint(id: string): Promise<void>
-  setStartScene(id: string, sceneId: string): Promise<Blueprint>
+
+  // The content of a hunt or a blueprint is edited the same way, so these take either (a plan is a PlanRef).
+  updatePlan(plan: PlanRef, input: PlanInput): Promise<Plan>
+  deletePlan(plan: PlanRef): Promise<void>
+  setStartScene(plan: PlanRef, sceneId: string): Promise<Plan>
   /** Replaces the roles players can take. */
-  setCharacters(id: string, characters: CharacterDefinition[]): Promise<Blueprint>
+  setCharacters(plan: PlanRef, characters: CharacterDefinition[]): Promise<Plan>
   /** Replaces the item definitions. */
-  setItems(id: string, items: ItemDefinition[]): Promise<Blueprint>
+  setItems(plan: PlanRef, items: ItemDefinition[]): Promise<Plan>
   /** Replaces the rules. An invalid rule comes back as an error whose path points at it (`$.interactions[0].on.type`). */
-  setRules(id: string, rules: RuleSet): Promise<Blueprint>
+  setRules(plan: PlanRef, rules: RuleSet): Promise<Plan>
 
-  connect(blueprintId: string, fromSceneId: string, toSceneId: string, enforced: boolean): Promise<Connection>
-  disconnect(blueprintId: string, connectionId: string): Promise<void>
+  connect(plan: PlanRef, fromSceneId: string, toSceneId: string, enforced: boolean): Promise<Connection>
+  disconnect(plan: PlanRef, connectionId: string): Promise<void>
   /** Sets both settings of a connection at once. Without a condition, any condition it had is removed. */
-  updateConnection(blueprintId: string, connectionId: string, settings: { enforced: boolean; unlockWhen: Condition | null }): Promise<Connection>
-  /** What the validator finds in the plan: scenes nobody can reach, locks that cannot open, unknown items. */
-  validateBlueprint(blueprintId: string): Promise<ValidationIssue[]>
+  updateConnection(plan: PlanRef, connectionId: string, settings: { enforced: boolean; unlockWhen: Condition | null }): Promise<Connection>
+  /**
+   * What the validator finds: scenes nobody can reach, locks that cannot open, unknown items, and, for a hunt only, the to-do
+   * list (every field still empty, a start scene without a role picker). A blueprint never reports what is missing.
+   */
+  validatePlan(plan: PlanRef): Promise<ValidationIssue[]>
 
-  addScene(blueprintId: string, input: SceneInput): Promise<Scene>
-  updateScene(blueprintId: string, sceneId: string, input: SceneInput): Promise<Scene>
-  removeScene(blueprintId: string, sceneId: string): Promise<void>
-  setBlocks(blueprintId: string, sceneId: string, blocks: Block[]): Promise<Scene>
-  setSetupBlocks(blueprintId: string, sceneId: string, blocks: SetupBlock[]): Promise<Scene>
+  addScene(plan: PlanRef, input: SceneInput): Promise<Scene>
+  updateScene(plan: PlanRef, sceneId: string, input: SceneInput): Promise<Scene>
+  removeScene(plan: PlanRef, sceneId: string): Promise<void>
+  setBlocks(plan: PlanRef, sceneId: string, blocks: Block[]): Promise<Scene>
+  setSetupBlocks(plan: PlanRef, sceneId: string, blocks: SetupBlock[]): Promise<Scene>
 
-  /** Uploads an image to Media. A Blueprint can only use public images. */
+  /** Uploads an image to Media. A Blueprint can only use public images; a Hunt may use its author's private photos too. */
   uploadImage(file: File, visibility: 'public' | 'private'): Promise<UploadedImage>
   /** Where the author's browser can show an uploaded image (the author's cookie opens even private ones). */
   mediaUrl(mediaId: string, variant: 'thumb' | 'display'): string
 
-  listHunts(): Promise<HuntSummary[]>
-  createHunt(blueprintId: string, name: string | null): Promise<Hunt>
-  getHunt(id: string): Promise<Hunt>
-  deleteHunt(id: string): Promise<void>
+  /** Scenes get their card as they are made; this only repairs, and never changes a token. */
   syncEntryPoints(id: string): Promise<Hunt>
-  /** Sets the hunt's photo of a slot. The image must be a private upload of the signed-in parent. */
-  setHuntSlotPhoto(huntId: string, slot: string, mediaId: string): Promise<Hunt>
-  clearHuntSlotPhoto(huntId: string, slot: string): Promise<Hunt>
+  /** Replaces the secret in the "new session" code, so a printed code that leaked stops working. Scene cards are unaffected. */
+  regenerateStartToken(id: string): Promise<Hunt>
+  /** How many games may run at once when started from the QR code (1 to 50). */
+  setMaxActiveSessions(id: string, max: number): Promise<Hunt>
   listSessions(huntId: string): Promise<Session[]>
   startSession(huntId: string): Promise<Session>
   endSession(sessionId: string): Promise<void>

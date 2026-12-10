@@ -5,9 +5,8 @@ import type { Api, CurrentUser } from './api/types'
 import { AppShell } from './components/AppShell'
 import { Loading } from './components/ui'
 import { AuthPage } from './features/auth/AuthPage'
-import { HuntPage } from './features/hunts/HuntPage'
 import { PrintRoutes } from './features/print/PrintApp'
-import { PlanListPage } from './features/plans/PlanListPage'
+import { HomePage } from './features/plans/HomePage'
 import { PlanPage } from './features/plans/PlanPage'
 import { ScenePage } from './features/scene/ScenePage'
 import { I18nProvider, useI18n } from './i18n/I18n'
@@ -62,12 +61,17 @@ function Editor() {
   )
 }
 
-/** Routes: / (plans), /plans/:id, /plans/:id/scenes/:sceneId, /hunts/:id (and /hunts/:id/print[/:doc[/:sceneId]], see Editor) */
+/**
+ * Routes: / (hunts, then blueprints), /hunts/:id and /blueprints/:id, each with /scenes/:sceneId[/blocks/:blockId]
+ * under it (and /hunts/:id/print[/:doc[/:sceneId]], see Editor)
+ */
 export function Routes() {
-  const [first, id, third, sceneId] = useRoute()
+  const [first, id, third, sceneId, fourth, blockId] = useRoute()
+  const kind = first === 'hunts' ? 'hunt' : first === 'blueprints' ? 'blueprint' : null
 
-  if (first === 'plans' && id && third === 'scenes' && sceneId) return <ScenePage blueprintId={id} sceneId={sceneId} />
-  if (first === 'plans' && id) return <PlanPage blueprintId={id} />
-  if (first === 'hunts' && id) return <HuntPage huntId={id} />
-  return <PlanListPage />
+  if (kind && id && third === 'scenes' && sceneId) {
+    return <ScenePage kind={kind} planId={id} sceneId={sceneId} blockId={fourth === 'blocks' ? blockId : null} />
+  }
+  if (kind && id) return <PlanPage kind={kind} planId={id} />
+  return <HomePage />
 }

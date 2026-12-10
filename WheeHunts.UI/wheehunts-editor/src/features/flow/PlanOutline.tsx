@@ -6,7 +6,8 @@ import { buildOutline, type Badge, type OutlineNode } from './outline'
 import type { Selection } from './SceneGraph'
 
 interface Props {
-  planId: string
+  /** Where the plan is edited (`/hunts/<id>` or `/blueprints/<id>`); the scene pages hang under it. */
+  basePath: string
   scenes: Pick<Scene, 'id' | 'title' | 'medium'>[]
   connections: Connection[]
   characters: CharacterDefinition[]
@@ -36,7 +37,7 @@ type Group = (typeof groups)[number]
  * it is edited.
  */
 export function PlanOutline({
-  planId, scenes, connections, characters, items, startSceneId, selected, open, onToggle, onSelect,
+  basePath, scenes, connections, characters, items, startSceneId, selected, open, onToggle, onSelect,
   onAddScene, onAddRole, onAddItem, onAddConnection, canAddConnection,
 }: Props) {
   const t = useT()
@@ -105,7 +106,7 @@ export function PlanOutline({
                   : (
                     <ul className="mt-1 flex flex-col gap-0.5">
                       {outline[group].map((node) => (
-                        <Row key={node.key} node={node} depth={0} planId={planId} unfolded={unfolded} flip={flip} go={go} isSelected={isSelected} t={t} />
+                        <Row key={node.key} node={node} depth={0} basePath={basePath} unfolded={unfolded} flip={flip} go={go} isSelected={isSelected} t={t} />
                       ))}
                     </ul>
                   )
@@ -121,7 +122,7 @@ export function PlanOutline({
 interface RowProps {
   node: OutlineNode
   depth: number
-  planId: string
+  basePath: string
   unfolded: ReadonlySet<string>
   flip: (key: string) => void
   go: (node: OutlineNode) => void
@@ -129,7 +130,7 @@ interface RowProps {
   t: Translate
 }
 
-function Row({ node, depth, planId, unfolded, flip, go, isSelected, t }: RowProps) {
+function Row({ node, depth, basePath, unfolded, flip, go, isSelected, t }: RowProps) {
   const hasChildren = node.children.length > 0
   const isOpen = unfolded.has(node.key)
   const name = node.label
@@ -163,7 +164,7 @@ function Row({ node, depth, planId, unfolded, flip, go, isSelected, t }: RowProp
         </button>
 
         {node.kind === 'scene' && (
-          <Link to={`/plans/${planId}/scenes/${node.id}`} className="shrink-0 pr-1 text-xs text-teal-700 hover:underline" aria-label={t('flow.list.open', { title: name })}>
+          <Link to={`${basePath}/scenes/${node.id}`} className="shrink-0 pr-1 text-xs text-teal-700 hover:underline" aria-label={t('flow.list.open', { title: name })}>
             {t('common.open')}
           </Link>
         )}
@@ -172,7 +173,7 @@ function Row({ node, depth, planId, unfolded, flip, go, isSelected, t }: RowProp
       {hasChildren && isOpen && (
         <ul className="flex flex-col gap-0.5">
           {node.children.map((child) => (
-            <Row key={child.key} node={child} depth={depth + 1} planId={planId} unfolded={unfolded} flip={flip} go={go} isSelected={isSelected} t={t} />
+            <Row key={child.key} node={child} depth={depth + 1} basePath={basePath} unfolded={unfolded} flip={flip} go={go} isSelected={isSelected} t={t} />
           ))}
         </ul>
       )}

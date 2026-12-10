@@ -16,12 +16,13 @@ export const EveryKind: Story = {
   args: {
     sceneTitle,
     issues: [
-      { severity: 'error', code: 'blueprint.no-start-scene' },
-      { severity: 'warning', code: 'blueprint.empty' },
+      { severity: 'error', code: 'plan.no-start-scene' },
+      { severity: 'warning', code: 'plan.empty' },
       { severity: 'warning', code: 'scene.unreachable', subject: 'b' },
       { severity: 'warning', code: 'connection.lock.unsatisfiable', subject: 'c1', parameters: { from: 'a', to: 'b' } },
       { severity: 'warning', code: 'item.unknown', subject: 'nøgle' },
-      { severity: 'warning', code: 'hunt.slot.missing', subject: 'screwdriver' },
+      { severity: 'warning', code: 'hunt.field.missing', subject: 'tool', parameters: { scene: 'a', field: 'image' } },
+      { severity: 'warning', code: 'hunt.start.no-role-picker', subject: 'a' },
     ],
   },
 }

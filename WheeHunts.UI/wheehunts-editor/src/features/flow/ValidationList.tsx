@@ -18,8 +18,8 @@ interface Props {
 export function issueMessage(issue: ValidationIssue, t: Translate, sceneTitle: (sceneId: string) => string = (id) => id): string {
   const subject = issue.subject ?? ''
   switch (issue.code) {
-    case 'blueprint.empty': return t('check.blueprint.empty')
-    case 'blueprint.no-start-scene': return t('check.blueprint.no-start-scene')
+    case 'plan.empty': return t('check.plan.empty')
+    case 'plan.no-start-scene': return t('check.plan.no-start-scene')
     case 'scene.unreachable': return t('check.scene.unreachable', { scene: sceneTitle(subject) })
     case 'connection.lock.unsatisfiable':
       return t('check.connection.lock.unsatisfiable', { from: sceneTitle(issue.parameters?.from ?? ''), to: sceneTitle(issue.parameters?.to ?? '') })
@@ -27,13 +27,16 @@ export function issueMessage(issue: ValidationIssue, t: Translate, sceneTitle: (
     case 'rule.puzzle.unknown': return t('check.rule.puzzle.unknown', { puzzle: subject })
     case 'rule.scene.unknown': return t('check.rule.scene.unknown', { scene: subject })
     case 'rule.time-event.unsupported': return t('check.rule.time-event.unsupported', { rule: subject })
-    case 'hunt.slot.missing': return t('check.hunt.slot.missing', { slot: subject })
+    case 'hunt.field.missing':
+      return t('check.hunt.field.missing', { scene: sceneTitle(issue.parameters?.scene ?? ''), field: issue.parameters?.field ?? '' })
+    case 'hunt.start.no-role-picker': return t('check.hunt.start.no-role-picker')
     default: return t('check.unknown', { code: issue.code })
   }
 }
 
 /** Whether the page can show what an issue is about. */
-export const canShow = (issue: ValidationIssue) => ['scene.unreachable', 'connection.lock.unsatisfiable'].includes(issue.code)
+export const canShow = (issue: ValidationIssue) =>
+  ['scene.unreachable', 'connection.lock.unsatisfiable', 'hunt.field.missing', 'hunt.start.no-role-picker'].includes(issue.code)
 
 export function ValidationList({ issues, sceneTitle, emptyText, onShow }: Props) {
   const t = useT()

@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useApi } from '../../api/ApiContext'
 import type { ApiError } from '../../api/ApiError'
-import type { Blueprint } from '../../api/types'
+import type { Plan, PlanRef } from '../../api/types'
 import { Button, ErrorBanner, SectionTitle } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
 import { useT } from '../../i18n/I18n'
 import type { Definitions } from '../plans/useDefinitions'
+import { planPath } from '../plans/usePlan'
 import { planRefs } from '../rules/refs'
 import { ConnectionPanel } from './ConnectionPanel'
 import { ItemPanel } from './ItemPanel'
@@ -16,7 +17,7 @@ import { SceneGraph, type Selection } from './SceneGraph'
 import { ScenePanel } from './ScenePanel'
 
 interface Props {
-  plan: Pick<Blueprint, 'id' | 'scenes' | 'connections' | 'startSceneId'>
+  plan: PlanRef & Pick<Plan, 'scenes' | 'connections' | 'startSceneId'>
   /** The roles and items as they are being edited, and what changes them. They save themselves. */
   definitions: Definitions
   /** Called after anything changed on the server, so the page loads the plan (and its checks) again. */
@@ -67,7 +68,7 @@ export function FlowSection({ plan, definitions, onChanged, selected, onSelect, 
   const openCreating = () => { creation.reset(); setCreating(true) }
 
   const createScene = (name: string, description: string | null) => void creation.run(async () => {
-    const created = await api.addScene(plan.id, { ...blank(name), description })
+    const created = await api.addScene(plan, { ...blank(name), description })
     setCreating(false)
     onSelect({ kind: 'scene', id: created.id })
     onChanged()
@@ -85,7 +86,7 @@ export function FlowSection({ plan, definitions, onChanged, selected, onSelect, 
       setFrom(null)
     } else {
       void action.run(async () => {
-        const created = await api.connect(plan.id, from, id, false)
+        const created = await api.connect(plan, from, id, false)
         stopConnecting()
         onSelect({ kind: 'connection', id: created.id })
         onChanged()
@@ -148,11 +149,11 @@ export function FlowSection({ plan, definitions, onChanged, selected, onSelect, 
                 busy={connectionSaving.busy}
                 error={connectionSaving.error}
                 onSave={(settings) => void connectionSaving.run(async () => {
-                  await api.updateConnection(plan.id, connection.id, settings)
+                  await api.updateConnection(plan, connection.id, settings)
                   onChanged()
                 })}
                 onDelete={() => void connectionSaving.run(async () => {
-                  await api.disconnect(plan.id, connection.id)
+                  await api.disconnect(plan, connection.id)
                   onSelect(null)
                   onChanged()
                 })}
@@ -162,27 +163,27 @@ export function FlowSection({ plan, definitions, onChanged, selected, onSelect, 
             {scene && (
               <ScenePanel
                 key={`${scene.id}:${scene.title}:${scene.medium}:${scene.place}:${scene.description}`}
-                planId={plan.id}
+                basePath={planPath(plan)}
                 scene={scene}
                 isStart={plan.startSceneId === scene.id}
                 busy={sceneSaving.busy}
                 error={sceneSaving.error}
                 onSave={(input) => void sceneSaving.run(async () => {
-                  await api.updateScene(plan.id, scene.id, input)
+                  await api.updateScene(plan, scene.id, input)
                   onChanged()
                 })}
                 onMakeStart={() => void sceneSaving.run(async () => {
-                  await api.setStartScene(plan.id, scene.id)
+                  await api.setStartScene(plan, scene.id)
                   onChanged()
                 })}
                 onAddAfter={(title) => void sceneSaving.run(async () => {
-                  const created = await api.addScene(plan.id, blank(title))
-                  await api.connect(plan.id, scene.id, created.id, false)
+                  const created = await api.addScene(plan, blank(title))
+                  await api.connect(plan, scene.id, created.id, false)
                   onSelect({ kind: 'scene', id: created.id })
                   onChanged()
                 })}
                 onDelete={() => void sceneSaving.run(async () => {
-                  await api.removeScene(plan.id, scene.id)
+                  await api.removeScene(plan, scene.id)
                   definitions.sceneRemoved(scene.id) // roles and items that started there start nowhere
                   onSelect(null)
                   onChanged()
@@ -228,7 +229,7 @@ export function FlowSection({ plan, definitions, onChanged, selected, onSelect, 
         </div>
 
         <PlanOutline
-          planId={plan.id}
+          basePath={planPath(plan)}
           scenes={plan.scenes}
           connections={plan.connections}
           characters={definitions.characters}

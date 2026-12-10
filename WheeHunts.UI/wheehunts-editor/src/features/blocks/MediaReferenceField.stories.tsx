@@ -27,10 +27,10 @@ export const Address: Story = {
   render: () => <Stateful initial={{ kind: 'url', url: 'https://placehold.co/600x300' }} />,
 }
 
-/** The Hunt supplies the picture: the slot is only a name. */
-export const Slot: Story = {
+/** Nothing chosen yet: a hunt lists it as still to do, a blueprint does not mind. */
+export const Empty: Story = {
   args: { label: 'Picture', value: undefined, onChange: () => {} },
-  render: () => <Stateful initial={{ kind: 'slot', slot: 'screwdriver' }} />,
+  render: () => <Stateful initial={{ kind: 'none' }} />,
 }
 
 /** Click a cell of the sheet to choose it. The sheet here is the mock's placeholder, four coloured quarters. */

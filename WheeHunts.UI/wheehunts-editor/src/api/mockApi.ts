@@ -1,5 +1,7 @@
 import { ApiError } from './ApiError'
-import type { Api, Block, Blueprint, BlueprintSummary, Connection, CurrentUser, Hunt, HuntSummary, Scene, Session, SetupBlock } from './types'
+import type {
+  Api, Block, Blueprint, BlueprintSummary, Connection, CurrentUser, Hunt, HuntSummary, Plan, PlanRef, Scene, Session, SetupBlock, ValidationIssue,
+} from './types'
 
 /** A grey 2x2 sprite-friendly picture (coloured quarters) shown for an uploaded image the mock does not know. */
 export const placeholderImage = `data:image/svg+xml,${encodeURIComponent(
@@ -23,10 +25,11 @@ const knownConditions = [
 
 const id = () => crypto.randomUUID()
 const now = () => new Date().toISOString()
+const token = () => id().replaceAll('-', '').slice(0, 22)
 
 export const sampleUser: CurrentUser = { userId: 'u1', email: 'parent@example.com', displayName: 'Sample Parent', isPlatformAdmin: false }
 
-export function sampleBlueprint(): Blueprint {
+function sampleScenes(): Scene[] {
   const scene = (title: string, text: string, medium: Scene['medium'] = 'Virtual'): Scene => ({
     id: id(),
     title,
@@ -36,13 +39,18 @@ export function sampleBlueprint(): Blueprint {
     blocks: [{ id: `text-${id().slice(0, 8)}`, type: 'text', config: { text, style: 'body' } }],
     setupBlocks: [],
   })
-  const scenes = [
+  return [
     scene('The garden gate', 'Welcome, adventurers! Find the red bucket.'),
     scene('The shed', 'Look under the third flowerpot.', 'Hybrid'),
     scene('The kitchen drawer', ''),
   ]
+}
+
+export function sampleBlueprint(): Blueprint {
+  const scenes = sampleScenes()
   return {
     id: id(),
+    kind: 'blueprint',
     title: 'Summer treasure hunt',
     description: 'A short hunt for a sunny afternoon.',
     language: 'da',
@@ -52,51 +60,89 @@ export function sampleBlueprint(): Blueprint {
     characters: [],
     items: [],
     rules: {},
+    entrySceneId: null,
+    exitSceneId: null,
     createdAt: now(),
     updatedAt: now(),
   }
+}
+
+export function sampleHunt(): Hunt {
+  const scenes = sampleScenes()
+  return {
+    id: id(),
+    kind: 'hunt',
+    title: 'Summer treasure hunt',
+    description: 'A short hunt for a sunny afternoon.',
+    language: 'da',
+    startSceneId: scenes[0].id,
+    scenes,
+    connections: [],
+    characters: [],
+    items: [],
+    rules: {},
+    entryPoints: cards(scenes),
+    startToken: token(),
+    maxActiveSessions: 5,
+    createdAt: now(),
+    updatedAt: now(),
+  }
+}
+
+/** A card for every scene; cards that exist keep their token, as on the server. */
+function cards(scenes: Scene[], existing: Hunt['entryPoints'] = []): Hunt['entryPoints'] {
+  return scenes.map((s) => {
+    const card = existing.find((e) => e.sceneId === s.id)
+    return card ? { ...card, sceneTitle: s.title } : { id: id(), sceneId: s.id, sceneTitle: s.title, token: token(), code: id().replaceAll('-', '').slice(0, 8).toUpperCase() }
+  })
+}
+
+/** Every block of a scene, containers included. */
+const flatten = (blocks: Block[]): Block[] => blocks.flatMap((b) => [b, ...Object.values(b.children ?? {}).flatMap(flatten)])
+
+/** What a hunt still has to fill in: an image block with no picture, a code word with no answer. Like the server's `Missing`. */
+function todo(hunt: Hunt): ValidationIssue[] {
+  const issues: ValidationIssue[] = []
+  for (const scene of hunt.scenes) {
+    for (const block of flatten(scene.blocks)) {
+      const image = block.config.image as { kind?: string; mediaId?: string; url?: string } | undefined
+      const empty = image?.kind === 'none' || (image?.kind === 'asset' && !image.mediaId) || (image?.kind === 'url' && !image.url)
+      if ((block.type === 'image' || block.type === 'hint-card') && image && empty) {
+        issues.push({ severity: 'warning', code: 'hunt.field.missing', subject: block.id, parameters: { scene: scene.id, field: 'image' } })
+      }
+      if (block.type === 'code-word' && !String(block.config.answer ?? '').trim()) {
+        issues.push({ severity: 'warning', code: 'hunt.field.missing', subject: block.id, parameters: { scene: scene.id, field: 'answer' } })
+      }
+    }
+  }
+  return issues
 }
 
 /** An in-memory server for Storybook and quick experiments. Behaves like the real one, minus validation depth. */
 export function createMockApi(options: MockApiOptions = {}): Api {
   const { delay = 400, failBlocks = false } = options
   let user = options.user === undefined ? sampleUser : options.user
-  const blueprints = new Map((options.blueprints ?? [sampleBlueprint()]).map((b) => [b.id, b]))
-  const hunts = new Map((options.hunts ?? []).map((h) => [h.id, h]))
+  const plans = new Map<string, Plan>(
+    [...(options.blueprints ?? [sampleBlueprint()]), ...(options.hunts ?? [])].map((p) => [p.id, p]),
+  )
   const sessions: Session[] = []
   const uploads = new Map<string, string>()
-  const privateUploads = new Set<string>()
-  const photos = new Map<string, string>() // `${huntId}/${slot}` -> media id
 
   const wait = () => new Promise((resolve) => setTimeout(resolve, delay))
   const notFound = () => new ApiError(404, null, 'Not found')
-  const blueprint = (bid: string) => blueprints.get(bid) ?? (() => { throw notFound() })()
-  const scene = (bid: string, sid: string) => blueprint(bid).scenes.find((s) => s.id === sid) ?? (() => { throw notFound() })()
-  const hunt = (hid: string) => hunts.get(hid) ?? (() => { throw notFound() })()
-  const touch = (b: Blueprint) => { b.updatedAt = now(); return structuredClone(b) }
-  /** The slots of a plan: every `{ kind: 'slot', slot }` in a scene's blocks or an item's icon. */
-  const slotsOf = (b: Blueprint): string[] => {
-    const found = new Set<string>()
-    const walk = (node: unknown) => {
-      if (Array.isArray(node)) node.forEach(walk)
-      else if (node && typeof node === 'object') {
-        const o = node as Record<string, unknown>
-        if (o.kind === 'slot' && typeof o.slot === 'string') found.add(o.slot)
-        Object.values(o).forEach(walk)
-      }
-    }
-    walk(b.scenes.map((s) => s.blocks))
-    walk(b.items)
-    return [...found].sort()
+  /** A hunt is not found under /blueprints, nor a blueprint under /hunts, like on the server. */
+  const plan = (ref: PlanRef) => {
+    const p = plans.get(ref.id)
+    if (!p || p.kind !== ref.kind) throw notFound()
+    return p
   }
-  /** Brings a hunt's slots and issues up to date with its plan and its photos. */
-  const withSlots = (h: Hunt): Hunt => {
-    h.slots = slotsOf(blueprint(h.blueprintId)).map((slot) => ({ slot, mediaId: photos.get(`${h.id}/${slot}`) ?? null }))
-    h.issues = h.slots.filter((s) => s.mediaId === null).map((s) => ({ severity: 'warning', code: 'hunt.slot.missing', subject: s.slot }))
-    return h
+  const hunt = (hid: string) => plan({ kind: 'hunt', id: hid }) as Hunt
+  const scene = (ref: PlanRef, sid: string) => plan(ref).scenes.find((s) => s.id === sid) ?? (() => { throw notFound() })()
+  const touch = (p: Plan) => {
+    p.updatedAt = now()
+    if (p.kind === 'hunt') p.entryPoints = cards(p.scenes, p.entryPoints)
+    return structuredClone(p)
   }
-  const cards = (b: Blueprint, existing: Hunt['entryPoints'] = []) =>
-    b.scenes.map((s) => existing.find((e) => e.sceneId === s.id) ?? { id: id(), sceneId: s.id, sceneTitle: s.title, token: id().replaceAll('-', ''), code: id().replaceAll('-', '').slice(0, 8).toUpperCase() })
 
   return {
     async me() { await wait(); return user },
@@ -106,59 +152,88 @@ export function createMockApi(options: MockApiOptions = {}): Api {
 
     async listBlueprints() {
       await wait()
-      return [...blueprints.values()].map<BlueprintSummary>((b) => ({
+      return [...plans.values()].filter((p) => p.kind === 'blueprint').map<BlueprintSummary>((b) => ({
         id: b.id, title: b.title, description: b.description, language: b.language, sceneCount: b.scenes.length, updatedAt: b.updatedAt,
       }))
     },
     async createBlueprint(input) {
       await wait()
-      const b: Blueprint = { id: id(), ...input, startSceneId: null, scenes: [], connections: [], characters: [], items: [], rules: {}, createdAt: now(), updatedAt: now() }
-      blueprints.set(b.id, b)
+      const b: Blueprint = {
+        id: id(), kind: 'blueprint', ...input, startSceneId: null, scenes: [], connections: [], characters: [], items: [], rules: {},
+        entrySceneId: null, exitSceneId: null, createdAt: now(), updatedAt: now(),
+      }
+      plans.set(b.id, b)
       return structuredClone(b)
     },
-    async getBlueprint(bid) { await wait(); return structuredClone(blueprint(bid)) },
-    async updateBlueprint(bid, input) { await wait(); return touch(Object.assign(blueprint(bid), input)) },
-    async deleteBlueprint(bid) {
+    async listHunts() {
       await wait()
-      if ([...hunts.values()].some((h) => h.blueprintId === bid)) {
-        throw new ApiError(409, 'blueprint.in-use', 'This blueprint has hunts. Delete the hunts first.')
-      }
-      blueprints.delete(bid)
+      return [...plans.values()].filter((p): p is Hunt => p.kind === 'hunt').map<HuntSummary>((h) => ({
+        id: h.id,
+        title: h.title,
+        sceneCount: h.scenes.length,
+        entryPointCount: h.entryPoints.length,
+        activeSessionCount: sessions.filter((s) => s.huntId === h.id && s.status === 'Active').length,
+        updatedAt: h.updatedAt,
+      }))
     },
-    async setStartScene(bid, sid) { await wait(); const b = blueprint(bid); b.startSceneId = sid; return touch(b) },
-    async setCharacters(bid, characters) {
+    async createHunt(input) {
+      await wait()
+      const { blueprintId, ...details } = input
+      const source = blueprintId ? (plan({ kind: 'blueprint', id: blueprintId }) as Blueprint) : null
+      // A copy: the scenes get new ids and nothing links back to the blueprint.
+      const scenes = source ? structuredClone(source.scenes).map((s) => ({ ...s, id: id() })) : []
+      const h: Hunt = {
+        id: id(), kind: 'hunt', ...details, startSceneId: scenes[0]?.id ?? null, scenes, connections: [],
+        characters: structuredClone(source?.characters ?? []), items: structuredClone(source?.items ?? []), rules: structuredClone(source?.rules ?? {}),
+        entryPoints: cards(scenes), startToken: token(), maxActiveSessions: 5, createdAt: now(), updatedAt: now(),
+      }
+      plans.set(h.id, h)
+      return structuredClone(h)
+    },
+    async getHunt(hid) { await wait(); return structuredClone(hunt(hid)) },
+    async getBlueprint(bid) { await wait(); return structuredClone(plan({ kind: 'blueprint', id: bid }) as Blueprint) },
+
+    async updatePlan(ref, input) { await wait(); return touch(Object.assign(plan(ref), input)) },
+    async deletePlan(ref) {
+      await wait()
+      plan(ref)
+      plans.delete(ref.id)
+      if (ref.kind === 'hunt') sessions.splice(0, sessions.length, ...sessions.filter((s) => s.huntId !== ref.id))
+    },
+    async setStartScene(ref, sid) { await wait(); const p = plan(ref); p.startSceneId = sid; return touch(p) },
+    async setCharacters(ref, characters) {
       await wait()
       const ids = characters.map((c) => c.id)
       const dup = ids.findIndex((x, i) => ids.indexOf(x) !== i)
       if (dup >= 0) throw new ApiError(400, 'rules.duplicate-id', `Character id '${ids[dup]}' is used twice.`, { path: `$[${dup}].id` })
-      const b = blueprint(bid)
-      b.characters = structuredClone(characters)
-      return touch(b)
+      const p = plan(ref)
+      p.characters = structuredClone(characters)
+      return touch(p)
     },
-    async connect(bid, from, to, enforced) {
+    async connect(ref, from, to, enforced) {
       await wait()
-      const b = blueprint(bid)
-      scene(bid, from)
-      scene(bid, to)
+      const p = plan(ref)
+      scene(ref, from)
+      scene(ref, to)
       if (from === to) throw new ApiError(400, 'connection.self', 'A scene cannot connect to itself.')
-      if (b.connections.some((c) => c.fromSceneId === from && c.toSceneId === to)) {
+      if (p.connections.some((c) => c.fromSceneId === from && c.toSceneId === to)) {
         throw new ApiError(400, 'connection.duplicate', 'These scenes are already connected in that direction.')
       }
       const c: Connection = { id: id(), fromSceneId: from, toSceneId: to, enforced, unlockWhen: null }
-      b.connections.push(c)
-      touch(b)
+      p.connections.push(c)
+      touch(p)
       return structuredClone(c)
     },
-    async disconnect(bid, cid) {
+    async disconnect(ref, cid) {
       await wait()
-      const b = blueprint(bid)
-      b.connections = b.connections.filter((c) => c.id !== cid)
-      touch(b)
+      const p = plan(ref)
+      p.connections = p.connections.filter((c) => c.id !== cid)
+      touch(p)
     },
-    async updateConnection(bid, cid, settings) {
+    async updateConnection(ref, cid, settings) {
       await wait()
-      const b = blueprint(bid)
-      const c = b.connections.find((x) => x.id === cid) ?? (() => { throw notFound() })()
+      const p = plan(ref)
+      const c = p.connections.find((x) => x.id === cid) ?? (() => { throw notFound() })()
       if (settings.unlockWhen && !settings.enforced) {
         throw new ApiError(400, 'connection.unlock.not-enforced', 'Only an enforced connection can have an unlock condition.')
       }
@@ -168,121 +243,109 @@ export function createMockApi(options: MockApiOptions = {}): Api {
       }
       c.enforced = settings.enforced
       c.unlockWhen = settings.unlockWhen ? structuredClone(settings.unlockWhen) : null
-      touch(b)
+      touch(p)
       return structuredClone(c)
     },
-    async validateBlueprint(bid) {
+    async validatePlan(ref) {
       await wait()
-      // The real validator also judges locks and items; the mock only finds scenes nobody can reach.
-      const b = blueprint(bid)
-      const gated = new Set(b.connections.filter((c) => c.enforced).map((c) => c.toSceneId))
-      const reached = new Set(b.scenes.filter((s) => !gated.has(s.id) || s.id === b.startSceneId).map((s) => s.id))
+      // The real validator also judges locks and items; the mock finds scenes nobody can reach and, for a hunt, what is still to do.
+      const p = plan(ref)
+      const gated = new Set(p.connections.filter((c) => c.enforced).map((c) => c.toSceneId))
+      const reached = new Set(p.scenes.filter((s) => !gated.has(s.id) || s.id === p.startSceneId).map((s) => s.id))
       for (let grew = true; grew;) {
         grew = false
-        for (const c of b.connections) if (reached.has(c.fromSceneId) && !reached.has(c.toSceneId)) { reached.add(c.toSceneId); grew = true }
+        for (const c of p.connections) if (reached.has(c.fromSceneId) && !reached.has(c.toSceneId)) { reached.add(c.toSceneId); grew = true }
       }
-      return b.scenes.filter((s) => !reached.has(s.id)).map((s) => ({ severity: 'warning' as const, code: 'scene.unreachable', subject: s.id }))
+      const issues: ValidationIssue[] = p.scenes.filter((s) => !reached.has(s.id)).map((s) => ({ severity: 'warning', code: 'scene.unreachable', subject: s.id }))
+      return p.kind === 'hunt' ? [...issues, ...todo(p)] : issues
     },
-    async setRules(bid, rules) {
+    async setRules(ref, rules) {
       await wait()
       // The real server checks every rule; the mock only catches the mistake the stories use.
       const bad = (rules.interactions ?? []).findIndex((i) => typeof i.on?.type !== 'string')
       if (bad >= 0) throw new ApiError(400, 'rules.missing-property', 'This property is required.', { path: `$.interactions[${bad}].on.type` })
-      const b = blueprint(bid)
-      b.rules = structuredClone(rules)
-      return touch(b)
+      const p = plan(ref)
+      p.rules = structuredClone(rules)
+      return touch(p)
     },
-    async setItems(bid, items) {
+    async setItems(ref, items) {
       await wait()
       const ids = items.map((i) => i.id)
       const dup = ids.findIndex((x, i) => ids.indexOf(x) !== i)
       if (dup >= 0) throw new ApiError(400, 'rules.duplicate-id', `Item id '${ids[dup]}' is used twice.`, { path: `$[${dup}].id` })
-      const b = blueprint(bid)
-      b.items = structuredClone(items)
-      return touch(b)
+      const p = plan(ref)
+      p.items = structuredClone(items)
+      return touch(p)
     },
 
-    async addScene(bid, input) {
+    async addScene(ref, input) {
       await wait()
-      const b = blueprint(bid)
+      const p = plan(ref)
       const s: Scene = { id: id(), ...input, blocks: [], setupBlocks: [] }
-      b.scenes.push(s)
-      b.startSceneId ??= s.id
-      touch(b)
+      p.scenes.push(s)
+      p.startSceneId ??= s.id
+      touch(p)
       return structuredClone(s)
     },
-    async updateScene(bid, sid, input) { await wait(); const s = Object.assign(scene(bid, sid), input); touch(blueprint(bid)); return structuredClone(s) },
-    async removeScene(bid, sid) {
+    async updateScene(ref, sid, input) { await wait(); const s = Object.assign(scene(ref, sid), input); touch(plan(ref)); return structuredClone(s) },
+    async removeScene(ref, sid) {
       await wait()
-      const b = blueprint(bid)
-      b.scenes = b.scenes.filter((s) => s.id !== sid)
-      if (b.startSceneId === sid) b.startSceneId = b.scenes[0]?.id ?? null
-      touch(b)
+      const p = plan(ref)
+      p.scenes = p.scenes.filter((s) => s.id !== sid)
+      if (p.startSceneId === sid) p.startSceneId = p.scenes[0]?.id ?? null
+      touch(p)
     },
-    async setSetupBlocks(bid, sid, blocks: SetupBlock[]) {
+    async setSetupBlocks(ref, sid, blocks: SetupBlock[]) {
       await wait()
-      const s = scene(bid, sid)
+      const s = scene(ref, sid)
       s.setupBlocks = structuredClone(blocks)
-      touch(blueprint(bid))
+      touch(plan(ref))
       return structuredClone(s)
     },
-    async uploadImage(file, visibility) {
+    async uploadImage(file) {
       await wait()
       // A story has no Media: remember the file in the browser so the preview shows what was picked.
       const mediaId = id()
       uploads.set(mediaId, URL.createObjectURL(file))
-      if (visibility === 'private') privateUploads.add(mediaId)
       return { id: mediaId, width: 0, height: 0, thumb: uploads.get(mediaId)!, display: uploads.get(mediaId)! }
     },
     mediaUrl: (mediaId) => uploads.get(mediaId) ?? placeholderImage,
-    async setBlocks(bid, sid, blocks: Block[]) {
+    async setBlocks(ref, sid, blocks: Block[]) {
       await wait()
       if (failBlocks && blocks.length > 0) {
         throw new ApiError(400, 'rules.invalid-value', 'The text must not be empty (mock error).', { path: '$[0].text' })
       }
-      const s = scene(bid, sid)
+      const s = scene(ref, sid)
       s.blocks = structuredClone(blocks)
-      touch(blueprint(bid))
+      touch(plan(ref))
       return structuredClone(s)
     },
 
-    async listHunts() {
-      await wait()
-      return [...hunts.values()].map<HuntSummary>((h) => ({ id: h.id, blueprintId: h.blueprintId, name: h.name, entryPointCount: h.entryPoints.length, updatedAt: h.updatedAt }))
-    },
-    async createHunt(bid, name) {
-      await wait()
-      const b = blueprint(bid)
-      const h: Hunt = { id: id(), blueprintId: bid, name: name || b.title, entryPoints: cards(b), slots: [], issues: [], createdAt: now(), updatedAt: now() }
-      hunts.set(h.id, h)
-      return structuredClone(withSlots(h))
-    },
-    async getHunt(hid) { await wait(); return structuredClone(withSlots(hunt(hid))) },
-    async deleteHunt(hid) { await wait(); hunts.delete(hid) },
     async syncEntryPoints(hid) {
       await wait()
       const h = hunt(hid)
-      h.entryPoints = cards(blueprint(h.blueprintId), h.entryPoints)
-      return structuredClone(withSlots(h))
+      h.entryPoints = cards(h.scenes, h.entryPoints)
+      return structuredClone(h)
     },
-    async setHuntSlotPhoto(hid, slot, mediaId) {
+    async regenerateStartToken(hid) {
       await wait()
       const h = hunt(hid)
-      if (!slotsOf(blueprint(h.blueprintId)).includes(slot)) throw new ApiError(404, 'hunt.slot.unknown', 'The plan has no picture slot with that name.')
-      if (!privateUploads.has(mediaId)) throw new ApiError(400, 'hunt.slot.photo-unavailable', 'That photo does not exist or is not yours.')
-      photos.set(`${hid}/${slot}`, mediaId)
-      return structuredClone(withSlots(h))
+      h.startToken = token()
+      return touch(h) as Hunt
     },
-    async clearHuntSlotPhoto(hid, slot) {
+    async setMaxActiveSessions(hid, max) {
       await wait()
+      if (!Number.isInteger(max) || max < 1 || max > 50) {
+        throw new ApiError(400, 'hunt.sessions.max', 'The number of games at once must be from 1 to 50.', { min: 1, max: 50 })
+      }
       const h = hunt(hid)
-      if (!slotsOf(blueprint(h.blueprintId)).includes(slot)) throw new ApiError(404, 'hunt.slot.unknown', 'The plan has no picture slot with that name.')
-      photos.delete(`${hid}/${slot}`)
-      return structuredClone(withSlots(h))
+      h.maxActiveSessions = max
+      return touch(h) as Hunt
     },
     async listSessions(hid) { await wait(); return structuredClone(sessions.filter((s) => s.huntId === hid)) },
     async startSession(hid) {
       await wait()
+      hunt(hid)
       const s: Session = {
         id: id(), huntId: hid, joinCode: Math.random().toString(36).slice(2, 8).toUpperCase(), status: 'Active', deviceCount: 0, createdAt: now(), endedAt: null,
       }

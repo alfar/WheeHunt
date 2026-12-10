@@ -21,6 +21,8 @@ interface Props {
   error?: ApiError | null
   refs?: PlanRefs
   flags?: string[]
+  /** A block to have open when the view appears, for a link from the to-do list. */
+  focusBlockId?: string | null
 }
 
 /**
@@ -28,10 +30,10 @@ interface Props {
  * a container, which picks the container) opens its settings on the right: first its parents, from the outside in,
  * then the block itself, so a container with no settings of its own, such as the columns, is easy to reach.
  */
-export function SceneBlocksView({ blocks, onChange, allowedTypes, error, refs, flags }: Props) {
+export function SceneBlocksView({ blocks, onChange, allowedTypes, error, refs, flags, focusBlockId }: Props) {
   const api = useApi()
   const t = useT()
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(focusBlockId ?? null)
 
   const context: PreviewContext = {
     mediaUrl: (id) => api.mediaUrl(id, 'display'),

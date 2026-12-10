@@ -36,8 +36,8 @@ export function SetupBlockView({ block }: { block: SetupBlock }) {
     const image = c.image as MediaReference | undefined
     const alt = typeof c.alt === 'string' ? c.alt : ''
     const sourceUrl = (s: MediaSource) => (s.kind === 'asset' ? (s.mediaId ? api.mediaUrl(s.mediaId, 'display') : null) : s.url || null)
-    // A slot is for the Hunt's own photo, which the plan's printouts do not have; nothing is drawn for it.
-    if (!image || image.kind === 'slot') return null
+    // An empty picture (still to do) has nothing to print.
+    if (!image || image.kind === 'none') return null
     const url = image.kind === 'sprite' ? sourceUrl(image.sheet) : sourceUrl(image)
     if (!url) return null
     return (
@@ -71,7 +71,7 @@ const blocksOf = (scene: Scene, section: SetupSection) => scene.setupBlocks.filt
 export function CardsDocument({ data }: { data: PrintData }) {
   const t = useT()
   const [hideNames, setHideNames] = useState(false)
-  const scenes = gameOrder(data.blueprint)
+  const scenes = gameOrder(data.hunt)
   const cards = scenes.flatMap((scene) => {
     const card = cardOf(data.hunt, scene.id)
     return card ? [{ scene, card, link: cardLink(data.playerUrl, card.token) }] : []
@@ -107,7 +107,7 @@ const ASSEMBLED_MM = 90
 export function FragmentsDocument({ data, sceneId }: { data: PrintData; sceneId?: string }) {
   const t = useT()
   const [count, setCount] = useState<PieceCount>(4)
-  const scene = data.blueprint.scenes.find((s) => s.id === sceneId)
+  const scene = data.hunt.scenes.find((s) => s.id === sceneId)
   const card = scene ? cardOf(data.hunt, scene.id) : undefined
   const link = card ? cardLink(data.playerUrl, card.token) : null
   const back = `/hunts/${data.hunt.id}/print`
@@ -123,7 +123,7 @@ export function FragmentsDocument({ data, sceneId }: { data: PrintData; sceneId?
         <h1 className="text-xl font-bold">{t('print.doc.fragments')}</h1>
         <p className="mt-3">{t('print.fragments.pick')}</p>
         <ul className="mt-2 flex flex-wrap gap-2">
-          {data.blueprint.scenes.map((s) => (
+          {data.hunt.scenes.map((s) => (
             <li key={s.id}><Link to={`/hunts/${data.hunt.id}/print/fragments/${s.id}`} className="inline-block rounded-md px-2 py-1 text-sm text-teal-800 ring-1 ring-teal-300 hover:bg-teal-50">{sceneTitle(s, t('print.sceneUntitled'))}</Link></li>
           ))}
         </ul>
@@ -219,14 +219,14 @@ export function TestDocument({ data }: { data: PrintData }) {
 export function SetupDocument({ data }: { data: PrintData }) {
   const t = useT()
   const untitled = t('print.sceneUntitled')
-  const scenes = gameOrder(data.blueprint)
-  const companions = companionsOf(data.blueprint, scenes)
+  const scenes = gameOrder(data.hunt)
+  const companions = companionsOf(data.hunt, scenes)
   const hasCompanions = companions.morse || companions.wireCuts.length > 0
   const building = scenes.filter((s) => blocksOf(s, 'setup').length > 0)
 
   return (
     <Paper huntId={data.hunt.id} backTo={`/hunts/${data.hunt.id}/print`}>
-      <h1 className="text-2xl font-bold">{t('print.setup.title', { name: data.hunt.name })}</h1>
+      <h1 className="text-2xl font-bold">{t('print.setup.title', { name: data.hunt.title })}</h1>
       <p className="mt-1 text-sm text-slate-500">{t('print.setup.note')}</p>
 
       <H2>1. {t('print.setup.print')}</H2>
@@ -271,11 +271,11 @@ export function SetupDocument({ data }: { data: PrintData }) {
 export function RunbookDocument({ data }: { data: PrintData }) {
   const t = useT()
   const untitled = t('print.sceneUntitled')
-  const scenes = gameOrder(data.blueprint)
+  const scenes = gameOrder(data.hunt)
 
   return (
     <Paper huntId={data.hunt.id} backTo={`/hunts/${data.hunt.id}/print`}>
-      <h1 className="text-2xl font-bold">{t('print.runbook.title', { name: data.hunt.name })}</h1>
+      <h1 className="text-2xl font-bold">{t('print.runbook.title', { name: data.hunt.title })}</h1>
       <p className="mt-1 text-sm font-medium text-red-700">{t('print.runbook.note')}</p>
 
       <H2>{t('print.runbook.flow')}</H2>
@@ -336,11 +336,11 @@ export function RunbookDocument({ data }: { data: PrintData }) {
 export function ResetDocument({ data }: { data: PrintData }) {
   const t = useT()
   const untitled = t('print.sceneUntitled')
-  const scenes = gameOrder(data.blueprint)
+  const scenes = gameOrder(data.hunt)
 
   return (
     <Paper huntId={data.hunt.id} backTo={`/hunts/${data.hunt.id}/print`}>
-      <h1 className="text-2xl font-bold">{t('print.reset.title', { name: data.hunt.name })}</h1>
+      <h1 className="text-2xl font-bold">{t('print.reset.title', { name: data.hunt.title })}</h1>
 
       <H2>{t('print.reset.general')}</H2>
       <ul>
@@ -372,7 +372,7 @@ export function ResetDocument({ data }: { data: PrintData }) {
 export function CompanionsDocument({ data }: { data: PrintData }) {
   const t = useT()
   const untitled = t('print.sceneUntitled')
-  const { wireCuts, morse } = companionsOf(data.blueprint, gameOrder(data.blueprint))
+  const { wireCuts, morse } = companionsOf(data.hunt, gameOrder(data.hunt))
   const manuals = wireCuts.flatMap(({ scene, block }) => {
     const rules = wireManual(block, t)
     return rules ? [{ scene, block, rules }] : []
@@ -380,7 +380,7 @@ export function CompanionsDocument({ data }: { data: PrintData }) {
 
   return (
     <Paper huntId={data.hunt.id} backTo={`/hunts/${data.hunt.id}/print`}>
-      <h1 className="text-2xl font-bold">{t('print.companions.title', { name: data.hunt.name })}</h1>
+      <h1 className="text-2xl font-bold">{t('print.companions.title', { name: data.hunt.title })}</h1>
       {manuals.length === 0 && !morse && <p className="mt-4">{t('print.companions.none')}</p>}
 
       {manuals.map(({ scene, block, rules }) => (

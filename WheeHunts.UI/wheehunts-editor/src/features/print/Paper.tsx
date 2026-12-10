@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react'
-import type { Blueprint, Hunt } from '../../api/types'
+import type { Hunt } from '../../api/types'
 import { Button } from '../../components/ui'
 import { useT } from '../../i18n/I18n'
 import { Link } from '../../router'
 
 export interface PrintData {
   hunt: Hunt
-  blueprint: Blueprint
   playerUrl: string
 }
 

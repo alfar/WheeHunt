@@ -19,7 +19,7 @@ const draft: SceneDraft = {
     { id: 'text-a1', type: 'text', config: { text: 'Welcome, adventurers!', style: 'heading' } },
     { id: 'text-b2', type: 'text', config: { text: 'Find the red bucket.', style: 'body' } },
     { id: 'code-1', type: 'code-word', config: { answer: 'bucket', prompt: 'The code?' } },
-    { id: 'hint-1', type: 'hint-card', config: { text: 'Look where the tools live.', image: { kind: 'slot', slot: 'toolbox' }, imageAlt: 'The toolbox' } },
+    { id: 'hint-1', type: 'hint-card', config: { text: 'Look where the tools live.', image: { kind: 'none' }, imageAlt: 'The toolbox' } },
     { id: 'wires-1', type: 'wire-cut', config: { wires: ['red', 'blue', 'green'], cutOrder: [2, 0, 1], prompt: 'Cut them as the manual says.' } },
   ],
   setupBlocks: [
@@ -127,7 +127,7 @@ export const Empty: Story = {
   render: () => <Stateful initial={{ ...draft, title: '', place: null, blocks: [], setupBlocks: [] }} />,
 }
 
-/** Every image kind in one scene: an upload, an address, a cell of a sprite sheet and a slot. */
+/** Every image kind in one scene: an upload, an address, a cell of a sprite sheet and an empty one. */
 export const AllImageKinds: Story = {
   args,
   render: () => (
@@ -137,7 +137,7 @@ export const AllImageKinds: Story = {
         blocks: [
           { id: 'i1', type: 'image', config: { image: { kind: 'url', url: 'https://placehold.co/600x300' }, alt: 'An address' } },
           { id: 'i2', type: 'image', config: { image: { kind: 'sprite', sheet: { kind: 'asset', mediaId: 'sheet' }, columns: 2, rows: 2, index: 3 }, alt: 'A sprite cell' } },
-          { id: 'i3', type: 'image', config: { image: { kind: 'slot', slot: 'screwdriver' }, alt: 'The screwdriver' } },
+          { id: 'i3', type: 'image', config: { image: { kind: 'none' }, alt: 'The screwdriver' } },
           { id: 'i4', type: 'image', config: { image: { kind: 'asset', mediaId: '' }, alt: 'Not uploaded yet' } },
         ],
       }}
@@ -242,7 +242,7 @@ export const ClickingABlockOpensItsSettings: Story = {
   },
 }
 
-/** A picture the player would not see yet (a slot for a hunt photo, an upload not chosen) is drawn as a placeholder, so it can be clicked. */
+/** A picture the player would not see yet (an empty one, an upload not chosen) is drawn as a placeholder, so it can be clicked. */
 export const EmptyImagesAreStillClickable: Story = {
   args,
   render: () => (
@@ -251,7 +251,7 @@ export const EmptyImagesAreStillClickable: Story = {
       initial={{
         ...draft,
         blocks: [
-          { id: 'i3', type: 'image', config: { image: { kind: 'slot', slot: 'screwdriver' }, alt: 'The screwdriver' } },
+          { id: 'i3', type: 'image', config: { image: { kind: 'none' }, alt: 'The screwdriver' } },
           { id: 'i4', type: 'image', config: { image: { kind: 'asset', mediaId: '' }, alt: 'Not uploaded yet' } },
         ],
       }}

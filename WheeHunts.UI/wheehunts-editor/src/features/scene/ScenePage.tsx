@@ -1,13 +1,14 @@
 import { useRef } from 'react'
 import { useApi } from '../../api/ApiContext'
 import { ApiError } from '../../api/ApiError'
-import type { Blueprint, Scene } from '../../api/types'
+import type { Plan, PlanKind, Scene } from '../../api/types'
 import { ConfirmButton, ErrorBanner, Loading, SaveBar } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
 import { useAutosave } from '../../hooks/useAutosave'
-import { useLoad } from '../../hooks/useLoad'
 import { useT } from '../../i18n/I18n'
 import { Link, navigate } from '../../router'
+import { PlanKindProvider } from '../plans/PlanKindContext'
+import { planPath, usePlan } from '../plans/usePlan'
 import { flagNames } from '../rules/conditions'
 import { planRefs } from '../rules/refs'
 import { SceneEditor, toDraft, type SceneDraft } from './SceneEditor'
@@ -24,10 +25,17 @@ async function tagged(source: NonNullable<ApiError['source']>, save: () => Promi
 
 const fieldsOf =({ title, description, medium, place }: SceneDraft) => JSON.stringify({ title, description, medium, place })
 
-export function ScenePage({ blueprintId, sceneId }: { blueprintId: string; sceneId: string }) {
-  const api = useApi()
+interface PageProps {
+  kind: PlanKind
+  planId: string
+  sceneId: string
+  /** A block to open straight away (the to-do list of a hunt links to the block that is empty). */
+  blockId?: string | null
+}
+
+export function ScenePage({ kind, planId, sceneId, blockId }: PageProps) {
   const t = useT()
-  const loaded = useLoad(() => api.getBlueprint(blueprintId), `${blueprintId}/${sceneId}`)
+  const loaded = usePlan(kind, planId, `${planId}/${sceneId}`)
 
   if (loaded.state === 'loading') return <Loading />
   if (loaded.state === 'error') return <ErrorBanner error={loaded.error} title={t('common.loadFailed')} onRetry={loaded.reload} />
@@ -36,14 +44,14 @@ export function ScenePage({ blueprintId, sceneId }: { blueprintId: string; scene
   if (!scene) return <p className="text-slate-600">404</p>
 
   return (
-    <>
-      <Link to={`/plans/${blueprintId}`} className="text-sm text-teal-700 hover:underline">← {loaded.data.title}</Link>
-      <SceneForm key={scene.id} blueprintId={blueprintId} scene={scene} plan={loaded.data} />
-    </>
+    <PlanKindProvider kind={kind}>
+      <Link to={planPath(loaded.data)} className="text-sm text-teal-700 hover:underline">← {loaded.data.title}</Link>
+      <SceneForm key={scene.id} scene={scene} plan={loaded.data} focusBlockId={blockId ?? null} />
+    </PlanKindProvider>
   )
 }
 
-function SceneForm({ blueprintId, scene, plan }: { blueprintId: string; scene: Scene; plan: Blueprint }) {
+function SceneForm({ scene, plan, focusBlockId }: { scene: Scene; plan: Plan; focusBlockId: string | null }) {
   const api = useApi()
   const t = useT()
   const remove = useAction()
@@ -54,15 +62,15 @@ function SceneForm({ blueprintId, scene, plan }: { blueprintId: string; scene: S
   const { value, update, status, error, saveNow } = useAutosave<SceneDraft>(toDraft(scene), async (draft) => {
     if (fieldsOf(draft) !== fieldsOf(saved.current)) {
       const { title, description, medium, place } = draft
-      await api.updateScene(blueprintId, scene.id, { title, description, medium, place })
+      await api.updateScene(plan, scene.id, { title, description, medium, place })
       saved.current = { ...saved.current, title, description, medium, place }
     }
     if (JSON.stringify(draft.blocks) !== JSON.stringify(saved.current.blocks)) {
-      await tagged('blocks', () => api.setBlocks(blueprintId, scene.id, draft.blocks))
+      await tagged('blocks', () => api.setBlocks(plan, scene.id, draft.blocks))
       saved.current = { ...saved.current, blocks: draft.blocks }
     }
     if (JSON.stringify(draft.setupBlocks) !== JSON.stringify(saved.current.setupBlocks)) {
-      await tagged('setup', () => api.setSetupBlocks(blueprintId, scene.id, draft.setupBlocks))
+      await tagged('setup', () => api.setSetupBlocks(plan, scene.id, draft.setupBlocks))
       saved.current = { ...saved.current, setupBlocks: draft.setupBlocks }
     }
   })
@@ -78,15 +86,15 @@ function SceneForm({ blueprintId, scene, plan }: { blueprintId: string; scene: S
         <SaveBar status={status} onSave={() => void saveNow()} />
       </div>
 
-      <SceneEditor draft={value} onChange={update} error={error} refs={refs} flags={flags} />
+      <SceneEditor draft={value} onChange={update} error={error} refs={refs} flags={flags} focusBlockId={focusBlockId} />
 
       <div className="border-t border-slate-200 pt-4">
         {remove.error && <ErrorBanner error={remove.error} />}
         <ConfirmButton
           disabled={remove.busy}
           onConfirm={() => void remove.run(async () => {
-            await api.removeScene(blueprintId, scene.id)
-            navigate(`/plans/${blueprintId}`)
+            await api.removeScene(plan, scene.id)
+            navigate(planPath(plan))
           })}
         >
           {t('scene.delete')}

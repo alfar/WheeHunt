@@ -6,7 +6,8 @@ import { useT } from '../../i18n/I18n'
 import { Link } from '../../router'
 
 interface Props {
-  planId: string
+  /** Where the plan is edited (`/hunts/<id>` or `/blueprints/<id>`); the scene's own page hangs under it. */
+  basePath: string
   scene: Pick<Scene, 'id' | 'title' | 'description' | 'medium' | 'place'>
   isStart: boolean
   busy?: boolean
@@ -26,7 +27,7 @@ const media: SceneMedium[] = ['Virtual', 'Physical', 'Hybrid']
  * the players see (the blocks) has its own page. From here a scene can also become the start, be deleted with its
  * connections, or get a next scene made and connected in one step.
  */
-export function ScenePanel({ planId, scene, isStart, busy, error, onSave, onMakeStart, onAddAfter, onDelete }: Props) {
+export function ScenePanel({ basePath, scene, isStart, busy, error, onSave, onMakeStart, onAddAfter, onDelete }: Props) {
   const t = useT()
   const [title, setTitle] = useState(scene.title)
   const [medium, setMedium] = useState<SceneMedium>(scene.medium)
@@ -55,7 +56,7 @@ export function ScenePanel({ planId, scene, isStart, busy, error, onSave, onMake
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" variant="primary" disabled={busy || !dirty || title.trim() === ''}>{t('common.save')}</Button>
           {!isStart && <Button type="button" disabled={busy} onClick={onMakeStart}>{t('plan.setStart')}</Button>}
-          <Link to={`/plans/${planId}/scenes/${scene.id}`} className="rounded-md bg-teal-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-800">
+          <Link to={`${basePath}/scenes/${scene.id}`} className="rounded-md bg-teal-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-800">
             {t('flow.openScene')}
           </Link>
         </div>

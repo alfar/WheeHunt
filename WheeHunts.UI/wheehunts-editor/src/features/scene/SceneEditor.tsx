@@ -41,10 +41,12 @@ interface Props {
   flags?: string[]
   /** How the blocks start out: drawn as the phone draws them (default), or as a plain list of forms. */
   initialView?: 'preview' | 'list'
+  /** A block to have open when the editor appears (the to-do list links to the block that is empty). */
+  focusBlockId?: string | null
 }
 
 /** The pure form for one scene: no loading and no saving, so it is easy to try in Storybook. */
-export function SceneEditor({ draft, onChange, error, refs, flags, initialView = 'preview' }: Props) {
+export function SceneEditor({ draft, onChange, error, refs, flags, initialView = 'preview', focusBlockId }: Props) {
   const t = useT()
   // The scene's blocks are drawn as the phone draws them, to click; the list is the plain form, kept for when that is easier.
   const [view, setView] = useState<'preview' | 'list'>(initialView)
@@ -85,6 +87,7 @@ export function SceneEditor({ draft, onChange, error, refs, flags, initialView =
             error={aboutSetup ? null : error}
             refs={refs}
             flags={flags}
+            focusBlockId={focusBlockId}
           />
         ) : (
           <BlockListEditor

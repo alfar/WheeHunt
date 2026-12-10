@@ -9,7 +9,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 const scene = { id: 's1', title: 'The shed', description: 'Behind the house.', medium: 'Hybrid' as const, place: 'Garden' }
-const base = { planId: 'p1', scene, isStart: false, onSave: fn(), onMakeStart: fn(), onAddAfter: fn(), onDelete: fn() }
+const base = { basePath: '/hunts/p1', scene, isStart: false, onSave: fn(), onMakeStart: fn(), onAddAfter: fn(), onDelete: fn() }
 
 export const Default: Story = { args: base }
 
@@ -87,6 +87,6 @@ export const LinksToTheContent: Story = {
   args: base,
   play: async ({ canvasElement }) => {
     const link = within(canvasElement).getByRole('link', { name: /redigér indholdet|edit the content/i })
-    await expect(link).toHaveAttribute('href', '#/plans/p1/scenes/s1')
+    await expect(link).toHaveAttribute('href', '#/hunts/p1/scenes/s1')
   },
 }

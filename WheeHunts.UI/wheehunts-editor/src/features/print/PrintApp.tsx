@@ -28,10 +28,7 @@ export function PrintRoutes({ huntId, doc, extra }: { huntId: string; doc?: stri
   const api = useApi()
   const t = useT()
   const [playerUrl] = useState(readPlayerUrl)
-  const loaded = useLoad(async () => {
-    const hunt = await api.getHunt(huntId)
-    return { hunt, blueprint: await api.getBlueprint(hunt.blueprintId) }
-  }, huntId)
+  const loaded = useLoad(async () => ({ hunt: await api.getHunt(huntId) }), huntId)
 
   if (loaded.state === 'loading') return <div className="p-6"><Loading /></div>
   if (loaded.state === 'error') return <div className="p-6"><ErrorBanner error={loaded.error} title={t('common.loadFailed')} onRetry={loaded.reload} /></div>
@@ -59,7 +56,7 @@ function PrintIndex({ data }: { data: PrintData }) {
   return (
     <Paper huntId={data.hunt.id}>
       <h1 className="text-2xl font-bold">{t('print.title')}</h1>
-      <p className="mt-1 text-slate-600">{data.hunt.name}</p>
+      <p className="mt-1 text-slate-600">{data.hunt.title}</p>
       <p className="mt-4 text-sm text-slate-600">{t('print.intro')}</p>
       <ul className="mt-6 flex flex-col gap-3">
         {DOCUMENTS.map((d) => (
@@ -73,7 +70,7 @@ function PrintIndex({ data }: { data: PrintData }) {
             </div>
             {d.id === 'fragments' && (
               <ul className="mt-2 flex flex-wrap gap-2">
-                {data.blueprint.scenes.map((s) => (
+                {data.hunt.scenes.map((s) => (
                   <li key={s.id}>
                     <Link to={`/hunts/${data.hunt.id}/print/fragments/${s.id}`} className="inline-block rounded-md px-2 py-1 text-sm text-teal-800 ring-1 ring-teal-300 hover:bg-teal-50">{s.title || t('print.sceneUntitled')}</Link>
                   </li>

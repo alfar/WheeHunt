@@ -1,5 +1,5 @@
 import { ApiError } from './ApiError'
-import type { Api, Blueprint, Connection, CurrentUser, Hunt, Scene, Session, UploadedImage, ValidationIssue } from './types'
+import type { Api, Blueprint, Connection, CurrentUser, Hunt, Plan, PlanRef, Scene, Session, UploadedImage, ValidationIssue } from './types'
 
 export interface HttpApiOptions {
   /** Sent as Accept-Language so server messages come back in the UI language. */
@@ -39,7 +39,9 @@ export function createHttpApi({ getLanguage, onUnauthorized, baseUrl = '' }: Htt
     throw new ApiError(response.status, problem.code ?? null, problem.detail ?? response.statusText, problem.parameters)
   }
 
-  const bp = (id: string) => `/api/blueprints/${id}`
+  // A hunt and a blueprint share every content endpoint under their own prefix.
+  const at = (plan: PlanRef) => `/api/${plan.kind === 'hunt' ? 'hunts' : 'blueprints'}/${plan.id}`
+  const hunt = (id: string): PlanRef => ({ kind: 'hunt', id })
 
   return {
     async me() {
@@ -56,24 +58,28 @@ export function createHttpApi({ getLanguage, onUnauthorized, baseUrl = '' }: Htt
 
     listBlueprints: () => request('GET', '/api/blueprints'),
     createBlueprint: (input) => request<Blueprint>('POST', '/api/blueprints', input),
-    getBlueprint: (id) => request<Blueprint>('GET', bp(id)),
-    updateBlueprint: (id, input) => request<Blueprint>('PUT', bp(id), input),
-    deleteBlueprint: (id) => request('DELETE', bp(id)),
-    setStartScene: (id, sceneId) => request<Blueprint>('PUT', `${bp(id)}/start-scene`, { sceneId }),
-    setCharacters: (id, characters) => request<Blueprint>('PUT', `${bp(id)}/characters`, characters),
-    setItems: (id, items) => request<Blueprint>('PUT', `${bp(id)}/items`, items),
-    setRules: (id, rules) => request<Blueprint>('PUT', `${bp(id)}/rules`, rules),
+    listHunts: () => request('GET', '/api/hunts'),
+    createHunt: (input) => request<Hunt>('POST', '/api/hunts', input),
+    getHunt: (id) => request<Hunt>('GET', at(hunt(id))),
+    getBlueprint: (id) => request<Blueprint>('GET', at({ kind: 'blueprint', id })),
 
-    connect: (id, fromSceneId, toSceneId, enforced) => request<Connection>('POST', `${bp(id)}/connections`, { fromSceneId, toSceneId, enforced }),
-    disconnect: (id, connectionId) => request('DELETE', `${bp(id)}/connections/${connectionId}`),
-    updateConnection: (id, connectionId, settings) => request<Connection>('PUT', `${bp(id)}/connections/${connectionId}`, settings),
-    validateBlueprint: async (id) => (await request<{ issues: ValidationIssue[] }>('GET', `${bp(id)}/validation`)).issues,
+    updatePlan: (plan, input) => request<Plan>('PUT', at(plan), input),
+    deletePlan: (plan) => request('DELETE', at(plan)),
+    setStartScene: (plan, sceneId) => request<Plan>('PUT', `${at(plan)}/start-scene`, { sceneId }),
+    setCharacters: (plan, characters) => request<Plan>('PUT', `${at(plan)}/characters`, characters),
+    setItems: (plan, items) => request<Plan>('PUT', `${at(plan)}/items`, items),
+    setRules: (plan, rules) => request<Plan>('PUT', `${at(plan)}/rules`, rules),
 
-    addScene: (id, input) => request<Scene>('POST', `${bp(id)}/scenes`, input),
-    updateScene: (id, sceneId, input) => request<Scene>('PUT', `${bp(id)}/scenes/${sceneId}`, input),
-    removeScene: (id, sceneId) => request('DELETE', `${bp(id)}/scenes/${sceneId}`),
-    setBlocks: (id, sceneId, blocks) => request<Scene>('PUT', `${bp(id)}/scenes/${sceneId}/blocks`, blocks),
-    setSetupBlocks: (id, sceneId, blocks) => request<Scene>('PUT', `${bp(id)}/scenes/${sceneId}/setup-blocks`, blocks),
+    connect: (plan, fromSceneId, toSceneId, enforced) => request<Connection>('POST', `${at(plan)}/connections`, { fromSceneId, toSceneId, enforced }),
+    disconnect: (plan, connectionId) => request('DELETE', `${at(plan)}/connections/${connectionId}`),
+    updateConnection: (plan, connectionId, settings) => request<Connection>('PUT', `${at(plan)}/connections/${connectionId}`, settings),
+    validatePlan: async (plan) => (await request<{ issues: ValidationIssue[] }>('GET', `${at(plan)}/validation`)).issues,
+
+    addScene: (plan, input) => request<Scene>('POST', `${at(plan)}/scenes`, input),
+    updateScene: (plan, sceneId, input) => request<Scene>('PUT', `${at(plan)}/scenes/${sceneId}`, input),
+    removeScene: (plan, sceneId) => request('DELETE', `${at(plan)}/scenes/${sceneId}`),
+    setBlocks: (plan, sceneId, blocks) => request<Scene>('PUT', `${at(plan)}/scenes/${sceneId}/blocks`, blocks),
+    setSetupBlocks: (plan, sceneId, blocks) => request<Scene>('PUT', `${at(plan)}/scenes/${sceneId}/setup-blocks`, blocks),
 
     uploadImage: (file, visibility) => {
       const form = new FormData()
@@ -83,13 +89,9 @@ export function createHttpApi({ getLanguage, onUnauthorized, baseUrl = '' }: Htt
     },
     mediaUrl: (mediaId, variant) => `${baseUrl}/api/media/${mediaId}/${variant}`,
 
-    listHunts: () => request('GET', '/api/hunts'),
-    createHunt: (blueprintId, name) => request<Hunt>('POST', '/api/hunts', { blueprintId, name }),
-    getHunt: (id) => request<Hunt>('GET', `/api/hunts/${id}`),
-    deleteHunt: (id) => request('DELETE', `/api/hunts/${id}`),
     syncEntryPoints: (id) => request<Hunt>('POST', `/api/hunts/${id}/entry-points`),
-    setHuntSlotPhoto: (id, slot, mediaId) => request<Hunt>('PUT', `/api/hunts/${id}/slots/${encodeURIComponent(slot)}`, { mediaId }),
-    clearHuntSlotPhoto: (id, slot) => request<Hunt>('DELETE', `/api/hunts/${id}/slots/${encodeURIComponent(slot)}`),
+    regenerateStartToken: (id) => request<Hunt>('POST', `/api/hunts/${id}/start-token/regenerate`),
+    setMaxActiveSessions: (id, maxActiveSessions) => request<Hunt>('PUT', `/api/hunts/${id}/settings`, { maxActiveSessions }),
     listSessions: (huntId) => request<Session[]>('GET', `/api/hunts/${huntId}/sessions`),
     startSession: (huntId) => request<Session>('POST', `/api/hunts/${huntId}/sessions`),
     endSession: (sessionId) => request('POST', `/api/sessions/${sessionId}/end`),

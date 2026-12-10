@@ -4,6 +4,7 @@ import type { ApiError } from '../../api/ApiError'
 import type { MediaReference, MediaSource } from '../../api/types'
 import { Select, TextInput } from '../../components/ui'
 import { useT, type MessageKey } from '../../i18n/I18n'
+import { useUploadVisibility } from '../plans/PlanKindContext'
 
 type Kind = MediaReference['kind']
 
@@ -11,15 +12,15 @@ const kindLabels: Record<Kind, MessageKey> = {
   asset: 'media.kind.asset',
   url: 'media.kind.url',
   sprite: 'media.kind.sprite',
-  slot: 'media.kind.slot',
+  none: 'media.kind.empty',
 }
 
-/** What a freshly chosen kind starts as. It is not valid until the author fills it in, and the server says so. */
+/** What a freshly chosen kind starts as. An upload or address with nothing in it is not valid until filled in; `none` is. */
 const blank = (kind: Kind): MediaReference => {
   switch (kind) {
     case 'asset': return { kind, mediaId: '' }
     case 'url': return { kind, url: '' }
-    case 'slot': return { kind, slot: '' }
+    case 'none': return { kind }
     case 'sprite': return { kind, sheet: { kind: 'asset', mediaId: '' }, columns: 4, rows: 4, index: 0 }
   }
 }
@@ -30,16 +31,21 @@ interface Props {
   onChange: (value: MediaReference | undefined) => void
   /** Offers "no image" as a choice. */
   optional?: boolean
-  /** Narrow the choices (a sprite sheet can only be an upload or an address). Defaults to every kind. */
+  /**
+   * Narrow the choices (a sprite sheet can only be an upload or an address). Defaults to every kind: "empty" (to do later)
+   * is offered only where a picture is required, since a field that may be left out is never to do.
+   */
   kinds?: Kind[]
 }
 
 /**
- * Picks a picture the way every block gives one: an upload, an address, one cell of a sprite sheet, or a slot that
- * the Hunt fills with its own photo. One field for all of them, so each block editor gets them for free.
+ * Picks a picture the way every block gives one: an upload, an address, one cell of a sprite sheet, or "empty", which
+ * leaves it still to do (a hunt lists it, a blueprint does not mind). One field for all of them, so each block editor gets
+ * them for free.
  */
-export function MediaReferenceField({ label, value, onChange, optional = false, kinds = ['asset', 'url', 'sprite', 'slot'] }: Props) {
+export function MediaReferenceField({ label, value, onChange, optional = false, kinds }: Props) {
   const t = useT()
+  kinds ??= optional ? ['asset', 'url', 'sprite'] : ['asset', 'url', 'sprite', 'none']
   return (
     <fieldset className="flex flex-col gap-2 rounded-md border border-slate-200 p-3">
       <legend className="px-1 text-sm font-medium text-slate-700">{label}</legend>
@@ -56,24 +62,17 @@ export function MediaReferenceField({ label, value, onChange, optional = false, 
       {value?.kind === 'url' && (
         <TextInput label={t('media.url')} value={value.url} placeholder="https://" onChange={(e) => onChange({ kind: 'url', url: e.target.value })} />
       )}
-      {value?.kind === 'slot' && (
-        <TextInput
-          label={t('media.slot')}
-          hint={t('media.slot.hint')}
-          value={value.slot}
-          maxLength={64}
-          onChange={(e) => onChange({ kind: 'slot', slot: e.target.value })}
-        />
-      )}
+      {value?.kind === 'none' && <p className="text-sm text-slate-500">{t('media.empty.hint')}</p>}
       {value?.kind === 'sprite' && <SpritePicker value={value} onChange={onChange} />}
     </fieldset>
   )
 }
 
-/** Uploads a public image (a Blueprint may only use public ones) and shows what is there now. */
+/** Uploads an image (public in a blueprint, a private photo in a hunt) and shows what is there now. */
 function UploadPicker({ value, onChange }: { value: MediaSource & { kind: 'asset' }; onChange: (v: MediaSource) => void }) {
   const api = useApi()
   const t = useT()
+  const visibility = useUploadVisibility()
   const inputId = useId()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiError | Error | null>(null)
@@ -83,7 +82,7 @@ function UploadPicker({ value, onChange }: { value: MediaSource & { kind: 'asset
     setBusy(true)
     setError(null)
     try {
-      const image = await api.uploadImage(file, 'public')
+      const image = await api.uploadImage(file, visibility)
       onChange({ kind: 'asset', mediaId: image.id })
     } catch (e) {
       setError(e as Error)
@@ -132,7 +131,7 @@ function SpritePicker({ value, onChange }: { value: Extract<MediaReference, { ki
         label={t('media.sheet')}
         kinds={['asset', 'url']}
         value={value.sheet}
-        onChange={(sheet) => sheet && sheet.kind !== 'slot' && sheet.kind !== 'sprite' && onChange({ ...value, sheet })}
+        onChange={(sheet) => sheet && (sheet.kind === 'asset' || sheet.kind === 'url') && onChange({ ...value, sheet })}
       />
       <div className="grid grid-cols-2 gap-2">
         <TextInput label={t('media.columns')} type="number" min={1} max={32} value={value.columns} onChange={(e) => setGrid({ columns: Number(e.target.value) })} />

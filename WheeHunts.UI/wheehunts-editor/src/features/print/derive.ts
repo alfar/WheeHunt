@@ -1,4 +1,4 @@
-import type { Block, Blueprint, Hunt, Scene } from '../../api/types'
+import type { Block, Hunt, Scene } from '../../api/types'
 import type { Translate } from '../../i18n/I18n'
 import { shuffled } from './qr'
 
@@ -9,11 +9,11 @@ import { shuffled } from './qr'
  * The scenes in the order the game is played: from the start scene along the connections, breadth first.
  * Scenes that cannot be reached from the start follow in the order they were made.
  */
-export function gameOrder(blueprint: Pick<Blueprint, 'scenes' | 'connections' | 'startSceneId'>): Scene[] {
-  const byId = new Map(blueprint.scenes.map((s) => [s.id, s]))
+export function gameOrder(plan: Pick<Hunt, 'scenes' | 'connections' | 'startSceneId'>): Scene[] {
+  const byId = new Map(plan.scenes.map((s) => [s.id, s]))
   const seen = new Set<string>()
   const ordered: Scene[] = []
-  const queue = blueprint.startSceneId ? [blueprint.startSceneId] : []
+  const queue = plan.startSceneId ? [plan.startSceneId] : []
 
   while (queue.length > 0) {
     const id = queue.shift()!
@@ -21,10 +21,10 @@ export function gameOrder(blueprint: Pick<Blueprint, 'scenes' | 'connections' | 
     if (!scene || seen.has(id)) continue
     seen.add(id)
     ordered.push(scene)
-    for (const c of blueprint.connections) if (c.fromSceneId === id) queue.push(c.toSceneId)
+    for (const c of plan.connections) if (c.fromSceneId === id) queue.push(c.toSceneId)
   }
 
-  return [...ordered, ...blueprint.scenes.filter((s) => !seen.has(s.id))]
+  return [...ordered, ...plan.scenes.filter((s) => !seen.has(s.id))]
 }
 
 /** The card (QR token and typed code) of a scene, if the hunt has one. */
@@ -132,7 +132,7 @@ export const MORSE: readonly (readonly [string, string])[] = [
 ]
 
 /** The sheets the children need that are generated from the plan: a manual per `wire-cut`, one Morse table. */
-export function companionsOf(blueprint: Pick<Blueprint, 'scenes'>, order: Scene[] = blueprint.scenes) {
+export function companionsOf(plan: Pick<Hunt, 'scenes'>, order: Scene[] = plan.scenes) {
   const wireCuts = order.flatMap((scene) => scene.blocks.filter((b) => b.type === 'wire-cut').map((block) => ({ scene, block })))
   const morse = order.some((scene) => scene.blocks.some((b) => b.type === 'morse-lamp'))
   return { wireCuts, morse }

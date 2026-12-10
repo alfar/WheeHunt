@@ -43,7 +43,8 @@ const wireColours: { value: string; label: MessageKey }[] = [
   { value: 'white', label: 'colour.white' },
 ]
 
-const emptyUpload: MediaReference = { kind: 'asset', mediaId: '' }
+/** A new picture block starts empty: it saves, and a hunt lists it as still to do until a picture is chosen. */
+const emptyUpload: MediaReference = { kind: 'none' }
 
 export const blockTypes: BlockTypeInfo[] = [
   {

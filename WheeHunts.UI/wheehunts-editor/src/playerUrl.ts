@@ -23,6 +23,17 @@ export function savePlayerUrl(url: string) {
   }
 }
 
+/** The address a phone opens to start a new game of a hunt: `<player>/?s=<start token>`. Null while the player address is not a valid URL. */
+export function startLink(playerUrl: string, startToken: string): string | null {
+  try {
+    const url = new URL(playerUrl.trim())
+    url.searchParams.set('s', startToken)
+    return url.toString()
+  } catch {
+    return null
+  }
+}
+
 /** The address a phone opens to join a game: `<player>/?j=<code>`. Null while the player address is not a valid URL. */
 export function joinLink(playerUrl: string, joinCode: string): string | null {
   try {

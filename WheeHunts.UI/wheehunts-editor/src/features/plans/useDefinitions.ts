@@ -1,6 +1,6 @@
 import { useApi } from '../../api/ApiContext'
 import type { ApiError } from '../../api/ApiError'
-import type { Blueprint, CharacterDefinition, ItemDefinition } from '../../api/types'
+import type { CharacterDefinition, ItemDefinition, Plan, PlanRef } from '../../api/types'
 import { useAutosave, type SaveStatus } from '../../hooks/useAutosave'
 
 /** How saving one of the lists is going. */
@@ -45,10 +45,10 @@ const withoutPlaces = (item: ItemDefinition, drop: (place: NonNullable<ItemDefin
   return kept.length > 0 ? { ...rest, start: kept } : rest
 }
 
-export function useDefinitions(plan: Pick<Blueprint, 'id' | 'characters' | 'items'>): Definitions {
+export function useDefinitions(plan: PlanRef & Pick<Plan, 'characters' | 'items'>): Definitions {
   const api = useApi()
-  const characters = useAutosave<CharacterDefinition[]>(plan.characters, async (list) => { await api.setCharacters(plan.id, list) })
-  const items = useAutosave<ItemDefinition[]>(plan.items, async (list) => { await api.setItems(plan.id, list) })
+  const characters = useAutosave<CharacterDefinition[]>(plan.characters, async (list) => { await api.setCharacters(plan, list) })
+  const items = useAutosave<ItemDefinition[]>(plan.items, async (list) => { await api.setItems(plan, list) })
 
   return {
     characters: characters.value,
