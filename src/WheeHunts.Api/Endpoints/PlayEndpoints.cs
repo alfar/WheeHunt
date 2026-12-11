@@ -35,6 +35,7 @@ public static class PlayEndpoints
 
         play.MapPost("/join", Join).RequireRateLimiting(JoinRateLimitPolicy);
         play.MapPost("/start", Start).RequireRateLimiting(JoinRateLimitPolicy);
+        play.MapPost("/start/match", StartMatches).RequireRateLimiting(JoinRateLimitPolicy);
         play.MapGet("/session", GetView);
         play.MapPut("/character", ChooseCharacter);
         play.MapPost("/open", OpenScene);
@@ -108,6 +109,25 @@ public static class PlayEndpoints
         var view = session.View(device!, now);
         await PlayerViewMedia.ResolveAsync(view, http.RequestServices.GetRequiredService<IMediaService>(), ct);
         return Results.Ok(new JoinResponse(token, view));
+    }
+
+    /// <summary>
+    /// Asks whether a hunt's "new session" code belongs to the hunt this phone is already playing, so a phone that scans it again
+    /// can be offered "continue" (only then). It needs the phone's own device token, starts nothing, and says only yes or no:
+    /// an unknown, replaced or other hunt's code all answer no, so it cannot be used to find out which hunt a code belongs to.
+    /// </summary>
+    private static async Task<IResult> StartMatches(
+        StartRequest request, HttpContext http, WheeHuntsDbContext db, CancellationToken ct)
+    {
+        if (DeviceHash(http.Request) is not { } hash) return Results.Unauthorized();
+
+        var session = await db.Sessions.AsNoTracking().FirstOrDefaultAsync(s => s.Devices.Any(d => d.TokenHash == hash), ct);
+        if (session is null) return Results.Unauthorized();
+
+        var secret = (request.Token ?? "").Trim();
+        var same = secret.Length is > 0 and <= 64
+            && await db.Hunts.AsNoTracking().AnyAsync(h => h.Id == session.HuntId && h.StartToken == secret, ct);
+        return Results.Ok(new StartMatchResponse(same));
     }
 
     /// <summary>

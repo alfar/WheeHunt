@@ -3,6 +3,7 @@ import type { da } from './da'
 export const en: Record<keyof typeof da, string> = {
   'character.playing': 'You are {name}',
   'character.change': 'Change role',
+  'character.pick': 'Who do you want to be?',
 
   'items.carrying': 'You are carrying',
   'items.here': 'Lying here',

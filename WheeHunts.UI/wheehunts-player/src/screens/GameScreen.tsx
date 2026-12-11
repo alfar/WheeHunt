@@ -24,9 +24,8 @@ interface Props extends GameActions {
 /** Everything one phone sees. Pure: it renders a `PlayerView` and reports taps; it never talks to the server. */
 export function GameScreen({ view, offline, notice, ...actions }: Props) {
   const t = useT()
-  // A phone must have a role before anything else. Changing it later is up to the plan: it can add a character-picker block.
-  const needsCharacter = view.characters.length > 0 && view.character === null
-
+  // A phone with no role yet still sees the start scene. Choosing a role is a character-picker block the plan places there
+  // (the editor's checks insist on it), the same block that lets a player change role later.
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col gap-5 p-4 pb-16">
       <header>
@@ -37,53 +36,30 @@ export function GameScreen({ view, offline, notice, ...actions }: Props) {
       {offline && <p role="status" className="rounded-lg bg-amber-50 p-3 text-center text-sm text-amber-900">{t('game.offline')}</p>}
       {notice && <p role="alert" className="rounded-lg bg-red-50 p-3 text-base text-red-800">{notice}</p>}
 
-      {needsCharacter ? (
-        <CharacterPicker view={view} onChoose={actions.onChooseCharacter} />
-      ) : (
-        <PlayActionsContext.Provider value={actions}>
-          {/* Everything else a scene shows (who you are, what you carry) is a block the plan places itself. */}
-          {view.scene ? (
-            <section className="flex flex-col gap-4">
-              {view.scene.blocks.map((block) => (
-                <BlockRenderer
-                  key={block.id}
-                  block={block}
-                  onAttempt={(input) => actions.onAttempt(block.id, input)}
-                  attemptChild={actions.onAttempt}
-                />
-              ))}
-            </section>
-          ) : (
-            <NoScene onOpenCard={actions.onOpenCard} />
-          )}
+      <PlayActionsContext.Provider value={actions}>
+        {/* Everything else a scene shows (who you are, what you carry) is a block the plan places itself. */}
+        {view.scene ? (
+          <section className="flex flex-col gap-4">
+            {view.scene.blocks.map((block) => (
+              <BlockRenderer
+                key={block.id}
+                block={block}
+                onAttempt={(input) => actions.onAttempt(block.id, input)}
+                attemptChild={actions.onAttempt}
+              />
+            ))}
+          </section>
+        ) : (
+          <NoScene onOpenCard={actions.onOpenCard} />
+        )}
 
-          <Journal entries={view.journal} />
-        </PlayActionsContext.Provider>
-      )}
+        <Journal entries={view.journal} />
+      </PlayActionsContext.Provider>
 
       <button type="button" className="mt-4 self-center text-sm text-slate-500 underline" onClick={actions.onLeave}>
         {t('game.leave')}
       </button>
     </div>
-  )
-}
-
-function CharacterPicker({ view, onChoose }: { view: PlayerView; onChoose: (id: string) => void }) {
-  const t = useT()
-  return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-2xl font-bold text-slate-900">{t('character.pick')}</h2>
-      {view.characters.map((c) => (
-        <button
-          key={c.id}
-          type="button"
-          onClick={() => onChoose(c.id)}
-          className="rounded-xl bg-white p-4 text-left text-lg font-semibold shadow-sm ring-1 ring-slate-200 active:bg-slate-50"
-        >
-          {c.name}
-        </button>
-      ))}
-    </section>
   )
 }
 

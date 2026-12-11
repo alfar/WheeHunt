@@ -37,15 +37,20 @@ export function CharacterPickerBlock({ block }: BlockProps) {
   if (characters.every((c) => c.id === currentId)) return null
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t('character.change')}</h2>
-      <div className="flex flex-wrap gap-2">
+      {/* A phone with no role yet is choosing for the first time: ask it plainly, and make the choices big. */}
+      {currentId ? (
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t('character.change')}</h2>
+      ) : (
+        <h2 className="text-2xl font-bold text-slate-900">{t('character.pick')}</h2>
+      )}
+      <div className={currentId ? 'flex flex-wrap gap-2' : 'flex flex-col gap-3'}>
         {characters.map((c) => (
           <button
             key={c.id}
             type="button"
             aria-pressed={c.id === currentId}
             onClick={() => c.id !== currentId && onChooseCharacter(c.id)}
-            className={`rounded-lg px-3 py-2 text-base font-medium ring-1 ${c.id === currentId ? 'bg-teal-700 text-white ring-teal-700' : 'bg-white text-slate-800 ring-slate-300 active:bg-slate-50'}`}
+            className={`rounded-lg ${currentId ? 'px-3 py-2 text-base font-medium' : 'p-4 text-left text-lg font-semibold'} ring-1 ${c.id === currentId ? 'bg-teal-700 text-white ring-teal-700' : 'bg-white text-slate-800 ring-slate-300 active:bg-slate-50'}`}
           >
             {c.name}
           </button>

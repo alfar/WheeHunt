@@ -3,6 +3,7 @@
 export const da = {
   'character.playing': 'Du er {name}',
   'character.change': 'Skift rolle',
+  'character.pick': 'Hvem vil du være?',
 
   'items.carrying': 'Du bærer',
   'items.here': 'Ligger her',

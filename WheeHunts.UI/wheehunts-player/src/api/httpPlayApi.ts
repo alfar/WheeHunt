@@ -49,6 +49,16 @@ export function createHttpPlayApi({ getLanguage, getDeviceToken, onUnauthorized,
       return (await response.json()) as JoinResponse
     },
 
+    async start(token) {
+      const response = await send('POST', '/api/play/start', { token })
+      return (await response.json()) as JoinResponse
+    },
+
+    async startMatches(token) {
+      const response = await send('POST', '/api/play/start/match', { token })
+      return ((await response.json()) as { sameHunt: boolean }).sameHunt
+    },
+
     async poll(etag) {
       const response = await send('GET', '/api/play/session', undefined, etag ? { 'If-None-Match': etag } : {})
       if (response.status === 304) return { changed: false }

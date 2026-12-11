@@ -5,6 +5,7 @@
 const TOKEN_KEY = 'wheehunts.deviceToken'
 const CARD_KEY = 'wheehunts.pendingCard'
 const JOIN_KEY = 'wheehunts.pendingJoin'
+const START_KEY = 'wheehunts.pendingStart'
 
 function read(storage: Storage | undefined, key: string): string | null {
   try {
@@ -48,3 +49,7 @@ export const clearPendingCard = () => write(globalThis.sessionStorage, CARD_KEY,
 /** The join QR shown to the kids links to `<player>/?j=<join code>`. */
 export const takeJoinCodeFromUrl = () => takeFromUrl('j', JOIN_KEY)
 export const clearPendingJoin = () => write(globalThis.sessionStorage, JOIN_KEY, null)
+
+/** The hunt's "new session" QR links to `<player>/?s=<start token>`. */
+export const takeStartTokenFromUrl = () => takeFromUrl('s', START_KEY)
+export const clearPendingStart = () => write(globalThis.sessionStorage, START_KEY, null)

@@ -337,6 +337,42 @@ public class HuntFirstApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.TooManyRequests, await Scan("AAAAAAAAAAAAAAAAAAAAAC"));
     }
 
+    [Fact]
+    public async Task A_phone_can_ask_whether_a_start_code_is_for_the_hunt_it_is_playing()
+    {
+        var s = await PlayScenario.CreateAsync(factory);
+        var phone = await s.JoinAsync();
+        var other = await PlayScenario.CreateAsync(factory);
+
+        async Task<bool> SameHunt(Phone p, string token)
+        {
+            var response = await p.Client.PostAsJsonAsync("/api/play/start/match", new { token }, Ct);
+            response.EnsureSuccessStatusCode();
+            return (await Json(response)).GetProperty("sameHunt").GetBoolean();
+        }
+
+        Assert.True(await SameHunt(phone, s.StartToken));
+        Assert.False(await SameHunt(phone, other.StartToken)); // another hunt's code
+        Assert.False(await SameHunt(phone, "AAAAAAAAAAAAAAAAAAAAAA")); // unknown: same answer, nothing to learn
+        Assert.False(await SameHunt(phone, ""));
+
+        // It only asks: no game was started.
+        Assert.Equal(1, (await Json(await s.Parent.GetAsync($"/api/hunts/{s.HuntId}/sessions", Ct))).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Asking_whether_a_start_code_matches_needs_a_phone_that_is_in_a_game()
+    {
+        var s = await PlayScenario.CreateAsync(factory);
+        using var anonymous = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync("/api/play/start/match", new { token = s.StartToken }, Ct)).StatusCode);
+
+        using var unknown = factory.CreateClient();
+        unknown.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Device", new string('x', 40));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await unknown.PostAsJsonAsync("/api/play/start/match", new { token = s.StartToken }, Ct)).StatusCode);
+    }
+
     // ---- Lifting and adding ----
 
     [Fact]

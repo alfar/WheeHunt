@@ -34,6 +34,9 @@ public sealed record JoinRequest(string JoinCode);
 /// <summary>The secret from a hunt's "new session" QR code.</summary>
 public sealed record StartRequest(string Token);
 
+/// <summary>Whether a start code belongs to the hunt the asking phone is playing.</summary>
+public sealed record StartMatchResponse(bool SameHunt);
+
 public sealed record JoinResponse(string DeviceToken, PlayerView View);
 
 public sealed record ChooseCharacterRequest(string CharacterId);

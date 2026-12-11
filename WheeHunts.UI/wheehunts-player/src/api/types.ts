@@ -55,6 +55,10 @@ export type PollResult = { changed: false } | { changed: true; view: PlayerView;
 /** Everything the phone needs from the server. The device token is held by the implementation. */
 export interface PlayApi {
   join(joinCode: string): Promise<JoinResponse>
+  /** Starts a new game from the hunt's "new session" code; the phone lands in the start scene. */
+  start(startToken: string): Promise<JoinResponse>
+  /** Whether a start code belongs to the hunt this phone is playing (so "continue" is worth offering). Starts nothing. */
+  startMatches(startToken: string): Promise<boolean>
   poll(etag: string | null): Promise<PollResult>
   openScene(token: string): Promise<ActionResponse>
   attempt(blockId: string, input: unknown): Promise<ActionResponse>

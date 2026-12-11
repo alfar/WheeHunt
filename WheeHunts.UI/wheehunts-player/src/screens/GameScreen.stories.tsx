@@ -1,6 +1,6 @@
 import { expect } from 'storybook/test'
 import preview from '../../.storybook/preview'
-import { textBlock } from 'wheehunts-blocks/fixtures'
+import { characterPickerBlock, textBlock } from 'wheehunts-blocks/fixtures'
 import { sampleView } from '../fixtures'
 import { GameScreen } from './GameScreen'
 
@@ -26,7 +26,19 @@ const meta = preview.meta({
 
 export const InAScene = meta.story({})
 export const NoCardScannedYet = meta.story({ args: { view: sampleView({ scene: null, sceneItems: [], journal: [] }) } })
-export const ChoosingARole = meta.story({ args: { view: sampleView({ character: null, scene: null }) } })
+/** Scanned the start code and has no role yet: the start scene is there, and its character-picker block asks who to be. */
+export const ChoosingARole = meta.story({
+  args: {
+    view: sampleView({
+      character: null,
+      scene: { id: 'start', blocks: [textBlock('Welcome to the hunt', 'heading', 't1'), characterPickerBlock(null)] },
+    }),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('heading', { name: /hvem vil du være|who do you want to be/i })).toBeInTheDocument()
+    await expect(canvas.getByRole('button', { name: 'The Mage' })).toBeInTheDocument()
+  },
+})
 /** A scene whose plan places no status blocks: no inventory, no role name, only what the author put there. */
 export const SceneWithoutStatusBlocks = meta.story({
   args: {

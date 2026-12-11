@@ -1,28 +1,50 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError } from './api/ApiError'
 import { createHttpPlayApi } from './api/httpPlayApi'
-import type { ActionResponse, AttemptResult, PlayerView } from './api/types'
+import type { ActionResponse, AttemptResult, JoinResponse, PlayerView } from './api/types'
 import { detectLocale } from './i18n/I18n'
-import { clearPendingCard, clearPendingJoin, readDeviceToken, saveDeviceToken, takeJoinCodeFromUrl, takePendingCardFromUrl } from './storage'
+import {
+  clearPendingCard, clearPendingJoin, clearPendingStart, readDeviceToken, saveDeviceToken, takeJoinCodeFromUrl, takePendingCardFromUrl,
+  takeStartTokenFromUrl,
+} from './storage'
 
 const POLL_MS = 3000
+
+/** A code that came in with the link: the hunt's start code or a running game's join code. */
+interface Entry {
+  kind: 'start' | 'join'
+  value: string
+  error: string | null
+  busy: boolean
+}
 
 /**
  * The one place the player talks to the server: joins with the code, polls the view (cheaply, with the ETag),
  * and sends the player's actions. Every action answers with the fresh view, so the screen never has to guess.
  */
 export function useGame() {
-  // Scanning the join QR means "join this game as a new phone", so it replaces whatever this phone remembered.
+  // Scanning the start QR ("new game") or the join QR ("join that game") means "as a new phone", so it replaces whatever
+  // this phone remembered. The start code wins if a link somehow carries both.
   const [boot] = useState(() => {
-    const joinCode = takeJoinCodeFromUrl()
-    if (joinCode) saveDeviceToken(null)
-    return { joinCode, token: joinCode ? null : readDeviceToken() }
+    const startToken = takeStartTokenFromUrl()
+    const joinCode = startToken ? null : takeJoinCodeFromUrl()
+    const remembered = readDeviceToken()
+    // A phone that already has a game and scans the start code is asked what it wants: carry on, or start a new game.
+    const choosing = startToken !== null && remembered !== null
+    const entry: Entry | null = choosing
+      ? null
+      : startToken
+        ? { kind: 'start', value: startToken, error: null, busy: true }
+        : joinCode ? { kind: 'join', value: joinCode, error: null, busy: true } : null
+    if (entry) saveDeviceToken(null)
+    return { entry, choosing, token: entry ? null : remembered }
   })
   const token = useRef<string | null>(boot.token)
   const [hasToken, setHasToken] = useState(boot.token !== null)
-  const [autoJoin, setAutoJoin] = useState<{ code: string; error: string | null; busy: boolean } | null>(
-    boot.joinCode ? { code: boot.joinCode, error: null, busy: true } : null,
-  )
+  const [autoJoin, setAutoJoin] = useState<Entry | null>(boot.entry)
+  // A phone that has a game and scans a start code: first the server says whether the code is for the same hunt ('checking'),
+  // and only then is it asked whether to continue or start anew ('asking'). The start code stays in session storage meanwhile.
+  const [choosing, setChoosing] = useState<'checking' | 'asking' | null>(boot.choosing ? 'checking' : null)
   const autoJoinStarted = useRef(false)
   const [view, setView] = useState<PlayerView | null>(null)
   const [offline, setOffline] = useState(false)
@@ -122,10 +144,10 @@ export function useGame() {
     }
   }, [view, pendingCard, openCard])
 
-  /** Joins with the code. Resolves with a message to show, or null when it worked. */
-  const join = useCallback(async (code: string): Promise<string | null> => {
+  /** Enters a game with the code (join) or the hunt's start code. Resolves with a message to show, or null when it worked. */
+  const enter = useCallback(async (call: () => Promise<JoinResponse>): Promise<string | null> => {
     try {
-      const response = await api.join(code)
+      const response = await call()
       token.current = response.deviceToken
       saveDeviceToken(response.deviceToken)
       etag.current = null
@@ -135,25 +157,68 @@ export function useGame() {
     } catch (e) {
       return e instanceof ApiError ? e.message : '...'
     }
-  }, [api, apply])
+  }, [apply])
 
-  // Joined by scanning the join QR: try the code from the link once. A wrong code or an ended game falls back
-  // to the join screen with the code filled in and the reason shown.
+  const join = useCallback((code: string) => enter(() => api.join(code)), [api, enter])
+
+  // Entered by scanning a QR: use the code from the link once. A wrong or replaced code, an ended game, an unfinished hunt or
+  // a full hunt falls back to the join screen with the reason shown (and, for a join code, the code filled in).
   useEffect(() => {
     if (!autoJoin?.busy || autoJoinStarted.current) return
     autoJoinStarted.current = true
-    clearPendingJoin()
-    void join(autoJoin.code).then((error) => {
-      setAutoJoin(error === null ? null : { code: autoJoin.code, error, busy: false })
+    if (autoJoin.kind === 'start') clearPendingStart()
+    else clearPendingJoin()
+    const call = autoJoin.kind === 'start' ? () => api.start(autoJoin.value) : () => api.join(autoJoin.value)
+    void enter(call).then((error) => {
+      setAutoJoin(error === null ? null : { ...autoJoin, error, busy: false })
     })
-  }, [autoJoin, join])
+  }, [autoJoin, api, enter])
+
+  const continueGame = useCallback(() => {
+    clearPendingStart()
+    setChoosing(null)
+  }, [])
+
+  /** Forgets this phone's game and starts a new one from the start code. */
+  const beginStart = useCallback((startToken: string) => {
+    forget()
+    setChoosing(null)
+    setAutoJoin({ kind: 'start', value: startToken, error: null, busy: true })
+  }, [forget])
+
+  const startNewGame = useCallback(() => {
+    const startToken = takeStartTokenFromUrl()
+    if (startToken) beginStart(startToken)
+    else continueGame()
+  }, [beginStart, continueGame])
+
+  useEffect(() => {
+    if (choosing !== 'checking') return
+    const startToken = takeStartTokenFromUrl()
+    if (!startToken) { setChoosing(null); return }
+    let live = true
+    api.startMatches(startToken).then(
+      (same) => { if (live) { if (same) setChoosing('asking'); else beginStart(startToken) } },
+      // The server forgot this phone (401): nothing to continue. Any other failure: ask, since carrying on is the safe choice.
+      (e) => { if (live) { if (e instanceof ApiError) beginStart(startToken); else setChoosing('asking') } },
+    )
+    return () => { live = false }
+  }, [choosing, api, beginStart])
 
   return {
     view,
-    /** True while the code from a scanned join QR is being used. */
+    /** True while the server is asked whether a scanned start code is for the game this phone is in. */
+    checkingStart: choosing === 'checking',
+    /** True while a phone is asked whether to continue its game (same hunt) or start a new one. */
+    choosingStart: choosing === 'asking',
+    continueGame,
+    startNewGame,
+    /** True while the code from a scanned QR is being used. */
     autoJoining: autoJoin?.busy ?? false,
-    /** After a failed automatic join: the code from the link and why it did not work. */
-    failedJoin: autoJoin && !autoJoin.busy ? { code: autoJoin.code, error: autoJoin.error } : null,
+    /** True when it is the start code (a new game) and not a join code. */
+    autoStarting: autoJoin?.kind === 'start',
+    /** After a failed automatic entry: why it did not work, and the join code from the link (a start code is a secret, never shown). */
+    failedJoin: autoJoin && !autoJoin.busy ? { code: autoJoin.kind === 'join' ? autoJoin.value : '', error: autoJoin.error } : null,
     /** True while we have a device token but the first view has not arrived yet. */
     restoring: hasToken && view === null,
     hasPendingCard: pendingCard !== null,
