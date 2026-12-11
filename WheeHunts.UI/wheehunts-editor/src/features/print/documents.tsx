@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useApi } from '../../api/ApiContext'
 import type { MediaReference, MediaSource, Scene, SetupBlock, SetupSection } from '../../api/types'
 import { useT } from '../../i18n/I18n'
+import { startLink } from '../../playerUrl'
 import { Link } from '../../router'
 import { cardLink, cardOf, companionsOf, formatCode, gameOrder, kidsSee, MORSE, solutionOf, wireManual } from './derive'
 import { Paper, type PrintData } from './Paper'
@@ -95,6 +96,24 @@ export function CardsDocument({ data }: { data: PrintData }) {
           </section>
         ))}
       </div>
+    </Paper>
+  )
+}
+
+/** The card that starts a new game: an A6 card with the hunt's name and the start QR (one scan, no typed code). */
+export function StartDocument({ data }: { data: PrintData }) {
+  const t = useT()
+  const link = startLink(data.playerUrl, data.hunt.startToken)
+  return (
+    <Paper huntId={data.hunt.id} backTo={`/hunts/${data.hunt.id}/print`}>
+      {!link && <Warning>{t('print.playerUrlInvalid')}</Warning>}
+      {link && (
+        <section className="flex h-[148mm] w-[105mm] break-inside-avoid flex-col items-center justify-center gap-4 border border-dashed border-slate-500 p-[8mm] text-center">
+          <h1 className="text-2xl font-bold">{data.hunt.title}</h1>
+          <QrSvg value={link} level="M" mm={70} title={data.hunt.title} />
+          <p className="text-base">{t('print.start.scan')}</p>
+        </section>
+      )}
     </Paper>
   )
 }

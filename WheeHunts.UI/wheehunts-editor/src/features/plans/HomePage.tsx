@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useApi } from '../../api/ApiContext'
 import type { PlanInput } from '../../api/types'
-import { Button, Card, ErrorBanner, Loading, SectionTitle, TextInput } from '../../components/ui'
+import { Button, Card, ErrorBanner, Loading, SectionTitle, Select, TextInput } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
 import { useLoad } from '../../hooks/useLoad'
 import { useI18n, type MessageKey } from '../../i18n/I18n'
@@ -17,8 +17,17 @@ interface Entry {
 /** The start page: the author's hunts first, then the blueprint library below. */
 export function HomePage() {
   const api = useApi()
-  const { locale } = useI18n()
+  const { locale, t } = useI18n()
   const input = (title: string): PlanInput => ({ title, description: null, language: locale })
+  // A new hunt can start blank or as a copy of one of the blueprints.
+  const blueprints = useLoad(() => api.listBlueprints(), 'home-blueprints')
+  const [blueprintId, setBlueprintId] = useState('')
+  const fromBlueprint = blueprints.state === 'ready' && blueprints.data.length > 0 && (
+    <Select label={t('home.fromBlueprint')} value={blueprintId} onChange={(e) => setBlueprintId(e.target.value)}>
+      <option value="">{t('home.blank')}</option>
+      {blueprints.data.map((b) => <option key={b.id} value={b.id}>{b.title || t('common.untitled')}</option>)}
+    </Select>
+  )
   return (
     <div className="flex flex-col gap-10">
       <PlanList
@@ -26,8 +35,9 @@ export function HomePage() {
         newLabel="home.newHunt"
         emptyText="home.noHunts"
         basePath="/hunts"
+        extra={fromBlueprint || undefined}
         load={() => api.listHunts()}
-        create={async (title) => (await api.createHunt(input(title))).id}
+        create={async (title) => (await api.createHunt({ ...input(title), ...(blueprintId ? { blueprintId } : {}) })).id}
       />
       <PlanList
         title="home.blueprints"
@@ -48,12 +58,14 @@ interface ListProps {
   newLabel: MessageKey
   emptyText: MessageKey
   basePath: string
+  /** Shown next to the title field in the form for a new one. */
+  extra?: ReactNode
   load: () => Promise<Entry[]>
   /** Makes a new one with this title and returns its id. */
   create: (title: string) => Promise<string>
 }
 
-function PlanList({ title, help, newLabel, emptyText, basePath, load, create }: ListProps) {
+function PlanList({ title, help, newLabel, emptyText, basePath, extra, load, create }: ListProps) {
   const { t } = useI18n()
   const loaded = useLoad(load, basePath)
   const creating = useAction()
@@ -73,6 +85,7 @@ function PlanList({ title, help, newLabel, emptyText, basePath, load, create }: 
           <div className="flex-1">
             <TextInput label={t('plans.titleLabel')} value={name} onChange={(e) => setName(e.target.value)} />
           </div>
+          {extra}
           <Button type="submit" variant="primary" disabled={creating.busy || name.trim() === ''}>{t(newLabel)}</Button>
         </form>
         {creating.error && <div className="mt-3"><ErrorBanner error={creating.error} /></div>}

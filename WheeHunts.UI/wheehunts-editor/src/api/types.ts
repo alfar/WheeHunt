@@ -195,6 +195,26 @@ export interface HuntInput extends PlanInput {
   blueprintId?: string
 }
 
+/** Something a lift could not take along: a `rule` or `condition` that reaches outside the chosen scenes (`outside`) or belongs to none (`unattached`). */
+export interface LeftOut {
+  kind: string
+  id: string
+  reason: string
+}
+
+export interface LiftResult {
+  blueprint: Blueprint
+  leftOut: LeftOut[]
+}
+
+/** A blueprint was copied into a hunt. `scenes` maps each blueprint scene to its copy; entry and exit are the copies to connect up. */
+export interface AddedBlueprint {
+  hunt: Hunt
+  scenes: Record<string, string>
+  entrySceneId: string | null
+  exitSceneId: string | null
+}
+
 export interface EntryPoint {
   id: string
   sceneId: string
@@ -270,6 +290,11 @@ export interface Api {
   uploadImage(file: File, visibility: 'public' | 'private'): Promise<UploadedImage>
   /** Where the author's browser can show an uploaded image (the author's cookie opens even private ones). */
   mediaUrl(mediaId: string, variant: 'thumb' | 'display'): string
+
+  /** Copies the chosen scenes (with what they need) into a new blueprint. Private images are left empty; the report says what else stayed behind. */
+  liftScenes(huntId: string, input: { sceneIds: string[]; title: string; description: string | null }): Promise<LiftResult>
+  /** Adds a copy of a blueprint to the hunt. The scenes arrive unconnected; the same blueprint can be added again. */
+  addBlueprint(huntId: string, blueprintId: string): Promise<AddedBlueprint>
 
   /** Scenes get their card as they are made; this only repairs, and never changes a token. */
   syncEntryPoints(id: string): Promise<Hunt>

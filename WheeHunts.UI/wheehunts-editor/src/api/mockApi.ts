@@ -342,6 +342,48 @@ export function createMockApi(options: MockApiOptions = {}): Api {
       h.maxActiveSessions = max
       return touch(h) as Hunt
     },
+    async liftScenes(hid, input) {
+      await wait()
+      const h = hunt(hid)
+      const chosen = h.scenes.filter((s) => input.sceneIds.includes(s.id))
+      if (chosen.length === 0) throw new ApiError(400, 'blueprint.lift.empty', 'Choose at least one scene.', {})
+      const ids = new Set(chosen.map((s) => s.id))
+      // The mock is rough: a rule that names a scene which stays behind is reported, the rest comes along.
+      const interactions = h.rules.interactions ?? []
+      const outside = (rule: unknown) => h.scenes.some((s) => !ids.has(s.id) && JSON.stringify(rule).includes(s.id))
+      const leftOut = interactions.filter(outside).map((r) => ({ kind: 'rule', id: r.id, reason: 'outside' }))
+      const b: Blueprint = {
+        id: id(), kind: 'blueprint', title: input.title, description: input.description, language: h.language,
+        startSceneId: null, scenes: structuredClone(chosen), connections: structuredClone(h.connections.filter((c) => ids.has(c.fromSceneId) && ids.has(c.toSceneId))),
+        characters: structuredClone(h.characters), items: structuredClone(h.items),
+        rules: { ...structuredClone(h.rules), interactions: structuredClone(interactions.filter((r) => !outside(r))) },
+        entrySceneId: null, exitSceneId: null, createdAt: now(), updatedAt: now(),
+      }
+      b.startSceneId = b.scenes[0].id
+      plans.set(b.id, b)
+      return { blueprint: structuredClone(b), leftOut }
+    },
+    async addBlueprint(hid, bid) {
+      await wait()
+      const h = hunt(hid)
+      const b = plan({ kind: 'blueprint', id: bid }) as Blueprint
+      const map: Record<string, string> = {}
+      const copies = structuredClone(b.scenes).map((s) => {
+        map[s.id] = id()
+        return { ...s, id: map[s.id] }
+      })
+      h.scenes.push(...copies)
+      h.connections.push(...structuredClone(b.connections).map((c) => ({ ...c, id: id(), fromSceneId: map[c.fromSceneId], toSceneId: map[c.toSceneId] })))
+      h.characters.push(...structuredClone(b.characters).filter((c) => !h.characters.some((x) => x.id === c.id)))
+      h.items.push(...structuredClone(b.items).filter((i) => !h.items.some((x) => x.id === i.id)))
+      h.startSceneId ??= copies[0]?.id ?? null
+      touch(h)
+      return {
+        hunt: structuredClone(h), scenes: map,
+        entrySceneId: b.entrySceneId ? map[b.entrySceneId] ?? null : null,
+        exitSceneId: b.exitSceneId ? map[b.exitSceneId] ?? null : null,
+      }
+    },
     async listSessions(hid) { await wait(); return structuredClone(sessions.filter((s) => s.huntId === hid)) },
     async startSession(hid) {
       await wait()

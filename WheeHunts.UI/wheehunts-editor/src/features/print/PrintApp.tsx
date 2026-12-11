@@ -5,12 +5,13 @@ import { useLoad } from '../../hooks/useLoad'
 import { useT, type MessageKey } from '../../i18n/I18n'
 import { readPlayerUrl } from '../../playerUrl'
 import { Link } from '../../router'
-import { CardsDocument, CompanionsDocument, FragmentsDocument, ResetDocument, RunbookDocument, SetupDocument, TestDocument } from './documents'
+import { CardsDocument, CompanionsDocument, FragmentsDocument, ResetDocument, RunbookDocument, SetupDocument, StartDocument, TestDocument } from './documents'
 import { Paper, type PrintData } from './Paper'
 
 /** The documents a parent can print, in the order they are needed. */
 export const DOCUMENTS = [
   { id: 'test', title: 'print.doc.test', help: 'print.doc.test.help' },
+  { id: 'start', title: 'print.doc.start', help: 'print.doc.start.help' },
   { id: 'cards', title: 'print.doc.cards', help: 'print.doc.cards.help' },
   { id: 'fragments', title: 'print.doc.fragments', help: 'print.doc.fragments.help' },
   { id: 'companions', title: 'print.doc.companions', help: 'print.doc.companions.help' },
@@ -40,6 +41,7 @@ export function PrintRoutes({ huntId, doc, extra }: { huntId: string; doc?: stri
 /** Which document is shown. Separate from loading, so it can be shown with data that is already at hand. */
 export function PrintScreen({ data, doc, sceneId }: { data: PrintData; doc?: string; sceneId?: string }) {
   switch (doc) {
+    case 'start': return <StartDocument data={data} />
     case 'cards': return <CardsDocument data={data} />
     case 'fragments': return <FragmentsDocument data={data} sceneId={sceneId} />
     case 'setup': return <SetupDocument data={data} />

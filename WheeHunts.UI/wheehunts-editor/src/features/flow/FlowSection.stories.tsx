@@ -203,7 +203,7 @@ export const CancellingCreatesNothing: Story = {
 /** The first scene of a new plan is made the same way, and becomes the start. */
 export const TheFirstScene: Story = {
   args: noArgs,
-  parameters: { mockApi: { delay: 0, blueprints: [{ id: 'empty', title: 'Empty plan', description: null, language: 'da', startSceneId: null, scenes: [], connections: [], characters: [], items: [], rules: {}, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }] } },
+  parameters: { mockApi: { delay: 0, blueprints: [{ id: 'empty', kind: 'blueprint', title: 'Empty plan', description: null, language: 'da', startSceneId: null, scenes: [], connections: [], characters: [], items: [], rules: {}, entrySceneId: null, exitSceneId: null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }] } },
   render: () => <Page />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)

@@ -1,5 +1,5 @@
 import { ApiError } from './ApiError'
-import type { Api, Blueprint, Connection, CurrentUser, Hunt, Plan, PlanRef, Scene, Session, UploadedImage, ValidationIssue } from './types'
+import type { AddedBlueprint, Api, Blueprint, LiftResult, Connection, CurrentUser, Hunt, Plan, PlanRef, Scene, Session, UploadedImage, ValidationIssue } from './types'
 
 export interface HttpApiOptions {
   /** Sent as Accept-Language so server messages come back in the UI language. */
@@ -80,6 +80,9 @@ export function createHttpApi({ getLanguage, onUnauthorized, baseUrl = '' }: Htt
     removeScene: (plan, sceneId) => request('DELETE', `${at(plan)}/scenes/${sceneId}`),
     setBlocks: (plan, sceneId, blocks) => request<Scene>('PUT', `${at(plan)}/scenes/${sceneId}/blocks`, blocks),
     setSetupBlocks: (plan, sceneId, blocks) => request<Scene>('PUT', `${at(plan)}/scenes/${sceneId}/setup-blocks`, blocks),
+
+    liftScenes: (huntId, input) => request<LiftResult>('POST', `${at(hunt(huntId))}/lift`, input),
+    addBlueprint: (huntId, blueprintId) => request<AddedBlueprint>('POST', `${at(hunt(huntId))}/blueprints`, { blueprintId }),
 
     uploadImage: (file, visibility) => {
       const form = new FormData()

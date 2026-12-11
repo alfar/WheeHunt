@@ -123,6 +123,31 @@ export const HuntListsWhatIsStillToDo: Story = {
   },
 }
 
+/** Pick a scene, name it, and the lift makes a blueprint; the blueprint then shows up in the list to add. */
+export const LiftScenesIntoBlueprint: Story = {
+  parameters: { mockApi: { delay: 0 } },
+  render: () => <WithBlueprint>{(plan) => <HuntLoader blueprintId={plan.id} />}</WithBlueprint>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const picker = within(await canvas.findByRole('group', { name: /scener, der skal med|scenes to take along/i }))
+    await userEvent.click(picker.getAllByRole('checkbox')[0])
+    await userEvent.type(canvas.getAllByLabelText(/^(titel|title)$/i).at(-1)!, 'My piece')
+    await userEvent.click(canvas.getByRole('button', { name: /^(lav plan|make blueprint)$/i }))
+    await expect(await canvas.findByText(/planen er lavet: my piece|blueprint made: my piece/i)).toBeInTheDocument()
+  },
+}
+
+/** Adding a blueprint copies its scenes into the hunt, unconnected. */
+export const AddBlueprintToHunt: Story = {
+  parameters: { mockApi: { delay: 0 } },
+  render: () => <WithBlueprint>{(plan) => <HuntLoader blueprintId={plan.id} />}</WithBlueprint>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click((await canvas.findAllByRole('button', { name: /^(tilføj|add)$/i }))[0])
+    await expect(await canvas.findByText(/er endnu ikke forbundet|not connected to the rest yet/i)).toBeInTheDocument()
+  },
+}
+
 function EmptyPictureHuntLoader({ blueprintId, sceneId }: { blueprintId: string; sceneId: string }) {
   const api = useApi()
   const [huntId, setHuntId] = useState<string | null>(null)
