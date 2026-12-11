@@ -53,7 +53,9 @@ Run `dotnet ef` against the Infrastructure project itself, not the API project.
   picker) for hunts only; a blueprint is never checked for completeness. `play.start.incomplete` refuses the "new session"
   code while a hunt has `hunt.*` issues; the author's own test run (`POST /api/hunts/{id}/sessions`) is not gated.
 - **Entry.** Two QR codes per hunt: *new session* (`POST /api/play/start`, the hunt's `StartToken`, capped by
-  `MaxActiveSessions`, rate limited like join) and *join* (a running session's code). Both land the phone in the start scene
+  `MaxActiveSessions`, rate limited like join) and *join* (a running session's code). `POST /api/play/start/match` (device
+  token needed, answers only yes or no) tells the player whether a start code is for the hunt the phone is already playing, so
+  it offers "continue" only then. Both land the phone in the start scene
   (`Session.Arrive`). Idle sessions end by themselves (`IdleSessionSweeper`, `Play:IdleHours`, default 12).
 - **Images are referenced by asset id, never by URL. A Blueprint may only use public ones; a Hunt may also use its
   author's own private ones.** Blocks (`image`, `hint-card`, the `image` setup block) and item icons take a `MediaReference`

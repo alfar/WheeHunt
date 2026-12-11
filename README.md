@@ -7,7 +7,7 @@ See [docs/design.md](docs/design.md) for the vision, the domain model and the de
 
 | Path | What |
 |---|---|
-| `src/WheeHunts.Domain` | Domain model (Blueprint, Scene, Connection) and its rules. No dependencies. `Rules/` holds the rules engine (conditions, effects, interactions, the "why is this locked?" inspector). |
+| `src/WheeHunts.Domain` | Domain model (a `Plan` is either a Hunt or a Blueprint; Scene, Connection, sessions) and its rules. No dependencies. `Rules/` holds the rules engine (conditions, effects, interactions, the "why is this locked?" inspector). |
 | `tests/vectors` | JSON test vectors shared by the C# engine and, later, the TypeScript fake engine. See `tests/vectors/rules/README.md`. |
 | `src/WheeHunts.Infrastructure` | EF Core mapping and migrations for PostgreSQL. |
 | `src/WheeHunts.Api` | The ASP.NET Core host. It mounts the bounded contexts and owns `Program.cs`. |
@@ -47,7 +47,11 @@ See `src/WheeHunts.Api/WheeHunts.Api.http` for ready-made requests. Sign-in sets
 
 ### Making and playing a game
 
-A parent (signed in) authors a plan, turns it into a hunt, and starts a game. Kids' phones need no account.
+A parent (signed in) builds a **hunt** and starts a game. A **blueprint** is a reusable fragment: lift scenes out of a hunt
+into one, or build one alone, and add copies of it to hunts (ids remapped, no link back). Kids' phones need no account.
+The content endpoints below are one mapping, mounted under both `/api/hunts/{id}` and `/api/blueprints/{id}` (written here
+for blueprints; someone else's plan, or one of the other kind, is a 404). Hunts also have the entry, session and
+lift/add endpoints further down.
 
 ```
 # Author the content (each call replaces the whole document and is validated; errors name the path)
@@ -59,17 +63,23 @@ PUT  /api/blueprints/{id}/items                      [ {id, name, description?, 
 PUT  /api/blueprints/{id}/rules                      { stateDefaults?, interactions }
 POST /api/blueprints/{id}/connections                { fromSceneId, toSceneId, enforced, unlockWhen? }   unlockWhen is a rules condition and needs enforced
 PUT  /api/blueprints/{id}/connections/{connectionId} { enforced, unlockWhen? }          replaces both settings; no unlockWhen removes the condition
-GET  /api/blueprints/{id}/validation                 { issues: [ {severity, code, subject?, parameters?} ] }   unreachable scenes, locks that can never open, unknown items
+GET  /api/blueprints/{id}/validation                 { issues: [ {severity, code, subject?, parameters?} ] }   unreachable scenes, locks that can never open, unknown items; for a hunt also the to-do list: `hunt.field.missing` (an empty image, a code word with no answer) and `hunt.start.no-role-picker`
+PUT  /api/blueprints/{id}/entry-exit                 { entrySceneId?, exitSceneId? }   blueprints only: hints for where to connect an added fragment
 
-# Make a hunt, print its cards, start a game
-POST /api/hunts                                      { blueprintId, name? }     -> one card (token) per scene, plus `slots` and `issues`
-POST /api/hunts/{id}/entry-points                    brings the cards up to date after the plan changed
-PUT  /api/hunts/{id}/slots/{slot}                    { mediaId }  this hunt's photo of a picture slot: a private image of the signed-in owner (DELETE removes it)
-POST /api/hunts/{id}/sessions                        -> { id, joinCode }         (GET lists them)
+# Hunts: make one, reuse fragments, print the cards, start a game
+POST /api/hunts                                      { title, description?, language?, blueprintId? }   blank, or a copy of one of your blueprints; one card (token) per scene
+POST /api/hunts/{id}/lift                            { sceneIds, title, description? } -> { blueprint, leftOut }   scenes + what they need become a blueprint; private images are cleared; `leftOut` lists the rules and conditions that reached outside the selection
+POST /api/hunts/{id}/blueprints                      { blueprintId } -> { hunt, scenes, entrySceneId, exitSceneId }   adds a copy; scenes arrive unconnected
+POST /api/hunts/{id}/entry-points                    brings the scene cards up to date (tokens never change)
+POST /api/hunts/{id}/start-token/regenerate          replaces the secret in the "new session" code (printed cards of scenes are unaffected)
+PUT  /api/hunts/{id}/settings                        { maxActiveSessions }  1 to 50, default 5
+POST /api/hunts/{id}/sessions                        the author's own test run: -> { id, joinCode }  (GET lists them); not blocked by the to-do list or the cap
 POST /api/sessions/{id}/end
 
 # A kid's phone
-POST /api/play/join                                  { joinCode }  -> { deviceToken, view }
+POST /api/play/start                                 { token }  the hunt's "new session" code (`?s=`): creates a game and lands in the start scene -> { deviceToken, view }. Refused while the hunt has to-do items (play.start.incomplete) or has too many games running (play.start.limit); rate limited like join
+POST /api/play/start/match                           { token }  -> { sameHunt }  needs the device token; asks whether the code is for the hunt this phone is playing, so the player can offer "continue" (only then)
+POST /api/play/join                                  { joinCode }  -> { deviceToken, view }  (`?j=`) also lands in the start scene
 GET  /api/play/session                               the view; send If-None-Match to poll cheaply (304)
 POST /api/play/open                                  { token }                  scan a card, or type its short code (ABCD-EFGH)
 POST /api/play/puzzles/{blockId}/attempt             { input }
@@ -80,7 +90,14 @@ PUT  /api/play/character                             { characterId }
 ```
 
 Each card has a `token` (goes into the QR) and a short `code` (printed next to it, for when scanning fails). The code is
-unique within a hunt and only works for a phone that has joined a game on that hunt.
+unique within a hunt and only works for a phone that is in a game on that hunt. Scene cards (`?c=`) are for moving between
+scenes during a game; a phone with no game is told to scan the start or join code first.
+
+A hunt has two QR codes: **new session** (`<player>/?s=<start token>`, printed once as the start card) and **join**
+(`<player>/?j=<join code>`, shown on screen for a running game). Both land the phone in the start scene; with several
+roles the start scene holds a `character-picker` block. A phone that already has a game and scans the start code of the
+same hunt is asked whether to continue or start a new one. A game nobody touches for `Play:IdleHours` (default 12) ends by
+itself.
 
 ### Printables
 
@@ -91,6 +108,7 @@ are built from the plan and the hunt in the editor, so nothing extra is stored:
 | Page | What |
 |---|---|
 | `print/test` | QR codes in three sizes and a 5 cm ruler: check your printer and phone first |
+| `print/start` | the start card: an A6 card with the hunt's "new session" QR |
 | `print/cards` | one QR card per scene, with the typed code |
 | `print/fragments/<sceneId>` | one scene's QR cut into 4, 6 or 9 pieces, plus a page for you with the assembled code and a piece map |
 | `print/companions` | sheets for the children: a cutting manual for every `wire-cut` puzzle, and a Morse chart |
@@ -163,13 +181,15 @@ the application is the claim: a signed-in request carries the user's GUID as the
 A separate bounded context that owns every uploaded file; other contexts store only the asset's GUID. Design:
 `docs/design.md` 4.2. In WheeHunts an image is a block on a Scene, not a field of it: the `image` and `hint-card`
 blocks and the `image` setup block take an `image` that is a **`MediaReference`**: `{kind: "asset", mediaId}`,
-`{kind: "url", url}`, `{kind: "sprite", sheet, columns, rows, index}` or `{kind: "slot", slot}` (the Hunt supplies the
-photo; not served yet). A Blueprint is
+`{kind: "url", url}`, `{kind: "sprite", sheet, columns, rows, index}` or `{kind: "none"}` (still to do: the hunt's to-do
+list names it, and a blueprint may keep it empty). A Blueprint is
 shareable, so its blocks may only use **public** images (upload with `visibility=public`; anyone may use a public image,
-whoever uploaded it, so a copy keeps the original's images). Private images are for Hunts: they are served only to the
-owner or through a signed, short-lived address, which the play endpoints add to the player view in
-`WheeHunts.Api/Attachments` (never the id). Not built yet: the editor upload UI and preview, images on Recipes,
-Materials and the author profile, and Hunt photos (the first private images).
+whoever uploaded it, so a copy keeps the original's images). A Hunt may use public images and its owner's own **private**
+ones (the editor uploads private for a hunt and public for a blueprint); lifting scenes into a blueprint clears the private
+ones. Private images are served only to the owner or through a signed, short-lived address, which the play endpoints add to
+the player view in `WheeHunts.Api/Attachments` (never the id). Another author's private image and a missing one give the
+same `blueprint.media.unavailable`, so ids cannot be probed. Not built yet: images on Recipes, Materials and the author
+profile.
 
 | Endpoint | Who | Notes |
 |---|---|---|

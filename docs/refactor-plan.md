@@ -112,6 +112,16 @@ departed from this plan) so the user can review and commit. Do not start the nex
 
 ## Milestones (each ends with `dotnet build` at 0 warnings and its tests green)
 
+**Status (2026-12-12): milestones 1 to 7 are built; 8 is next.** Departures from the text below:
+- Milestone 4 reset the WheeHunts migrations to a single `Initial` instead of adding `HuntFirst` (nothing was released).
+- Milestone 5 was split in two (5a: hunt-first editing, routes, to-do panel; 5b: lift, add, start card). The lift picks
+  scenes from a checklist, not by selecting them on the graph. `startLink` and `joinLink` live in `playerUrl.ts`, not
+  `print/derive.ts`. The start card has only the QR (the start token has no typed fallback).
+- Milestone 6 added `POST /api/play/start/match` (device token needed, yes/no only): a phone that scans the start code of the
+  hunt it is already playing is asked whether to continue or start anew; any other start code starts a new game.
+- The editor and player were type-checked and built, and Storybook built, but not exercised end to end on a phone
+  (the manual check under Verification is still to do).
+
 1. **Domain unification**: `Plan`/`Hunt`/`Blueprint`, kind-aware media rule, "empty" reference, `Missing()` per block type,
    `PlanValidator`. Remove slots. Domain tests adapted; new tests for incomplete saves and validator output.
 2. **Fragments**: `Lift` and `AddFragment` with id remapping, left-out report, private image stripping, lineage. Tests:
@@ -125,7 +135,7 @@ departed from this plan) so the user can review and commit. Do not start the nex
 5. **Editor**: hunt-first editing, to-do panel, lift, add, QR section, print start card. Storybook stories for the new
    components (`ui-review` afterwards).
 6. **Player**: `?s=` flow, one-scan landing, role picker as block.
-7. **Docs**: `docs/design.md` was already updated for the whole plan on 2026-12-09 (section 7a); here update `README.md`
+7. **Docs** (done): `docs/design.md` was already updated for the whole plan on 2026-12-09 (section 7a); here update `README.md`
    endpoints and CLAUDE.md (images rule, validators) to match the code, and fix design.md where the build departed from it.
 8. **Recipes as Blueprints** (later, after the editor and player work; see design.md 7.2): recipes become built-in,
    read-only one-scene Blueprints seeded from the catalogue files, and the Blueprint gains recipe metadata (age range,
