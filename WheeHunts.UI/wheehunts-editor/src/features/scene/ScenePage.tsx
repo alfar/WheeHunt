@@ -1,7 +1,7 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useApi } from '../../api/ApiContext'
 import { ApiError } from '../../api/ApiError'
-import type { Plan, PlanKind, Scene } from '../../api/types'
+import type { LeftOut, MergeResult, Plan, PlanKind, Scene } from '../../api/types'
 import { ConfirmButton, ErrorBanner, Loading, SaveBar } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
 import { useAutosave } from '../../hooks/useAutosave'
@@ -11,6 +11,7 @@ import { PlanKindProvider } from '../plans/PlanKindContext'
 import { planPath, usePlan } from '../plans/usePlan'
 import { flagNames } from '../rules/conditions'
 import { planRefs } from '../rules/refs'
+import { MergeBlueprint } from './MergeBlueprint'
 import { SceneEditor, toDraft, type SceneDraft } from './SceneEditor'
 
 /** Both block lists report errors as `$[n]`, so say which list a failed save was about. */
@@ -36,22 +37,41 @@ interface PageProps {
 export function ScenePage({ kind, planId, sceneId, blockId }: PageProps) {
   const t = useT()
   const loaded = usePlan(kind, planId, `${planId}/${sceneId}`)
+  // A merge changes the scene on the server; the plan it returns replaces what was loaded, and the form starts over from it.
+  const [mergedState, setMerged] = useState<{ sceneId: string; plan: Plan; leftOut: LeftOut[]; count: number } | null>(null)
+  // Only for the scene it happened in; another scene is loaded as usual.
+  const merged = mergedState && mergedState.sceneId === sceneId && mergedState.plan.id === planId ? mergedState : null
 
   if (loaded.state === 'loading') return <Loading />
   if (loaded.state === 'error') return <ErrorBanner error={loaded.error} title={t('common.loadFailed')} onRetry={loaded.reload} />
 
-  const scene = loaded.data.scenes.find((s) => s.id === sceneId)
+  const plan = merged ? merged.plan : loaded.data
+  const scene = plan.scenes.find((s) => s.id === sceneId)
   if (!scene) return <p className="text-slate-600">404</p>
 
   return (
     <PlanKindProvider kind={kind}>
-      <Link to={planPath(loaded.data)} className="text-sm text-teal-700 hover:underline">← {loaded.data.title}</Link>
-      <SceneForm key={scene.id} scene={scene} plan={loaded.data} focusBlockId={blockId ?? null} />
+      <Link to={planPath(plan)} className="text-sm text-teal-700 hover:underline">← {plan.title}</Link>
+      <SceneForm
+        key={`${scene.id}:${merged?.count ?? 0}`}
+        scene={scene}
+        plan={plan}
+        focusBlockId={blockId ?? null}
+        merged={merged?.leftOut ?? null}
+        onMerged={(result) => { setMerged((m) => ({ sceneId, plan: result.plan, leftOut: result.leftOut, count: (m?.count ?? 0) + 1 })); loaded.reload() }}
+      />
     </PlanKindProvider>
   )
 }
 
-function SceneForm({ scene, plan, focusBlockId }: { scene: Scene; plan: Plan; focusBlockId: string | null }) {
+function SceneForm({ scene, plan, focusBlockId, merged, onMerged }: {
+  scene: Scene
+  plan: Plan
+  focusBlockId: string | null
+  /** What the last merge left out (null: nothing merged yet). Kept by the page, because the form starts over after a merge. */
+  merged: LeftOut[] | null
+  onMerged: (result: MergeResult) => void
+}) {
   const api = useApi()
   const t = useT()
   const remove = useAction()
@@ -87,6 +107,8 @@ function SceneForm({ scene, plan, focusBlockId }: { scene: Scene; plan: Plan; fo
       </div>
 
       <SceneEditor draft={value} onChange={update} error={error} refs={refs} flags={flags} focusBlockId={focusBlockId} />
+
+      <MergeBlueprint plan={plan} sceneId={scene.id} beforeMerge={saveNow} leftOut={merged} onMerged={onMerged} />
 
       <div className="border-t border-slate-200 pt-4">
         {remove.error && <ErrorBanner error={remove.error} />}

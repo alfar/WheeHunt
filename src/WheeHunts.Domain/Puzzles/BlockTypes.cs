@@ -198,7 +198,7 @@ internal sealed class TextBlock : IBlockType
     public void ValidateConfig(JsonElement config, string path)
     {
         var o = Obj.Of(config, path);
-        ConfigChecks.Text(o, "text", 4000);
+        ConfigChecks.DraftText(o, "text", 4000); // may be empty while the plan is unfinished; see Missing
         if (o.OptionalString("style") is { } style && !Styles.Contains(style))
         {
             throw new RuleParseException("rules.invalid-value", $"{path}.style", $"Use one of: {string.Join(", ", Styles)}.");
@@ -206,6 +206,9 @@ internal sealed class TextBlock : IBlockType
 
         o.Finish();
     }
+
+    public IReadOnlyList<string> Missing(JsonElement config) =>
+        config.GetProperty("text").GetString()!.Length == 0 ? ["text"] : [];
 
     public JsonObject View(JsonElement config, BlockStatus status) => new()
     {
@@ -233,13 +236,18 @@ internal sealed class ImageBlock : IBlockType
     {
         var o = Obj.Of(config, path);
         MediaReference.Validate(o, "image");
-        ConfigChecks.Text(o, "alt", 300);
+        ConfigChecks.DraftText(o, "alt", 300); // may be empty while the plan is unfinished; see Missing
         ConfigChecks.OptionalText(o, "caption", 500);
         o.Finish();
     }
 
-    public IReadOnlyList<string> Missing(JsonElement config) =>
-        MediaReference.IsEmpty(config.GetProperty("image")) ? ["image"] : [];
+    public IReadOnlyList<string> Missing(JsonElement config)
+    {
+        var missing = new List<string>();
+        if (MediaReference.IsEmpty(config.GetProperty("image"))) missing.Add("image");
+        if (config.GetProperty("alt").GetString()!.Length == 0) missing.Add("alt");
+        return missing;
+    }
 
     public JsonObject View(JsonElement config, BlockStatus status)
     {

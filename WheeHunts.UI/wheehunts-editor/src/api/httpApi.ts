@@ -1,5 +1,5 @@
 import { ApiError } from './ApiError'
-import type { AddedBlueprint, Api, Blueprint, LiftResult, Connection, CurrentUser, Hunt, Plan, PlanRef, Scene, Session, UploadedImage, ValidationIssue } from './types'
+import type { AddedBlueprint, Api, Blueprint, LiftResult, MergeResult, Connection, CurrentUser, Hunt, Plan, PlanRef, Scene, Session, UploadedImage, ValidationIssue } from './types'
 
 export interface HttpApiOptions {
   /** Sent as Accept-Language so server messages come back in the UI language. */
@@ -56,9 +56,17 @@ export function createHttpApi({ getLanguage, onUnauthorized, baseUrl = '' }: Htt
     register: (email, displayName, password) => request('POST', '/api/auth/register', { email, displayName, password }, true),
     logout: () => request('POST', '/api/auth/logout'),
 
-    listBlueprints: () => request('GET', '/api/blueprints'),
+    listBlueprints: (filter) => {
+      const query = new URLSearchParams()
+      if (filter?.scope) query.set('scope', filter.scope)
+      if (filter?.language) query.set('language', filter.language)
+      const text = query.toString()
+      return request('GET', `/api/blueprints${text ? `?${text}` : ''}`)
+    },
     listMaterials: () => request('GET', '/api/catalogue/materials'),
     createBlueprint: (input) => request<Blueprint>('POST', '/api/blueprints', input),
+    setVisibility: (blueprintId, isPublic) => request<Blueprint>('PUT', `/api/blueprints/${blueprintId}/visibility`, { isPublic }),
+    setDetails: (blueprintId, details) => request<Blueprint>('PUT', `/api/blueprints/${blueprintId}/details`, details),
     listHunts: () => request('GET', '/api/hunts'),
     createHunt: (input) => request<Hunt>('POST', '/api/hunts', input),
     getHunt: (id) => request<Hunt>('GET', at(hunt(id))),
@@ -84,6 +92,7 @@ export function createHttpApi({ getLanguage, onUnauthorized, baseUrl = '' }: Htt
 
     liftScenes: (huntId, input) => request<LiftResult>('POST', `${at(hunt(huntId))}/lift`, input),
     addBlueprint: (huntId, blueprintId) => request<AddedBlueprint>('POST', `${at(hunt(huntId))}/blueprints`, { blueprintId }),
+    mergeScene: (plan, sceneId, source) => request<MergeResult>('POST', `${at(plan)}/scenes/${sceneId}/merge`, source),
 
     uploadImage: (file, visibility) => {
       const form = new FormData()

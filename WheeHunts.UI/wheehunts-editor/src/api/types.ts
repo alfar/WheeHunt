@@ -40,9 +40,12 @@ export interface UploadedImage {
   display: string
 }
 
-export type SetupSection = 'setup' | 'runbook' | 'reset'
+export type SetupSection = 'setup' | 'runbook' | 'reset' | 'handout'
 
-/** Content for the parent only, never shown to players: a step of the setup manual, run book or reset list. */
+/**
+ * Content for the parent only, never shown to players on a phone: a step of the setup manual, run book or reset list, or
+ * (`handout`) a sheet to print and hand to the children.
+ */
 export interface SetupBlock {
   id: string
   section: SetupSection
@@ -88,15 +91,32 @@ export interface ValidationIssue {
   parameters?: Record<string, string> | null
 }
 
-/** What a built-in recipe says about itself: who it suits, what it takes and what it gives the hunt. Materials are catalogue ids. */
-export interface RecipeInfo {
+/** A material or tool a blueprint needs, by its catalogue id. `kind` comes from the catalogue. */
+export interface MaterialRequirement {
+  id: string
+  kind: 'material' | 'tool'
+  quantity: number
+  optional: boolean
+}
+
+/** What a blueprint says about itself for someone choosing one: who it suits, what it takes and what it needs. All optional. */
+export interface BlueprintDetails {
   ageMin: number | null
   ageMax: number | null
-  prepMinutes: number
-  materials: { id: string; quantity: number; optional: boolean }[]
-  tools: string[]
-  yields: string
+  prepMinutes: number | null
   reusable: boolean
+  yields: string | null
+  materials: MaterialRequirement[]
+}
+
+/** What the author says in the details form (the kind of each material is looked up from the catalogue by the server). */
+export interface DetailsInput {
+  ageMin: number | null
+  ageMax: number | null
+  prepMinutes: number | null
+  reusable: boolean
+  yields: string | null
+  materials: { id: string; quantity: number; optional: boolean }[]
 }
 
 /** A material or tool from the catalogue, named in the request language. */
@@ -113,12 +133,18 @@ export interface BlueprintSummary {
   language: string | null
   sceneCount: number
   updatedAt: string
-  /** Every author can add it (the built-in recipes). Only its owner can change it. */
+  /** Every author can read, add and merge it. Only its owner can change it. */
   isPublic?: boolean
-  /** False for someone else's public blueprint: it can be added, not edited or opened. */
+  /** False for someone else's public blueprint: it can be added and merged, not edited. */
   mine?: boolean
-  /** Set when the blueprint is a physical recipe. */
-  recipe?: RecipeInfo | null
+  /** Set when the owner said something about it (age, preparation, materials). */
+  details?: BlueprintDetails | null
+}
+
+/** Which blueprints to list: the author's own, the public ones (also the author's), or both; optionally only one language. */
+export interface BlueprintFilter {
+  scope?: 'mine' | 'public'
+  language?: string
 }
 
 /** A role a player can take. `attributes` are for rules; the editor keeps them as they are. */
@@ -196,7 +222,7 @@ export interface Blueprint extends PlanBase {
   exitSceneId: string | null
   isPublic?: boolean
   mine?: boolean
-  recipe?: RecipeInfo | null
+  details?: BlueprintDetails | null
 }
 
 /** What the author edits and plays: a plan plus the cards to print, the "new session" code and the game limit. */
@@ -231,6 +257,12 @@ export interface LeftOut {
 
 export interface LiftResult {
   blueprint: Blueprint
+  leftOut: LeftOut[]
+}
+
+/** A scene was merged into another: the plan as it is now, and what could not come along. */
+export interface MergeResult {
+  plan: Plan
   leftOut: LeftOut[]
 }
 
@@ -278,11 +310,15 @@ export interface Api {
   register(email: string, displayName: string, password: string): Promise<void>
   logout(): Promise<void>
 
-  /** The author's own blueprints and the public ones (the built-in recipes). */
-  listBlueprints(): Promise<BlueprintSummary[]>
-  /** The material and tool catalogue, to name what a recipe needs. */
+  /** The author's own blueprints and the public ones, optionally only the public ones or only one language. */
+  listBlueprints(filter?: BlueprintFilter): Promise<BlueprintSummary[]>
+  /** The material and tool catalogue, to name what a blueprint needs. */
   listMaterials(): Promise<Material[]>
   createBlueprint(input: PlanInput): Promise<Blueprint>
+  /** Publishes a blueprint (every author can then list, read, add and merge it) or makes it private again. Owner only. */
+  setVisibility(blueprintId: string, isPublic: boolean): Promise<Blueprint>
+  /** Replaces what a blueprint says about itself. Owner only. */
+  setDetails(blueprintId: string, details: DetailsInput): Promise<Blueprint>
   listHunts(): Promise<HuntSummary[]>
   /** Blank, or (with `blueprintId`) a copy of one of the author's blueprints. */
   createHunt(input: HuntInput): Promise<Hunt>
@@ -325,6 +361,11 @@ export interface Api {
   liftScenes(huntId: string, input: { sceneIds: string[]; title: string; description: string | null }): Promise<LiftResult>
   /** Adds a copy of a blueprint to the hunt. The scenes arrive unconnected; the same blueprint can be added again. */
   addBlueprint(huntId: string, blueprintId: string): Promise<AddedBlueprint>
+  /**
+   * Merges one scene of a blueprint (the author's own or a public one) into a scene of this plan: its blocks and setup blocks
+   * go at the end, and what it needs (items, roles, rules) is added. What reached outside that scene comes back as `leftOut`.
+   */
+  mergeScene(plan: PlanRef, sceneId: string, source: { blueprintId: string; sceneId: string }): Promise<MergeResult>
 
   /** Scenes get their card as they are made; this only repairs, and never changes a token. */
   syncEntryPoints(id: string): Promise<Hunt>

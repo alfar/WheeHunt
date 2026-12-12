@@ -118,6 +118,11 @@ departed from this plan) so the user can review and commit. Do not start the nex
   the account that runs the script (so no admin screen: the owner edits them in the normal blueprint editor). The recipe files,
   parser, `AddRecipeToScene` and the recipe endpoints are removed; materials stay. The editor shows recipes read-only in the
   add list (no open view for someone else's public blueprint yet).
+- Milestone 8 was then generalised (2026-12-12, migration `BlueprintDetails`): recipes are no longer a concept. Any author
+  publishes their own blueprint; `RecipeJson` became columns plus `blueprint_materials` (so lists can filter on them); the
+  list filters by language; one scene of a readable blueprint can be merged into a scene (`Plan.MergeIntoScene`); setup
+  blocks got a `handout` section for the sheets the children hold. `db/recipe-blueprints.sql` is kept and loads the new shape.
+  Not built: the publisher's name, moderation, a gallery (design.md section 9).
 - Milestone 4 reset the WheeHunts migrations to a single `Initial` instead of adding `HuntFirst` (nothing was released).
 - Milestone 5 was split in two (5a: hunt-first editing, routes, to-do panel; 5b: lift, add, start card). The lift picks
   scenes from a checklist, not by selecting them on the graph. `startLink` and `joinLink` live in `playerUrl.ts`, not

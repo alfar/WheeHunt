@@ -67,20 +67,40 @@ export function sampleBlueprint(): Blueprint {
   }
 }
 
-/** A built-in recipe: a public blueprint of one physical scene that belongs to someone else, so it can be added but not changed. */
-export function sampleRecipe(): Blueprint {
+/**
+ * A blueprint someone else published: it is listed for every author, who can add it and merge its scene but not change it.
+ * It is one physical scene with instructions and a handout, and says what it needs.
+ */
+export function samplePublicBlueprint(language: string | null = 'da'): Blueprint {
   const scene: Scene = {
-    id: id(), title: 'Padlocked box', description: null, medium: 'Physical', place: null, blocks: [],
-    setupBlocks: [{ id: 'build', section: 'setup', type: 'text', config: { text: 'Put the next clue in the box and set the lock.' } }],
+    id: id(), title: 'Padlocked box', description: null, medium: 'Physical', place: null,
+    blocks: [{ id: 'box-code', type: 'code-word', config: { prompt: 'What is the code?', answer: '123' } }],
+    setupBlocks: [
+      { id: 'build', section: 'setup', type: 'text', config: { text: 'Put the next clue in the box and set the lock.' } },
+      { id: 'sheet', section: 'handout', type: 'text', config: { text: 'The code is hidden in the poem.' } },
+    ],
   }
   return {
-    id: id(), kind: 'blueprint', title: 'Padlocked box', description: 'A box with a combination lock. The code from an earlier step opens it.', language: null, // the real ones come once per language
+    id: id(), kind: 'blueprint', title: 'Padlocked box', description: 'A box with a combination lock. The code from an earlier step opens it.', language,
     startSceneId: scene.id, scenes: [scene], connections: [], characters: [], items: [], rules: {}, entrySceneId: scene.id, exitSceneId: scene.id,
     isPublic: true, mine: false,
-    recipe: { ageMin: 5, ageMax: 14, prepMinutes: 10, materials: [{ id: 'padlock-3-digit', quantity: 1, optional: false }, { id: 'paper', quantity: 1, optional: true }], tools: ['printer'], yields: 'code-word', reusable: true },
+    details: {
+      ageMin: 5, ageMax: 14, prepMinutes: 10, reusable: true, yields: 'code-word',
+      materials: [
+        { id: 'padlock-3-digit', kind: 'material', quantity: 1, optional: false },
+        { id: 'paper', kind: 'material', quantity: 1, optional: true },
+        { id: 'printer', kind: 'tool', quantity: 1, optional: false },
+      ],
+    },
     createdAt: now(), updatedAt: now(),
   }
 }
+
+const catalogue: { id: string; kind: 'material' | 'tool'; name: string }[] = [
+  { id: 'paper', kind: 'material', name: 'Paper' },
+  { id: 'padlock-3-digit', kind: 'material', name: 'Padlock, 3 digits' },
+  { id: 'printer', kind: 'tool', name: 'Printer' },
+]
 
 export function sampleHunt(): Hunt {
   const scenes = sampleScenes()
@@ -138,7 +158,7 @@ export function createMockApi(options: MockApiOptions = {}): Api {
   const { delay = 400, failBlocks = false } = options
   let user = options.user === undefined ? sampleUser : options.user
   const plans = new Map<string, Plan>(
-    [...(options.blueprints ?? [sampleBlueprint(), sampleRecipe()]), ...(options.hunts ?? [])].map((p) => [p.id, p]),
+    [...(options.blueprints ?? [sampleBlueprint(), samplePublicBlueprint()]), ...(options.hunts ?? [])].map((p) => [p.id, p]),
   )
   const sessions: Session[] = []
   const uploads = new Map<string, string>()
@@ -165,20 +185,46 @@ export function createMockApi(options: MockApiOptions = {}): Api {
     async register(email, displayName) { await wait(); user = { ...sampleUser, email, displayName } },
     async logout() { await wait(); user = null },
 
-    async listBlueprints() {
+    async listBlueprints(filter) {
       await wait()
-      return [...plans.values()].filter((p): p is Blueprint => p.kind === 'blueprint').map<BlueprintSummary>((b) => ({
-        id: b.id, title: b.title, description: b.description, language: b.language, sceneCount: b.scenes.length, updatedAt: b.updatedAt,
-        isPublic: b.isPublic ?? false, mine: b.mine ?? true, recipe: b.recipe ?? null,
-      }))
+      return [...plans.values()]
+        .filter((p): p is Blueprint => p.kind === 'blueprint')
+        // The server lists the author's own and the public ones; `scope` narrows that, `language` keeps one language.
+        .filter((b) => (b.mine ?? true) || b.isPublic)
+        .filter((b) => filter?.scope !== 'mine' || (b.mine ?? true))
+        .filter((b) => filter?.scope !== 'public' || b.isPublic)
+        .filter((b) => !filter?.language || b.language?.toLowerCase() === filter.language.toLowerCase())
+        .map<BlueprintSummary>((b) => ({
+          id: b.id, title: b.title, description: b.description, language: b.language, sceneCount: b.scenes.length, updatedAt: b.updatedAt,
+          isPublic: b.isPublic ?? false, mine: b.mine ?? true, details: b.details ?? null,
+        }))
     },
     async listMaterials() {
       await wait()
-      return [
-        { id: 'paper', kind: 'material', name: 'Paper' },
-        { id: 'padlock-3-digit', kind: 'material', name: 'Padlock, 3 digits' },
-        { id: 'printer', kind: 'tool', name: 'Printer' },
-      ]
+      return structuredClone(catalogue)
+    },
+    async setVisibility(bid, isPublic) {
+      await wait()
+      const b = plan({ kind: 'blueprint', id: bid }) as Blueprint
+      if (b.mine === false) throw notFound()
+      b.isPublic = isPublic
+      return touch(b) as Blueprint
+    },
+    async setDetails(bid, input) {
+      await wait()
+      const b = plan({ kind: 'blueprint', id: bid }) as Blueprint
+      if (b.mine === false) throw notFound()
+      const unknown = input.materials.find((m) => !catalogue.some((c) => c.id === m.id))
+      if (unknown) throw new ApiError(400, 'blueprint.details.material.unknown', `The material '${unknown.id}' is not in the catalogue.`, { id: unknown.id })
+      if (input.ageMin !== null && input.ageMax !== null && input.ageMin > input.ageMax) {
+        throw new ApiError(400, 'blueprint.details.age.invalid', 'An age must be between 0 and 120, and the youngest cannot be older than the oldest.', { max: 120 })
+      }
+      const empty = input.ageMin === null && input.ageMax === null && input.prepMinutes === null && !input.reusable && !input.yields && input.materials.length === 0
+      b.details = empty ? null : {
+        ...input,
+        materials: input.materials.map((m) => ({ ...m, kind: catalogue.find((c) => c.id === m.id)!.kind })),
+      }
+      return touch(b) as Blueprint
     },
     async createBlueprint(input) {
       await wait()
@@ -407,6 +453,31 @@ export function createMockApi(options: MockApiOptions = {}): Api {
         entrySceneId: b.entrySceneId ? map[b.entrySceneId] ?? null : null,
         exitSceneId: b.exitSceneId ? map[b.exitSceneId] ?? null : null,
       }
+    },
+    async mergeScene(ref, sid, source) {
+      await wait()
+      const target = scene(ref, sid)
+      const p = plan(ref)
+      const from = plan({ kind: 'blueprint', id: source.blueprintId }) as Blueprint
+      const taken = new Set(p.scenes.flatMap((s) => flatten(s.blocks)).map((b) => b.id))
+      const unique = (base: string, used: Set<string>) => {
+        let n = 1
+        let candidate = base
+        while (used.has(candidate)) candidate = `${base}-${++n}`
+        used.add(candidate)
+        return candidate
+      }
+      const piece = from.scenes.find((s) => s.id === source.sceneId) ?? (() => { throw new ApiError(400, 'scene.not-found', 'The scene does not exist in this blueprint.') })()
+      // Rough, like the lift: the blocks and setup blocks are appended with new ids, a rule that names another scene stays behind.
+      target.blocks.push(...structuredClone(piece.blocks).map((b) => ({ ...b, id: unique(b.id, taken) })))
+      const setupTaken = new Set(target.setupBlocks.map((b) => b.id))
+      target.setupBlocks.push(...structuredClone(piece.setupBlocks).map((b) => ({ ...b, id: unique(b.id, setupTaken) })))
+      p.items.push(...structuredClone(from.items).filter((i) => !p.items.some((x) => x.id === i.id)))
+      const others = from.scenes.filter((s) => s.id !== piece.id)
+      const outside = (rule: unknown) => others.some((s) => JSON.stringify(rule).includes(s.id))
+      const rules = from.rules.interactions ?? []
+      p.rules = { ...p.rules, interactions: [...(p.rules.interactions ?? []), ...structuredClone(rules.filter((r) => !outside(r)))] }
+      return { plan: touch(p), leftOut: rules.filter(outside).map((r) => ({ kind: 'rule', id: r.id, reason: 'outside' })) }
     },
     async listSessions(hid) { await wait(); return structuredClone(sessions.filter((s) => s.huntId === hid)) },
     async startSession(hid) {

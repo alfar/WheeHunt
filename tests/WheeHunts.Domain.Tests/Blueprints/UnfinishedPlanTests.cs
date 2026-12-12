@@ -49,6 +49,34 @@ public class UnfinishedPlanTests
         Assert.False(PlanValidator.IsUnfinished(blueprint));
     }
 
+    private const string EmptyTexts = """
+        [ { "id": "pic", "type": "image", "config": { "image": { "kind": "url", "url": "https://e.test/a.png" }, "alt": "" } },
+          { "id": "words", "type": "text", "config": { "text": "" } },
+          { "id": "card", "type": "hint-card", "config": { "text": "", "image": { "kind": "url", "url": "https://e.test/a.png" }, "imageAlt": "" } } ]
+        """;
+
+    [Fact]
+    public void A_blueprint_saves_empty_descriptions_and_texts_without_a_word()
+    {
+        var blueprint = Blueprint.Create(Owner, "Dele", null, "da", T0);
+        var scene = blueprint.AddScene("Hallen", null, SceneMedium.Virtual, null, T0);
+
+        blueprint.SetSceneBlocks(scene.Id, J(EmptyTexts), T0);
+
+        Assert.Empty(PlanValidator.Validate(blueprint));
+    }
+
+    [Fact]
+    public void A_hunt_saves_empty_descriptions_and_texts_and_lists_each_as_to_do()
+    {
+        var (hunt, _) = HuntWith(EmptyTexts);
+
+        var issues = PlanValidator.Validate(hunt).Where(i => i.Code == "hunt.field.missing").ToList();
+
+        Assert.Equal(["pic", "words", "card", "card"], issues.Select(i => i.Subject));
+        Assert.Equal(["alt", "text", "text", "imageAlt"], issues.Select(i => i.Parameters!["field"]));
+    }
+
     [Fact]
     public void Empty_fields_inside_containers_are_found_too_and_each_one_is_listed()
     {

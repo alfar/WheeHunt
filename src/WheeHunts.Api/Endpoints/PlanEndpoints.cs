@@ -298,7 +298,8 @@ internal static class PlanEndpoints
         where TPlan : Plan
     {
         var owner = user.GetAuthorId();
-        var plans = db.Set<TPlan>().Include(p => p.Scenes).Include(p => p.Connections);
+        // Split, because scenes, connections and (for a blueprint) materials are three collections: one query would multiply them.
+        var plans = db.Set<TPlan>().Include(p => p.Scenes).Include(p => p.Connections).AsSplitQuery();
         var withCards = typeof(TPlan) == typeof(Hunt) ? plans.Include(nameof(Hunt.EntryPoints)) : plans;
         return withCards.FirstOrDefaultAsync(p => p.Id == id && p.OwnerId == owner, ct);
     }

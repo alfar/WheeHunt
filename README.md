@@ -18,7 +18,7 @@ See [docs/design.md](docs/design.md) for the vision, the domain model and the de
 | `tests/Access.Domain.Tests` | xUnit unit tests for the Access domain (email, password policy, user). |
 | `tests/WheeHunts.Api.Tests` | xUnit API tests against a real PostgreSQL in a Testcontainers container (needs Docker). |
 | `catalogue` | The material and tool catalogue (JSON). Copied next to the API and validated at startup; an invalid file stops the host. See "Catalogue" below. |
-| `db` | SQL scripts to run by hand: `recipe-blueprints.sql` loads the built-in recipes as public blueprints. |
+| `db` | SQL scripts to run by hand: `recipe-blueprints.sql` loads the first recipes as public blueprints. |
 | `docs` | Design documents. |
 | `reference` | Your earlier hunts. Git-ignored: it contains personal data. |
 
@@ -131,23 +131,28 @@ GET /api/catalogue/materials          materials and tools, named in the request 
 - Text is `{ "da": "...", "en": "..." }`. Danish is the default and the fallback.
 - The path can be overridden with the `Catalogue:Path` setting; `CatalogueTests` validates the shipped files.
 
-### Recipes are public blueprints
+### Public blueprints (what used to be recipes)
 
-A recipe (a physical puzzle idea: age range, materials, tools, prep time, what it yields, and instructions for the parent)
-is an ordinary **blueprint** of one physical scene, marked public. Its instructions are the scene's setup blocks
-(`setup`, `runbook`, `reset`; they never reach players), its name and summary are the blueprint's title and description,
-and its metadata is the blueprint's `recipe` document (`GET /api/blueprints` returns it as `recipe`, with `isPublic` and
-`mine`). Each recipe is one blueprint per language, so the editor lists the ones in its own language.
+There is no separate "recipe" concept. A recipe is a **blueprint an author has published**; it can be physical or online,
+one scene or many, in any language. Its instructions for the parent are setup blocks (`setup`, `runbook`, `reset`) and
+printable sheets for the children are `handout` setup blocks (they never reach players).
 
-- Every author can list, read and add a public blueprint (`POST /api/hunts/{id}/blueprints`, or `blueprintId` when making a
-  hunt) as for their own, but only the owner can change or delete it; for anyone else it is a 404, like any other plan.
-- Nothing in the API makes a blueprint public (`plans."IsPublic"`). The built-in recipes are loaded by
-  `db/recipe-blueprints.sql`, generated once from the old catalogue files:
-  `psql -d wheehunts -v owner=<your user id> -f db/recipe-blueprints.sql`. The owner (your account) edits them in the normal
-  blueprint editor. The script is safe to run again: it leaves existing rows alone, so to reload one, delete its row from
-  `plans` first. `RecipeBlueprintApiTests` runs the script itself.
-- To add a recipe, add rows the same way (or make a blueprint in the editor and set `"IsPublic"` and `"RecipeJson"` in the
-  database). Materials a recipe needs are catalogue ids; nothing checks them at load.
+```
+GET  /api/blueprints?scope=mine|public&language=da   own, published by others, or both; language is optional
+PUT  /api/blueprints/{id}/visibility                 { isPublic } publish or hide your own blueprint
+PUT  /api/blueprints/{id}/details                    age range, prep minutes, reusable, yields, materials and tools
+POST /api/hunts/{id}/scenes/{sceneId}/merge          { blueprintId, sceneId } append one scene of a readable blueprint
+POST /api/blueprints/{id}/scenes/{sceneId}/merge     to the end of this scene's lists; returns the plan and what was left out
+```
+
+- Every author can list, read, add and merge a public blueprint (`POST /api/hunts/{id}/blueprints`, or `blueprintId` when
+  making a hunt) as for their own, but only the owner can change, publish or delete it; for anyone else it is a 404.
+- Details are columns on `plans` (`AgeMin`, `AgeMax`, `PrepMinutes`, `Reusable`, `Yields`) and rows in `blueprint_materials`
+  (catalogue id, kind material or tool, quantity, optional), so a list can be filtered on them.
+- `db/recipe-blueprints.sql` loads the ten first recipes as public blueprints, so they are not lost:
+  `psql -d wheehunts -v owner=<id of the recipes account> -f db/recipe-blueprints.sql`. It is safe to run again: it leaves
+  existing rows alone, so to reload one, delete its row from `plans` first. `PublicBlueprintApiTests` runs the script itself.
+- Not built: who published a blueprint is not shown, and there is no moderation or gallery yet (design.md section 9).
 
 ## Localisation
 

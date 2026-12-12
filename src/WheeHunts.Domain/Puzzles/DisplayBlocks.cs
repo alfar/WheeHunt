@@ -18,11 +18,11 @@ internal sealed class HintCard : IBlockType
     {
         var o = Obj.Of(config, path);
         ConfigChecks.OptionalText(o, "title", 100);
-        ConfigChecks.Text(o, "text", 2000);
+        ConfigChecks.DraftText(o, "text", 2000); // may be empty while the plan is unfinished; see Missing
         if (o.Has("image"))
         {
             MediaReference.Validate(o, "image");
-            ConfigChecks.Text(o, "imageAlt", 300); // required with an image, for screen readers
+            ConfigChecks.DraftText(o, "imageAlt", 300); // needed with an image, for screen readers; see Missing
         }
         else if (o.Has("imageAlt"))
         {
@@ -32,8 +32,18 @@ internal sealed class HintCard : IBlockType
         o.Finish();
     }
 
-    public IReadOnlyList<string> Missing(JsonElement config) =>
-        config.TryGetProperty("image", out var image) && MediaReference.IsEmpty(image) ? ["image"] : [];
+    public IReadOnlyList<string> Missing(JsonElement config)
+    {
+        var missing = new List<string>();
+        if (config.GetProperty("text").GetString()!.Length == 0) missing.Add("text");
+        if (config.TryGetProperty("image", out var image))
+        {
+            if (MediaReference.IsEmpty(image)) missing.Add("image");
+            if (config.GetProperty("imageAlt").GetString()!.Length == 0) missing.Add("imageAlt");
+        }
+
+        return missing;
+    }
 
     public JsonObject View(JsonElement config, BlockStatus status) => new()
     {

@@ -148,17 +148,43 @@ export const AddBlueprintToHunt: Story = {
   },
 }
 
-/** A built-in recipe is listed with what it suits and needs, and adding it gives a physical scene to connect. */
-export const AddRecipeToHunt: Story = {
+/** A blueprint published by someone else is listed with what it suits and needs, and adding it gives a physical scene to connect. */
+export const AddPublishedBlueprintToHunt: Story = {
   parameters: { mockApi: { delay: 0 } },
   render: () => <WithBlueprint>{(plan) => <HuntLoader blueprintId={plan.id} />}</WithBlueprint>,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const recipes = within(await canvas.findByRole('region', { name: /opskrifter|recipes/i }))
+    const recipes = within(await canvas.findByRole('region', { name: /udgivet af andre|published by others/i }))
     await expect(recipes.getByText(/padlock, 3 digits|padlock/i)).toBeInTheDocument() // what it needs, by name
     await userEvent.click(recipes.getByRole('button', { name: /^(tilføj|add)$/i }))
     await expect(await canvas.findByText(/er endnu ikke forbundet|not connected to the rest yet/i)).toBeInTheDocument()
     await expect(await canvas.findByText(/planen begynder i padlocked box|the blueprint begins at padlocked box/i)).toBeInTheDocument()
+  },
+}
+
+/** An author publishes their blueprint: after the question, the page says it is public and offers to take it back. */
+export const PublishBlueprint: Story = {
+  parameters: { mockApi: { delay: 0 } },
+  render: () => <WithBlueprint>{(plan) => <PlanPage kind="blueprint" planId={plan.id} />}</WithBlueprint>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    window.confirm = () => true
+    await userEvent.click(await canvas.findByRole('button', { name: /^(gør offentlig|make public)$/i }))
+    await expect(await canvas.findByRole('button', { name: /^(gør privat|make private)$/i })).toBeInTheDocument()
+  },
+}
+
+/** One scene of a published blueprint is merged into the scene being edited; the new blocks land at the end. */
+export const MergeBlueprintIntoScene: Story = {
+  parameters: { mockApi: { delay: 0 } },
+  render: () => <WithBlueprint>{(plan) => <ScenePage kind="blueprint" planId={plan.id} sceneId={plan.scenes[0].id} />}</WithBlueprint>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const merge = within(await canvas.findByRole('region', { name: /flet en plan ind i scenen|merge a blueprint into this scene/i }))
+    await userEvent.selectOptions(await merge.findByLabelText(/^(plan|blueprint)$/i), 'Padlocked box')
+    await userEvent.selectOptions(await merge.findByLabelText(/^(scene i planen|scene of the blueprint)$/i), 'Padlocked box')
+    await userEvent.click(merge.getByRole('button', { name: /^(flet ind|merge in)$/i }))
+    await expect(await canvas.findByText(/flettet ind|merged\. the new content/i)).toBeInTheDocument()
   },
 }
 

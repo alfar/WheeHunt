@@ -129,7 +129,7 @@ public static class BlueprintEndpoints
     internal static async Task<Blueprint?> LoadReadable(WheeHuntsDbContext db, Guid id, ClaimsPrincipal user, CancellationToken ct)
     {
         var owner = user.GetAuthorId();
-        return await db.Blueprints.Include(b => b.Scenes).Include(b => b.Connections)
+        return await db.Blueprints.Include(b => b.Scenes).Include(b => b.Connections).AsSplitQuery()
             .FirstOrDefaultAsync(b => b.Id == id && (b.OwnerId == owner || b.IsPublic), ct);
     }
 

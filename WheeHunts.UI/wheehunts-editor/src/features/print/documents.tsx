@@ -240,7 +240,7 @@ export function SetupDocument({ data }: { data: PrintData }) {
   const untitled = t('print.sceneUntitled')
   const scenes = gameOrder(data.hunt)
   const companions = companionsOf(data.hunt, scenes)
-  const hasCompanions = companions.morse || companions.wireCuts.length > 0
+  const hasCompanions = companions.morse || companions.wireCuts.length > 0 || companions.handouts.length > 0
   const building = scenes.filter((s) => blocksOf(s, 'setup').length > 0)
 
   return (
@@ -391,7 +391,7 @@ export function ResetDocument({ data }: { data: PrintData }) {
 export function CompanionsDocument({ data }: { data: PrintData }) {
   const t = useT()
   const untitled = t('print.sceneUntitled')
-  const { wireCuts, morse } = companionsOf(data.hunt, gameOrder(data.hunt))
+  const { wireCuts, morse, handouts } = companionsOf(data.hunt, gameOrder(data.hunt))
   const manuals = wireCuts.flatMap(({ scene, block }) => {
     const rules = wireManual(block, t)
     return rules ? [{ scene, block, rules }] : []
@@ -400,7 +400,7 @@ export function CompanionsDocument({ data }: { data: PrintData }) {
   return (
     <Paper huntId={data.hunt.id} backTo={`/hunts/${data.hunt.id}/print`}>
       <h1 className="text-2xl font-bold">{t('print.companions.title', { name: data.hunt.title })}</h1>
-      {manuals.length === 0 && !morse && <p className="mt-4">{t('print.companions.none')}</p>}
+      {manuals.length === 0 && !morse && handouts.length === 0 && <p className="mt-4">{t('print.companions.none')}</p>}
 
       {manuals.map(({ scene, block, rules }) => (
         <section key={`${scene.id}/${block.id}`} className="mt-6 break-inside-avoid border border-dashed border-slate-500 p-[6mm]">
@@ -420,6 +420,17 @@ export function CompanionsDocument({ data }: { data: PrintData }) {
           </dl>
         </section>
       )}
+
+      {/* Sheets the author made: the handout blocks of a scene, one sheet per scene, in game order. */}
+      {handouts.map(({ scene, blocks }) => (
+        <section key={scene.id} className="mt-6 break-before-page">
+          <h2 className="text-lg font-semibold">{t('print.companions.handout')}</h2>
+          <p className="text-xs text-slate-500 print:hidden">{t('print.companions.handoutFor', { scene: sceneTitle(scene, untitled) })}</p>
+          <div className="mt-3 flex flex-col gap-3">
+            {blocks.map((block) => <SetupBlockView key={block.id} block={block} />)}
+          </div>
+        </section>
+      ))}
     </Paper>
   )
 }

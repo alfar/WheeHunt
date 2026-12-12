@@ -13,6 +13,7 @@ import { ValidationList } from '../flow/ValidationList'
 import { flagNames } from '../rules/conditions'
 import { planRefs, type PlanRefs } from '../rules/refs'
 import { RulesEditor } from '../rules/RulesEditor'
+import { BlueprintSettings } from './BlueprintSettings'
 import { HuntFragmentSections } from './HuntFragments'
 import { HuntPlaySections } from './HuntSections'
 import { PlanKindProvider } from './PlanKindContext'
@@ -72,6 +73,7 @@ function PlanBody({ plan, onChanged }: { plan: Plan; onChanged: () => void }) {
         refs={planRefs({ scenes: plan.scenes, items: definitions.items, characters: definitions.characters })}
       />
       {plan.kind === 'blueprint' && checks}
+      {plan.kind === 'blueprint' && plan.mine !== false && <BlueprintSettings blueprint={plan} onChanged={onChanged} />}
       {plan.kind === 'hunt' && <HuntFragmentSections hunt={plan} onChanged={onChanged} />}
       {plan.kind === 'hunt' && <HuntPlaySections hunt={plan} onChanged={onChanged} />}
       <DeletePlan plan={plan} />

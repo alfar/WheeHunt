@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useApi } from '../../api/ApiContext'
-import type { AddedBlueprint, BlueprintSummary, Hunt, LeftOut, LiftResult, RecipeInfo } from '../../api/types'
-import { Button, Card, ErrorBanner, Loading, SectionTitle, TextInput } from '../../components/ui'
+import type { AddedBlueprint, BlueprintSummary, Hunt, LeftOut, LiftResult } from '../../api/types'
+import { Button, Card, ErrorBanner, Loading, SectionTitle, Select, TextInput } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
 import { useLoad } from '../../hooks/useLoad'
 import { useI18n, useT, type MessageKey } from '../../i18n/I18n'
 import { Link } from '../../router'
+import { detailsFacts } from './blueprintFacts'
 
 interface Props {
   hunt: Hunt
@@ -100,7 +101,14 @@ function AddBlueprintSection({ hunt, onChanged, version }: Props & { version: nu
   const api = useApi()
   const { t, locale } = useI18n()
   const action = useAction()
-  const blueprints = useLoad(() => api.listBlueprints(), `blueprints-${version}`)
+  // Blueprints in the editor's language first; the author can look in all of them.
+  const [language, setLanguage] = useState<string>(locale)
+  const mine = useLoad(() => api.listBlueprints({ scope: 'mine' }), `blueprints-${version}`)
+  const others = useLoad(
+    async () => (await api.listBlueprints({ scope: 'public', language: language || undefined })).filter((b) => b.mine === false),
+    `public-${version}-${language}`,
+  )
+  const blueprints = mine
   const [added, setAdded] = useState<{ blueprint: BlueprintSummary; result: AddedBlueprint } | null>(null)
 
   const add = async (blueprint: BlueprintSummary) => {
@@ -117,20 +125,18 @@ function AddBlueprintSection({ hunt, onChanged, version }: Props & { version: nu
         {blueprints.state === 'ready' && (
           blueprints.data.length === 0
             ? <p className="text-sm text-slate-600">{t('fragments.add.none')}</p>
-            : (
-              <>
-                <BlueprintGroup title={t('fragments.add.mine')} items={blueprints.data.filter((b) => b.mine !== false)} busy={action.busy} onAdd={add} />
-                <BlueprintGroup
-                  title={t('fragments.add.recipes')}
-                  help={t('fragments.add.recipesHelp')}
-                  // Every recipe exists in each language; show the ones in the language of the editor.
-                  items={blueprints.data.filter((b) => b.mine === false && (b.language ?? locale) === locale)}
-                  busy={action.busy}
-                  onAdd={add}
-                />
-              </>
-            )
+            : <BlueprintGroup title={t('fragments.add.mine')} items={blueprints.data} busy={action.busy} onAdd={add} />
         )}
+        {others.state === 'error' && <ErrorBanner error={others.error} onRetry={others.reload} />}
+        <BlueprintGroup
+          title={t('fragments.add.others')}
+          help={t('fragments.add.othersHelp')}
+          items={others.state === 'ready' ? others.data : []}
+          busy={action.busy}
+          onAdd={add}
+        >
+          <LanguageFilter value={language} onChange={setLanguage} />
+        </BlueprintGroup>
         {action.error && <ErrorBanner error={action.error} />}
         {added && <ConnectHints hunt={hunt} added={added.result} title={added.blueprint.title} />}
       </Card>
@@ -138,55 +144,60 @@ function AddBlueprintSection({ hunt, onChanged, version }: Props & { version: nu
   )
 }
 
-/** A list of blueprints with an Add button each; recipes show what they suit and need. Nothing is shown for an empty group. */
-function BlueprintGroup({ title, help, items, busy, onAdd }: {
+/** A list of blueprints with an Add button each; one that says what it suits and needs shows that too. Nothing is shown for an empty group. */
+function BlueprintGroup({ title, help, items, busy, onAdd, children }: {
   title: string
   help?: string
   items: BlueprintSummary[]
   busy: boolean
   onAdd: (blueprint: BlueprintSummary) => void
+  /** Shown under the title, for example the language filter. */
+  children?: ReactNode
 }) {
   const t = useT()
   const api = useApi()
-  // Only recipes need the catalogue (to name their materials), so it is asked for only when there are some.
-  const materials = useLoad(async () => (items.some((b) => b.recipe) ? api.listMaterials() : []), `materials-${items.length}`)
+  // Only blueprints with details need the catalogue (to name their materials), so it is asked for only when there are some.
+  const materials = useLoad(async () => (items.some((b) => b.details) ? api.listMaterials() : []), `materials-${items.length}`)
   const names = new Map(materials.state === 'ready' ? materials.data.map((m) => [m.id, m.name]) : [])
-  if (items.length === 0) return null
 
   return (
     <section aria-label={title} className="flex flex-col gap-2">
       <h3 className="text-sm font-semibold text-slate-700">{title}</h3>
       {help && <p className="text-sm text-slate-600">{help}</p>}
+      {children}
       <ul className="flex flex-col gap-2">
-        {items.map((b) => (
-          <li key={b.id} className="flex items-start justify-between gap-3">
-            <span className="text-sm">
-              <span className="font-medium">{b.title || t('common.untitled')}</span>
-              {b.recipe
-                ? <span className="block text-slate-600">{b.description}</span>
-                : <span className="ml-2 text-slate-500">{t('common.sceneCount', { count: b.sceneCount })}</span>}
-              {b.recipe && <span className="block text-slate-500">{recipeFacts(t, b.recipe, names)}</span>}
-            </span>
-            <Button disabled={busy} onClick={() => onAdd(b)}>{t('fragments.add.button')}</Button>
-          </li>
-        ))}
+        {items.map((b) => {
+          const facts = b.details ? detailsFacts(t, b.details, names) : ''
+          return (
+            <li key={b.id} className="flex items-start justify-between gap-3">
+              <span className="text-sm">
+                <span className="font-medium">{b.title || t('common.untitled')}</span>
+                <span className="ml-2 text-slate-500">{t('common.sceneCount', { count: b.sceneCount })}</span>
+                {b.description && <span className="block text-slate-600">{b.description}</span>}
+                {facts && <span className="block text-slate-500">{facts}</span>}
+              </span>
+              <Button disabled={busy} onClick={() => onAdd(b)}>{t('fragments.add.button')}</Button>
+            </li>
+          )
+        })}
       </ul>
     </section>
   )
 }
 
-/** One line about a recipe: ages, preparation time and what it needs (the optional ones marked). */
-export function recipeFacts(t: ReturnType<typeof useT>, recipe: RecipeInfo, names: ReadonlyMap<string, string>): string {
-  const name = (id: string) => names.get(id) ?? id
-  const age = recipe.ageMin !== null && recipe.ageMax !== null
-    ? t('recipe.age', { min: recipe.ageMin, max: recipe.ageMax })
-    : recipe.ageMin !== null ? t('recipe.ageFrom', { min: recipe.ageMin }) : null
-  const needs = [
-    ...recipe.materials.map((m) => (m.optional ? t('recipe.optional', { name: name(m.id) }) : name(m.id))),
-    ...recipe.tools.map(name),
-  ]
-  return [age, t('recipe.prep', { minutes: recipe.prepMinutes }), needs.length > 0 ? t('recipe.needs', { list: needs.join(', ') }) : null]
-    .filter(Boolean).join(' · ')
+/**
+ * The language to look in: the editor's own by default, or all of them. Used by the add list and by the merge panel, so
+ * both look the same way.
+ */
+export function LanguageFilter({ value, onChange }: { value: string; onChange: (language: string) => void }) {
+  const t = useT()
+  return (
+    <Select label={t('fragments.add.language')} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{t('fragments.add.language.all')}</option>
+      <option value="da">Dansk</option>
+      <option value="en">English</option>
+    </Select>
+  )
 }
 
 /** Where to hook the new scenes up: the blueprint's entry and exit scene, when it marked them. */

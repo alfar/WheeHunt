@@ -23,7 +23,7 @@ export const toDraft = (scene: Scene): SceneDraft => ({
   setupBlocks: scene.setupBlocks,
 })
 
-const sections: SetupSection[] = ['setup', 'runbook', 'reset']
+const sections: SetupSection[] = ['setup', 'runbook', 'reset', 'handout']
 
 const newSetupBlock = (type: string): SetupBlock => {
   const { id, config } = newBlock(type)

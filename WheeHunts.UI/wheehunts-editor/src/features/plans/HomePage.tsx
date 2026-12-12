@@ -12,7 +12,7 @@ interface Entry {
   title: string
   description?: string | null
   sceneCount: number
-  /** A blueprint every author can add (a built-in recipe of this author's). */
+  /** Published: every author can read and add it. */
   isPublic?: boolean
 }
 
@@ -22,11 +22,12 @@ export function HomePage() {
   const { locale, t } = useI18n()
   const input = (title: string): PlanInput => ({ title, description: null, language: locale })
   // A new hunt can start blank or as a copy of one of the blueprints.
-  const blueprints = useLoad(() => api.listBlueprints(), 'home-blueprints')
+  const blueprints = useLoad(() => api.listBlueprints({ scope: 'mine' }), 'home-blueprints')
+  // Published by others: only the ones in the language of the editor are offered here (the add list has a filter).
+  const published = useLoad(async () => (await api.listBlueprints({ scope: 'public', language: locale })).filter((b) => b.mine === false), `home-public-${locale}`)
   const [blueprintId, setBlueprintId] = useState('')
-  const own = blueprints.state === 'ready' ? blueprints.data.filter((b) => b.mine !== false) : []
-  // Every recipe exists in each language; offer the ones in the language of the editor.
-  const recipes = blueprints.state === 'ready' ? blueprints.data.filter((b) => b.mine === false && (b.language ?? locale) === locale) : []
+  const own = blueprints.state === 'ready' ? blueprints.data : []
+  const recipes = published.state === 'ready' ? published.data : []
   const fromBlueprint = (own.length > 0 || recipes.length > 0) && (
     <Select label={t('home.fromBlueprint')} value={blueprintId} onChange={(e) => setBlueprintId(e.target.value)}>
       <option value="">{t('home.blank')}</option>
@@ -36,7 +37,7 @@ export function HomePage() {
         </optgroup>
       )}
       {recipes.length > 0 && (
-        <optgroup label={t('fragments.add.recipes')}>
+        <optgroup label={t('fragments.add.others')}>
           {recipes.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
         </optgroup>
       )}
@@ -59,7 +60,7 @@ export function HomePage() {
         newLabel="home.newBlueprint"
         emptyText="home.noBlueprints"
         basePath="/blueprints"
-        load={async () => (await api.listBlueprints()).filter((b) => b.mine !== false)}
+        load={() => api.listBlueprints({ scope: 'mine' })}
         create={async (title) => (await api.createBlueprint(input(title))).id}
       />
     </div>

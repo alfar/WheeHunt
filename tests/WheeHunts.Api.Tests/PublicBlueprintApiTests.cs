@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace WheeHunts.Api.Tests;
 
@@ -62,6 +64,73 @@ public class PublicBlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFact
 
     private static async Task<List<JsonElement>> List(HttpClient client, string query = "") =>
         (await Json(await client.GetAsync($"/api/blueprints{query}", Ct))).EnumerateArray().ToList();
+
+    // ---- The seed script ----
+
+    private static string ScriptPath()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var candidate = Path.Combine(dir.FullName, "db", "recipe-blueprints.sql");
+            if (File.Exists(candidate)) return candidate;
+        }
+
+        throw new FileNotFoundException("db/recipe-blueprints.sql was not found above the test folder.");
+    }
+
+    /// <summary>Runs the script as psql would, with the owner variable replaced by the author's id. The public blueprints of earlier tests go first.</summary>
+    private async Task LoadScriptAsync(Guid owner, bool reset)
+    {
+        var sql = (await File.ReadAllTextAsync(ScriptPath(), Ct)).Replace(":'owner'::uuid", $"'{owner}'::uuid");
+        Assert.DoesNotContain(":'owner'", sql);
+        if (reset) sql = "DELETE FROM plans WHERE \"IsPublic\" = TRUE;\n" + sql;
+
+        using var scope = factory.Services.CreateScope();
+        var connection = scope.ServiceProvider.GetRequiredService<WheeHunts.Infrastructure.WheeHuntsDbContext>().Database.GetDbConnection();
+        await connection.OpenAsync(Ct);
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            await command.ExecuteNonQueryAsync(Ct);
+        }
+        finally
+        {
+            await connection.CloseAsync();
+        }
+    }
+
+    [Fact]
+    public async Task The_seed_script_loads_the_recipes_as_ordinary_public_blueprints_and_can_run_again()
+    {
+        var owner = await factory.CreateAuthorClientAsync("Owner");
+        var stranger = await factory.CreateAuthorClientAsync("Stranger");
+        var ownerId = (await Json(await owner.GetAsync("/api/auth/me", Ct))).GetProperty("userId").GetGuid();
+
+        await LoadScriptAsync(ownerId, reset: true);
+        var recipes = (await List(stranger, "?scope=public")).ToList();
+
+        Assert.True(recipes.Count >= 20, $"expected at least 20 public blueprints, found {recipes.Count}");
+        Assert.Equal(recipes.Count / 2, recipes.Count(r => r.GetProperty("language").GetString() == "da"));
+        Assert.All(recipes, r =>
+        {
+            Assert.False(r.GetProperty("mine").GetBoolean());
+            Assert.Equal(1, r.GetProperty("sceneCount").GetInt32());
+            Assert.True(r.GetProperty("details").GetProperty("prepMinutes").GetInt32() > 0);
+            Assert.NotEmpty(r.GetProperty("details").GetProperty("materials").EnumerateArray());
+        });
+        var box = recipes.Single(r => r.GetProperty("title").GetString() == "Braille message");
+        var materials = box.GetProperty("details").GetProperty("materials").EnumerateArray().ToList();
+        Assert.Contains(materials, m => m.GetProperty("kind").GetString() == "tool");
+        Assert.Contains(materials, m => m.GetProperty("kind").GetString() == "material");
+        Assert.Equal(1, (await List(stranger, "?scope=public&language=en")).Count(r => r.GetProperty("title").GetString() == "Braille message"));
+
+        // Running it again leaves what is there alone (no second set of materials either).
+        await LoadScriptAsync(ownerId, reset: false);
+        var again = (await List(stranger, "?scope=public")).Single(r => r.GetProperty("id").GetGuid() == box.GetProperty("id").GetGuid());
+        Assert.Equal(materials.Count, again.GetProperty("details").GetProperty("materials").GetArrayLength());
+        Assert.Equal(recipes.Count, (await List(stranger, "?scope=public")).Count);
+    }
 
     // ---- Publishing ----
 
@@ -158,7 +227,9 @@ public class PublicBlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFact
         var mineEn = await CreateBlueprint(viewer, "My own", "en");
         foreach (var id in new[] { da, en, none }) await Publish(owner, id);
 
-        Guid[] Ids(IEnumerable<JsonElement> items) => items.Select(b => b.GetProperty("id").GetGuid()).ToArray();
+        // Other tests in this class publish blueprints too, so only the four made here are looked at.
+        Guid[] mine = [da, en, none, mineEn];
+        Guid[] Ids(IEnumerable<JsonElement> items) => items.Select(b => b.GetProperty("id").GetGuid()).Where(mine.Contains).ToArray();
 
         var english = Ids(await List(viewer, "?language=en"));
         Assert.Contains(en, english);
@@ -172,7 +243,7 @@ public class PublicBlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFact
         var everything = Ids(await List(viewer));
         Assert.Contains(none, everything);
         Assert.Contains(mineEn, everything);
-        Assert.Equal([mineEn], Ids(await List(viewer, "?scope=mine")).Intersect([da, en, none, mineEn]).ToArray());
+        Assert.Equal([mineEn], Ids(await List(viewer, "?scope=mine")));
     }
 
     // ---- Details ----

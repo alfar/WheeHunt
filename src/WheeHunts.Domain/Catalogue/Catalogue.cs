@@ -51,7 +51,7 @@ public sealed class CatalogueException(string file, string path, string message)
     public string Path { get; } = path;
 }
 
-/// <summary>The materials and tools, loaded and validated as a whole. Recipes are blueprints now (see <c>RecipeInfo</c>).</summary>
+/// <summary>The materials and tools, loaded and validated as a whole. Recipes are public blueprints now (see <c>BlueprintDetails</c>).</summary>
 public sealed class MaterialCatalogue
 {
     private readonly Dictionary<string, Material> _materials;
