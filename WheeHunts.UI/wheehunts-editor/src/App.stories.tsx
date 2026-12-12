@@ -148,6 +148,20 @@ export const AddBlueprintToHunt: Story = {
   },
 }
 
+/** A built-in recipe is listed with what it suits and needs, and adding it gives a physical scene to connect. */
+export const AddRecipeToHunt: Story = {
+  parameters: { mockApi: { delay: 0 } },
+  render: () => <WithBlueprint>{(plan) => <HuntLoader blueprintId={plan.id} />}</WithBlueprint>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const recipes = within(await canvas.findByRole('region', { name: /opskrifter|recipes/i }))
+    await expect(recipes.getByText(/padlock, 3 digits|padlock/i)).toBeInTheDocument() // what it needs, by name
+    await userEvent.click(recipes.getByRole('button', { name: /^(tilføj|add)$/i }))
+    await expect(await canvas.findByText(/er endnu ikke forbundet|not connected to the rest yet/i)).toBeInTheDocument()
+    await expect(await canvas.findByText(/planen begynder i padlocked box|the blueprint begins at padlocked box/i)).toBeInTheDocument()
+  },
+}
+
 function EmptyPictureHuntLoader({ blueprintId, sceneId }: { blueprintId: string; sceneId: string }) {
   const api = useApi()
   const [huntId, setHuntId] = useState<string | null>(null)

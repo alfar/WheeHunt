@@ -36,7 +36,6 @@ internal static class PlanEndpoints
         group.MapDelete("/{id:guid}/scenes/{sceneId:guid}", RemoveScene<TPlan>);
         group.MapPut("/{id:guid}/scenes/{sceneId:guid}/blocks", SetBlocks<TPlan>);
         group.MapPut("/{id:guid}/scenes/{sceneId:guid}/setup-blocks", SetSetupBlocks<TPlan>);
-        group.MapPost("/{id:guid}/scenes/{sceneId:guid}/recipes", AddRecipe<TPlan>);
 
         group.MapPut("/{id:guid}/characters", SetCharacters<TPlan>);
         group.MapPut("/{id:guid}/items", SetItems<TPlan>);
@@ -53,8 +52,8 @@ internal static class PlanEndpoints
     private static async Task<IResult> Get<TPlan>(
         Guid id, ClaimsPrincipal user, WheeHuntsDbContext db, CancellationToken ct) where TPlan : Plan
     {
-        var plan = await Load<TPlan>(db, id, user, ct);
-        return plan is null ? Results.NotFound() : Results.Ok(PlanDto.From(plan));
+        var plan = await LoadReadable<TPlan>(db, id, user, ct);
+        return plan is null ? Results.NotFound() : Results.Ok(PlanDto.From(plan, user.GetAuthorId()));
     }
 
     private static async Task<IResult> UpdateDetails<TPlan>(
@@ -101,7 +100,7 @@ internal static class PlanEndpoints
     private static async Task<IResult> Validate<TPlan>(
         Guid id, ClaimsPrincipal user, WheeHuntsDbContext db, CancellationToken ct) where TPlan : Plan
     {
-        var plan = await Load<TPlan>(db, id, user, ct);
+        var plan = await LoadReadable<TPlan>(db, id, user, ct);
         return plan is null ? Results.NotFound() : Results.Ok(new ValidationDto(PlanValidator.Validate(plan)));
     }
 
@@ -171,20 +170,6 @@ internal static class PlanEndpoints
 
         await BlueprintMedia.EnsureAsync(plan, blocks, media, ct);
         plan.SetSceneSetupBlocks(sceneId, blocks, clock.GetUtcNow());
-        await db.SaveChangesAsync(ct);
-        return Results.Ok(SceneDto.From(plan.Scenes.Single(s => s.Id == sceneId)));
-    }
-
-    /// <summary>Copies a catalogue recipe's content into a Scene's setup blocks.</summary>
-    private static async Task<IResult> AddRecipe<TPlan>(
-        Guid id, Guid sceneId, AddRecipeRequest request, ClaimsPrincipal user, WheeHuntsDbContext db,
-        MaterialCatalogue catalogue, TimeProvider clock, CancellationToken ct) where TPlan : Plan
-    {
-        var plan = await Load<TPlan>(db, id, user, ct);
-        if (plan is null) return Results.NotFound();
-
-        var recipe = catalogue.FindRecipe(request.RecipeId ?? "") ?? throw CatalogueEndpoints.RecipeNotFound(request.RecipeId ?? "");
-        plan.AddRecipeToScene(sceneId, recipe, request.Language ?? CatalogueEndpoints.RequestLanguage(), clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         return Results.Ok(SceneDto.From(plan.Scenes.Single(s => s.Id == sceneId)));
     }
@@ -272,9 +257,19 @@ internal static class PlanEndpoints
     // ---- Shared helpers ----
 
     /// <summary>
+    /// Like <see cref="Load{TPlan}"/>, for reading only: a blueprint may also be a public one (a built-in recipe), a hunt
+    /// still only its owner's.
+    /// </summary>
+    internal static async Task<TPlan?> LoadReadable<TPlan>(WheeHuntsDbContext db, Guid id, ClaimsPrincipal user, CancellationToken ct)
+        where TPlan : Plan =>
+        typeof(TPlan) == typeof(Blueprint)
+            ? (TPlan?)(Plan?)await BlueprintEndpoints.LoadReadable(db, id, user, ct)
+            : await Load<TPlan>(db, id, user, ct);
+
+    /// <summary>
     /// Loads a plan of this kind only if it belongs to the signed-in author. Someone else's hunt or blueprint looks exactly
     /// like a missing one (404), so ids do not reveal what exists, and a hunt id is not found under /api/blueprints (or the
-    /// other way round).
+    /// other way round). Everything that changes a plan loads it this way, so a public blueprint is read-only for others.
     /// </summary>
     internal static Task<TPlan?> Load<TPlan>(WheeHuntsDbContext db, Guid id, ClaimsPrincipal user, CancellationToken ct)
         where TPlan : Plan

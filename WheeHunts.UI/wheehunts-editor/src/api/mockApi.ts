@@ -67,6 +67,21 @@ export function sampleBlueprint(): Blueprint {
   }
 }
 
+/** A built-in recipe: a public blueprint of one physical scene that belongs to someone else, so it can be added but not changed. */
+export function sampleRecipe(): Blueprint {
+  const scene: Scene = {
+    id: id(), title: 'Padlocked box', description: null, medium: 'Physical', place: null, blocks: [],
+    setupBlocks: [{ id: 'build', section: 'setup', type: 'text', config: { text: 'Put the next clue in the box and set the lock.' } }],
+  }
+  return {
+    id: id(), kind: 'blueprint', title: 'Padlocked box', description: 'A box with a combination lock. The code from an earlier step opens it.', language: null, // the real ones come once per language
+    startSceneId: scene.id, scenes: [scene], connections: [], characters: [], items: [], rules: {}, entrySceneId: scene.id, exitSceneId: scene.id,
+    isPublic: true, mine: false,
+    recipe: { ageMin: 5, ageMax: 14, prepMinutes: 10, materials: [{ id: 'padlock-3-digit', quantity: 1, optional: false }, { id: 'paper', quantity: 1, optional: true }], tools: ['printer'], yields: 'code-word', reusable: true },
+    createdAt: now(), updatedAt: now(),
+  }
+}
+
 export function sampleHunt(): Hunt {
   const scenes = sampleScenes()
   return {
@@ -123,7 +138,7 @@ export function createMockApi(options: MockApiOptions = {}): Api {
   const { delay = 400, failBlocks = false } = options
   let user = options.user === undefined ? sampleUser : options.user
   const plans = new Map<string, Plan>(
-    [...(options.blueprints ?? [sampleBlueprint()]), ...(options.hunts ?? [])].map((p) => [p.id, p]),
+    [...(options.blueprints ?? [sampleBlueprint(), sampleRecipe()]), ...(options.hunts ?? [])].map((p) => [p.id, p]),
   )
   const sessions: Session[] = []
   const uploads = new Map<string, string>()
@@ -152,9 +167,18 @@ export function createMockApi(options: MockApiOptions = {}): Api {
 
     async listBlueprints() {
       await wait()
-      return [...plans.values()].filter((p) => p.kind === 'blueprint').map<BlueprintSummary>((b) => ({
+      return [...plans.values()].filter((p): p is Blueprint => p.kind === 'blueprint').map<BlueprintSummary>((b) => ({
         id: b.id, title: b.title, description: b.description, language: b.language, sceneCount: b.scenes.length, updatedAt: b.updatedAt,
+        isPublic: b.isPublic ?? false, mine: b.mine ?? true, recipe: b.recipe ?? null,
       }))
+    },
+    async listMaterials() {
+      await wait()
+      return [
+        { id: 'paper', kind: 'material', name: 'Paper' },
+        { id: 'padlock-3-digit', kind: 'material', name: 'Padlock, 3 digits' },
+        { id: 'printer', kind: 'tool', name: 'Printer' },
+      ]
     },
     async createBlueprint(input) {
       await wait()

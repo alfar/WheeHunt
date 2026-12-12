@@ -13,8 +13,6 @@
   "scene.place.too-long": "Stedet må højst være på {max} tegn.",
   "scene.medium.invalid": "Ukendt scenetype.",
   "scene.not-found": "Scenen findes ikke i denne plan.",
-  "scene.setup-blocks.too-many": "En scene kan højst have {max} blokke til forældrene.",
-  "catalogue.recipe.not-found": "Opskriften findes ikke i kataloget.",
 
   "connection.not-found": "Forbindelsen findes ikke i denne plan.",
   "connection.self": "En scene kan ikke forbindes med sig selv.",

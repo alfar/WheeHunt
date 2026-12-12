@@ -285,6 +285,12 @@ namespace WheeHunts.Infrastructure.Migrations
                     b.Property<Guid?>("ExitSceneId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("IsPublic")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("RecipeJson")
+                        .HasColumnType("jsonb");
+
                     b.HasDiscriminator().HasValue("blueprint");
                 });
 

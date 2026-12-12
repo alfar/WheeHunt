@@ -12,6 +12,8 @@ interface Entry {
   title: string
   description?: string | null
   sceneCount: number
+  /** A blueprint every author can add (a built-in recipe of this author's). */
+  isPublic?: boolean
 }
 
 /** The start page: the author's hunts first, then the blueprint library below. */
@@ -22,10 +24,22 @@ export function HomePage() {
   // A new hunt can start blank or as a copy of one of the blueprints.
   const blueprints = useLoad(() => api.listBlueprints(), 'home-blueprints')
   const [blueprintId, setBlueprintId] = useState('')
-  const fromBlueprint = blueprints.state === 'ready' && blueprints.data.length > 0 && (
+  const own = blueprints.state === 'ready' ? blueprints.data.filter((b) => b.mine !== false) : []
+  // Every recipe exists in each language; offer the ones in the language of the editor.
+  const recipes = blueprints.state === 'ready' ? blueprints.data.filter((b) => b.mine === false && (b.language ?? locale) === locale) : []
+  const fromBlueprint = (own.length > 0 || recipes.length > 0) && (
     <Select label={t('home.fromBlueprint')} value={blueprintId} onChange={(e) => setBlueprintId(e.target.value)}>
       <option value="">{t('home.blank')}</option>
-      {blueprints.data.map((b) => <option key={b.id} value={b.id}>{b.title || t('common.untitled')}</option>)}
+      {own.length > 0 && (
+        <optgroup label={t('fragments.add.mine')}>
+          {own.map((b) => <option key={b.id} value={b.id}>{b.title || t('common.untitled')}</option>)}
+        </optgroup>
+      )}
+      {recipes.length > 0 && (
+        <optgroup label={t('fragments.add.recipes')}>
+          {recipes.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
+        </optgroup>
+      )}
     </Select>
   )
   return (
@@ -45,7 +59,7 @@ export function HomePage() {
         newLabel="home.newBlueprint"
         emptyText="home.noBlueprints"
         basePath="/blueprints"
-        load={() => api.listBlueprints()}
+        load={async () => (await api.listBlueprints()).filter((b) => b.mine !== false)}
         create={async (title) => (await api.createBlueprint(input(title))).id}
       />
     </div>
@@ -103,7 +117,10 @@ function PlanList({ title, help, newLabel, emptyText, basePath, extra, load, cre
                   <Link to={`${basePath}/${entry.id}`} className="block rounded-lg border border-slate-200 bg-white p-4 shadow-sm hover:border-teal-600">
                     <p className="mb-1 font-semibold text-slate-900">{entry.title || t('common.untitled')}</p>
                     {entry.description && <p className="mb-2 line-clamp-2 text-sm text-slate-600">{entry.description}</p>}
-                    <p className="text-xs text-slate-500">{t('common.sceneCount', { count: entry.sceneCount })}</p>
+                    <p className="text-xs text-slate-500">
+                      {t('common.sceneCount', { count: entry.sceneCount })}
+                      {entry.isPublic && <span className="ml-2 rounded bg-teal-50 px-1.5 py-0.5 text-teal-800">{t('home.public')}</span>}
+                    </p>
                   </Link>
                 </li>
               ))}

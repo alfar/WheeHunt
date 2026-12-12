@@ -57,6 +57,7 @@ export function createHttpApi({ getLanguage, onUnauthorized, baseUrl = '' }: Htt
     logout: () => request('POST', '/api/auth/logout'),
 
     listBlueprints: () => request('GET', '/api/blueprints'),
+    listMaterials: () => request('GET', '/api/catalogue/materials'),
     createBlueprint: (input) => request<Blueprint>('POST', '/api/blueprints', input),
     listHunts: () => request('GET', '/api/hunts'),
     createHunt: (input) => request<Hunt>('POST', '/api/hunts', input),

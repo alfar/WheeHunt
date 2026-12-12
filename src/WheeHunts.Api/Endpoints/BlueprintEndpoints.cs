@@ -31,14 +31,28 @@ public static class BlueprintEndpoints
     private static async Task<IResult> List(ClaimsPrincipal user, WheeHuntsDbContext db, CancellationToken ct)
     {
         var owner = user.GetAuthorId();
-        var items = await db.Blueprints
+        // The author's own, and the public ones (the built-in recipes), which they may add but never change.
+        var rows = await db.Blueprints
             .AsNoTracking()
-            .Where(b => b.OwnerId == owner)
+            .Where(b => b.OwnerId == owner || b.IsPublic)
             .OrderByDescending(b => b.UpdatedAt)
-            .Select(b => new BlueprintSummaryDto(
-                b.Id, b.Title, b.Description, b.Language, b.Scenes.Count, b.UpdatedAt))
+            .Select(b => new { b.Id, b.Title, b.Description, b.Language, Scenes = b.Scenes.Count, b.UpdatedAt, b.IsPublic, b.OwnerId, b.RecipeJson })
             .ToListAsync(ct);
+        var items = rows.Select(b => new BlueprintSummaryDto(
+            b.Id, b.Title, b.Description, b.Language, b.Scenes, b.UpdatedAt,
+            b.IsPublic, b.OwnerId == owner, RecipeInfo.FromJson(b.RecipeJson))).ToList();
         return Results.Ok(items);
+    }
+
+    /// <summary>
+    /// A blueprint the author may read: their own, or a public one. Changing anything still goes through
+    /// <see cref="PlanEndpoints.Load{TPlan}"/>, which is the owner's alone. Someone else's private blueprint is not found.
+    /// </summary>
+    internal static async Task<Blueprint?> LoadReadable(WheeHuntsDbContext db, Guid id, ClaimsPrincipal user, CancellationToken ct)
+    {
+        var owner = user.GetAuthorId();
+        return await db.Blueprints.Include(b => b.Scenes).Include(b => b.Connections)
+            .FirstOrDefaultAsync(b => b.Id == id && (b.OwnerId == owner || b.IsPublic), ct);
     }
 
     private static async Task<IResult> Create(

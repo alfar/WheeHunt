@@ -63,6 +63,17 @@ internal sealed class PlanConfiguration : IEntityTypeConfiguration<Plan>
     }
 }
 
+/// <summary>What only a blueprint has (the columns are empty for a hunt): whether it is public and its recipe document.</summary>
+internal sealed class BlueprintTypeConfiguration : IEntityTypeConfiguration<Blueprint>
+{
+    public void Configure(EntityTypeBuilder<Blueprint> builder)
+    {
+        builder.Property(b => b.IsPublic);
+        builder.Property(b => b.RecipeJson).HasColumnType("jsonb");
+        builder.Ignore(b => b.Recipe);
+    }
+}
+
 internal sealed class SceneConfiguration : IEntityTypeConfiguration<Scene>
 {
     public void Configure(EntityTypeBuilder<Scene> builder)

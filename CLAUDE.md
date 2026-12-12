@@ -48,6 +48,11 @@ Run `dotnet ef` against the Infrastructure project itself, not the API project.
   every content mutation lives on `Plan` and works for both. `Hunt` adds entry points (scene cards), `StartToken` and
   `MaxActiveSessions`; `Blueprint` adds optional entry/exit scene hints. Lift and add are in `PlanFragments` and
   `Plan.AddFragment`. There are no slots: an empty image is a `MediaReference` of kind `none`.
+- **Recipes are public blueprints.** A physical recipe is a `Blueprint` of one physical scene with `IsPublic` and a `RecipeJson`
+  (`RecipeInfo`: age, materials, tools, prep time, yields). Nothing in the API sets `IsPublic`: `db/recipe-blueprints.sql`
+  loads the built-in ones (one row per language, owned by the account that runs it). Everyone may list (`BlueprintEndpoints.List`),
+  read (`LoadReadable`) and add a public blueprint; everything that changes a plan loads it with `PlanEndpoints.Load`, which
+  is the owner's alone. Only the material catalogue (`catalogue/materials`) is still files.
 - **Completeness is a validator, not a parser error.** Parsers accept an unfilled field and each block type reports its
   `Missing(config)`. `PlanValidator` runs the logic checks for both kinds, and the `hunt.*` to-do checks (empty image, no role
   picker) for hunts only; a blueprint is never checked for completeness. `play.start.incomplete` refuses the "new session"

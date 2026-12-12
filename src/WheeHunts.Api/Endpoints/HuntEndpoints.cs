@@ -223,6 +223,6 @@ public static class HuntEndpoints
 
     /// <summary>The author's own blueprint. Someone else's, or none, is "not found" (so ids cannot be probed).</summary>
     private static async Task<Blueprint> LoadBlueprint(WheeHuntsDbContext db, Guid id, ClaimsPrincipal user, CancellationToken ct) =>
-        await PlanEndpoints.Load<Blueprint>(db, id, user, ct)
+        await BlueprintEndpoints.LoadReadable(db, id, user, ct)
         ?? throw new DomainException("blueprint.not-found", "There is no such blueprint.", kind: DomainErrorKind.NotFound);
 }

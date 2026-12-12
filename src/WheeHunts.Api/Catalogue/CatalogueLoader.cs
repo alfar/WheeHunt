@@ -4,7 +4,7 @@ namespace WheeHunts.Api.Catalogue;
 
 /// <summary>
 /// Reads the catalogue files (the repo's /catalogue folder, copied next to the application) and validates them.
-/// An invalid file stops the application at startup, so a broken recipe never reaches an author.
+/// An invalid file stops the application at startup, so a broken material never reaches an author.
 /// </summary>
 public static class CatalogueLoader
 {
@@ -17,7 +17,7 @@ public static class CatalogueLoader
             throw new DirectoryNotFoundException($"The catalogue directory '{directory}' does not exist.");
         }
 
-        return CatalogueParser.Parse(Documents(Path.Combine(directory, "materials")), Documents(Path.Combine(directory, "recipes")));
+        return CatalogueParser.Parse(Documents(Path.Combine(directory, "materials")));
     }
 
     private static IEnumerable<CatalogueDocument> Documents(string directory) =>

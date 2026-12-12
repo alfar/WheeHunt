@@ -112,7 +112,12 @@ departed from this plan) so the user can review and commit. Do not start the nex
 
 ## Milestones (each ends with `dotnet build` at 0 warnings and its tests green)
 
-**Status (2026-12-12): milestones 1 to 7 are built; 8 is next.** Departures from the text below:
+**Status (2026-12-12): milestones 1 to 8 are built.** Departures from the text below:
+- Milestone 8: recipes are public blueprint rows in the database (not in-memory built-ins): `Blueprint.IsPublic` and a
+  `RecipeJson` column (migration `PublicBlueprints`), set only by `db/recipe-blueprints.sql`, one row per language, owned by
+  the account that runs the script (so no admin screen: the owner edits them in the normal blueprint editor). The recipe files,
+  parser, `AddRecipeToScene` and the recipe endpoints are removed; materials stay. The editor shows recipes read-only in the
+  add list (no open view for someone else's public blueprint yet).
 - Milestone 4 reset the WheeHunts migrations to a single `Initial` instead of adding `HuntFirst` (nothing was released).
 - Milestone 5 was split in two (5a: hunt-first editing, routes, to-do panel; 5b: lift, add, start card). The lift picks
   scenes from a checklist, not by selecting them on the graph. `startLink` and `joinLink` live in `playerUrl.ts`, not
@@ -137,7 +142,7 @@ departed from this plan) so the user can review and commit. Do not start the nex
 6. **Player**: `?s=` flow, one-scan landing, role picker as block.
 7. **Docs** (done): `docs/design.md` was already updated for the whole plan on 2026-12-09 (section 7a); here update `README.md`
    endpoints and CLAUDE.md (images rule, validators) to match the code, and fix design.md where the build departed from it.
-8. **Recipes as Blueprints** (later, after the editor and player work; see design.md 7.2): recipes become built-in,
+8. **Recipes as Blueprints** (done; later, after the editor and player work; see design.md 7.2): recipes become built-in,
    read-only one-scene Blueprints seeded from the catalogue files, and the Blueprint gains recipe metadata (age range,
    materials and tools, prep minutes, yields, reusable) and da/en content. Materials stay a separate catalogue. Replaces the
    `AddRecipeToScene` / `SetupBlocks` copy path. Keep `AddFragment` independent of where a fragment came from so this is a

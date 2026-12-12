@@ -47,8 +47,13 @@ public sealed record ConnectionDto(Guid Id, Guid FromSceneId, Guid ToSceneId, bo
 /// <summary>What the validator found in a Blueprint or a Hunt. The editor words each code in the author's language.</summary>
 public sealed record ValidationDto(IReadOnlyList<ValidationIssue> Issues);
 
+/// <summary>
+/// A blueprint in a list. <see cref="IsPublic"/> ones (the built-in recipes) are listed for every author; <see cref="Mine"/>
+/// says whether this author may change it. <see cref="Recipe"/> is set when it is a physical recipe.
+/// </summary>
 public sealed record BlueprintSummaryDto(
-    Guid Id, string Title, string? Description, string? Language, int SceneCount, DateTimeOffset UpdatedAt);
+    Guid Id, string Title, string? Description, string? Language, int SceneCount, DateTimeOffset UpdatedAt,
+    bool IsPublic = false, bool Mine = true, RecipeInfo? Recipe = null);
 
 /// <summary>
 /// A hunt or a blueprint as the author edits it: the same content either way. <see cref="Kind"/> is <c>hunt</c> or
@@ -73,9 +78,16 @@ public sealed record PlanDto(
     Guid? ExitSceneId = null,
     IReadOnlyList<EntryPointDto>? EntryPoints = null,
     string? StartToken = null,
-    int? MaxActiveSessions = null)
+    int? MaxActiveSessions = null,
+    bool IsPublic = false,
+    bool Mine = true,
+    RecipeInfo? Recipe = null)
 {
-    public static PlanDto From(Plan plan)
+    /// <summary>
+    /// <paramref name="viewer"/> is who is asking, when it may be someone other than the owner (reading a public blueprint);
+    /// everything that changes a plan is the owner's, so the default is the owner.
+    /// </summary>
+    public static PlanDto From(Plan plan, Guid? viewer = null)
     {
         var sceneTitles = plan.Scenes.ToDictionary(s => s.Id, s => s.Title);
         var blueprint = plan as Blueprint;
@@ -101,7 +113,10 @@ public sealed record PlanDto(
                 .OrderBy(e => e.SceneTitle, StringComparer.CurrentCulture)
                 .ToList(),
             hunt?.StartToken,
-            hunt?.MaxActiveSessions);
+            hunt?.MaxActiveSessions,
+            blueprint?.IsPublic ?? false,
+            viewer is null || viewer == plan.OwnerId,
+            blueprint?.Recipe);
     }
 }
 

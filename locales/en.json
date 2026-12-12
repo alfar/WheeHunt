@@ -13,8 +13,6 @@
   "scene.place.too-long": "The place must be at most {max} characters.",
   "scene.medium.invalid": "Unknown scene medium.",
   "scene.not-found": "The scene does not exist in this blueprint.",
-  "scene.setup-blocks.too-many": "A scene can hold at most {max} blocks for the parents.",
-  "catalogue.recipe.not-found": "The recipe does not exist in the catalogue.",
 
   "connection.not-found": "The connection does not exist in this blueprint.",
   "connection.self": "A scene cannot connect to itself.",

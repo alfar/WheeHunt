@@ -17,7 +17,8 @@ See [docs/design.md](docs/design.md) for the vision, the domain model and the de
 | `tests/Media.Domain.Tests` | xUnit unit tests for the Media domain (asset claims, URL signing). |
 | `tests/Access.Domain.Tests` | xUnit unit tests for the Access domain (email, password policy, user). |
 | `tests/WheeHunts.Api.Tests` | xUnit API tests against a real PostgreSQL in a Testcontainers container (needs Docker). |
-| `catalogue` | The material and recipe catalogue (JSON). Copied next to the API and validated at startup; an invalid file stops the host. See "Catalogue" below. |
+| `catalogue` | The material and tool catalogue (JSON). Copied next to the API and validated at startup; an invalid file stops the host. See "Catalogue" below. |
+| `db` | SQL scripts to run by hand: `recipe-blueprints.sql` loads the built-in recipes as public blueprints. |
 | `docs` | Design documents. |
 | `reference` | Your earlier hunts. Git-ignored: it contains personal data. |
 
@@ -57,7 +58,6 @@ lift/add endpoints further down.
 # Author the content (each call replaces the whole document and is validated; errors name the path)
 PUT  /api/blueprints/{id}/scenes/{sceneId}/blocks    [ {id, type, config, visibleWhen?, children?}, ... ]   types: text, image, hint-card, morse-lamp (display); code-word, sequence-memory, wire-cut, colour-match (interactive); box, columns, divider (layout; box and columns hold `children` by area, at most 6 levels, 50 blocks in all; a box has areas `default` and `output`); current-character, character-picker, inventory, room-items (status: show the game for the phone, no settings)
 PUT  /api/blueprints/{id}/scenes/{sceneId}/setup-blocks   [ {id, section, type, config}, ... ]   for the parent only; section: setup | runbook | reset; types: text, image
-POST /api/blueprints/{id}/scenes/{sceneId}/recipes   { recipeId, language? }      copies a catalogue recipe into the scene's setup blocks
 PUT  /api/blueprints/{id}/characters                 [ {id, name, attributes?, startScene?}, ... ]
 PUT  /api/blueprints/{id}/items                      [ {id, name, description?, icon?, start?}, ... ]   icon is a MediaReference (a public image only)
 PUT  /api/blueprints/{id}/rules                      { stateDefaults?, interactions }
@@ -121,22 +121,33 @@ address (`Play:JoinPermitsPerMinute`, default 20).
 
 ## Catalogue
 
-Physical puzzle ideas, as files in `catalogue/`. Read-only for authors, signed in:
+The materials and tools that recipes need, as files in `catalogue/`. Read-only for authors, signed in:
 
 ```
 GET /api/catalogue/materials          materials and tools, named in the request language
-GET /api/catalogue/recipes            recipe summaries (age, prep time, materials, tools, what it yields)
-GET /api/catalogue/recipes/{id}       one recipe with its content blocks in the request language
 ```
 
 - `catalogue/materials/*.json`: each file is an array of `{ id, kind: "material" | "tool", name, tags, affordances, notes? }`.
-- `catalogue/recipes/<id>.json`: one recipe per file, named after its id. Its `content` holds setup blocks per language
-  (`da` required; every language must have the same block ids, sections and types).
 - Text is `{ "da": "...", "en": "..." }`. Danish is the default and the fallback.
-- A recipe is **copied** into a scene by the `recipes` endpoint above; the copy is edited like any other content.
-- Setup blocks never reach players: they are a separate list from the scene's `blocks`.
-- To add a recipe, add the file; `CatalogueTests` validates the shipped catalogue (both languages, all three sections).
-  The path can be overridden with the `Catalogue:Path` setting.
+- The path can be overridden with the `Catalogue:Path` setting; `CatalogueTests` validates the shipped files.
+
+### Recipes are public blueprints
+
+A recipe (a physical puzzle idea: age range, materials, tools, prep time, what it yields, and instructions for the parent)
+is an ordinary **blueprint** of one physical scene, marked public. Its instructions are the scene's setup blocks
+(`setup`, `runbook`, `reset`; they never reach players), its name and summary are the blueprint's title and description,
+and its metadata is the blueprint's `recipe` document (`GET /api/blueprints` returns it as `recipe`, with `isPublic` and
+`mine`). Each recipe is one blueprint per language, so the editor lists the ones in its own language.
+
+- Every author can list, read and add a public blueprint (`POST /api/hunts/{id}/blueprints`, or `blueprintId` when making a
+  hunt) as for their own, but only the owner can change or delete it; for anyone else it is a 404, like any other plan.
+- Nothing in the API makes a blueprint public (`plans."IsPublic"`). The built-in recipes are loaded by
+  `db/recipe-blueprints.sql`, generated once from the old catalogue files:
+  `psql -d wheehunts -v owner=<your user id> -f db/recipe-blueprints.sql`. The owner (your account) edits them in the normal
+  blueprint editor. The script is safe to run again: it leaves existing rows alone, so to reload one, delete its row from
+  `plans` first. `RecipeBlueprintApiTests` runs the script itself.
+- To add a recipe, add rows the same way (or make a blueprint in the editor and set `"IsPublic"` and `"RecipeJson"` in the
+  database). Materials a recipe needs are catalogue ids; nothing checks them at load.
 
 ## Localisation
 

@@ -251,35 +251,6 @@ public abstract class Plan
         Touch(now);
     }
 
-    /// <summary>
-    /// Copies a catalogue recipe's content into a Scene's setup blocks, after the ones already there. The copy
-    /// belongs to the plan from then on and is edited like any other content; later changes to the recipe
-    /// do not reach it.
-    /// </summary>
-    public void AddRecipeToScene(Guid sceneId, Recipe recipe, string? language, DateTimeOffset now)
-    {
-        var scene = GetScene(sceneId);
-        var existing = scene.SetupBlocks;
-        var added = recipe.Instantiate(language, existing.Select(b => b.Id).ToHashSet(StringComparer.Ordinal));
-
-        if (existing.Count + added.Count > SetupBlockParser.MaxBlocksPerScene)
-        {
-            throw new DomainException(
-                "scene.setup-blocks.too-many",
-                $"A scene can hold at most {SetupBlockParser.MaxBlocksPerScene} setup blocks.",
-                new Dictionary<string, object?> { ["max"] = SetupBlockParser.MaxBlocksPerScene });
-        }
-
-        var json = SetupBlockParser.ToJson(existing.Concat(added));
-        if (json.Length > MaxSetupBlocksJsonLength)
-        {
-            throw new RuleParseException("rules.invalid-value", "$", $"The document is too large (at most {MaxSetupBlocksJsonLength} characters).");
-        }
-
-        scene.SetSetupBlocks(json);
-        Touch(now);
-    }
-
     /// <summary>Replaces the Characters players can take.</summary>
     public void SetCharacters(JsonElement characters, DateTimeOffset now)
     {

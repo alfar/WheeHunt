@@ -26,7 +26,6 @@ public class LocalizationTests
         "scene.place.too-long",
         "scene.medium.invalid",
         "scene.not-found",
-        "scene.setup-blocks.too-many", "catalogue.recipe.not-found",
         "connection.not-found", "connection.self", "connection.duplicate", "connection.unlock.not-enforced",
         "access.email.invalid", "access.email.too-long", "access.email.taken",
         "access.displayName.required", "access.displayName.too-long",

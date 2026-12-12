@@ -95,6 +95,7 @@ function PlanDetails({ plan }: { plan: Plan }) {
         <SaveBar status={status} onSave={() => void saveNow()} />
       </div>
       {plan.kind === 'blueprint' && <p className="rounded-md bg-slate-100 p-3 text-sm text-slate-700">{t('plan.blueprintNote')}</p>}
+      {plan.kind === 'blueprint' && plan.isPublic && <p className="rounded-md bg-teal-50 p-3 text-sm text-teal-900">{t('plan.public')}</p>}
       <Card className="flex flex-col gap-4">
         <TextInput label={t('plans.titleLabel')} value={value.title} onChange={(e) => update({ ...value, title: e.target.value })} />
         <TextArea

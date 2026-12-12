@@ -88,6 +88,24 @@ export interface ValidationIssue {
   parameters?: Record<string, string> | null
 }
 
+/** What a built-in recipe says about itself: who it suits, what it takes and what it gives the hunt. Materials are catalogue ids. */
+export interface RecipeInfo {
+  ageMin: number | null
+  ageMax: number | null
+  prepMinutes: number
+  materials: { id: string; quantity: number; optional: boolean }[]
+  tools: string[]
+  yields: string
+  reusable: boolean
+}
+
+/** A material or tool from the catalogue, named in the request language. */
+export interface Material {
+  id: string
+  kind: 'material' | 'tool'
+  name: string
+}
+
 export interface BlueprintSummary {
   id: string
   title: string
@@ -95,6 +113,12 @@ export interface BlueprintSummary {
   language: string | null
   sceneCount: number
   updatedAt: string
+  /** Every author can add it (the built-in recipes). Only its owner can change it. */
+  isPublic?: boolean
+  /** False for someone else's public blueprint: it can be added, not edited or opened. */
+  mine?: boolean
+  /** Set when the blueprint is a physical recipe. */
+  recipe?: RecipeInfo | null
 }
 
 /** A role a player can take. `attributes` are for rules; the editor keeps them as they are. */
@@ -170,6 +194,9 @@ export interface Blueprint extends PlanBase {
   /** Optional hints: the scene a hunt leads into, and the scene that leads on. */
   entrySceneId: string | null
   exitSceneId: string | null
+  isPublic?: boolean
+  mine?: boolean
+  recipe?: RecipeInfo | null
 }
 
 /** What the author edits and plays: a plan plus the cards to print, the "new session" code and the game limit. */
@@ -251,7 +278,10 @@ export interface Api {
   register(email: string, displayName: string, password: string): Promise<void>
   logout(): Promise<void>
 
+  /** The author's own blueprints and the public ones (the built-in recipes). */
   listBlueprints(): Promise<BlueprintSummary[]>
+  /** The material and tool catalogue, to name what a recipe needs. */
+  listMaterials(): Promise<Material[]>
   createBlueprint(input: PlanInput): Promise<Blueprint>
   listHunts(): Promise<HuntSummary[]>
   /** Blank, or (with `blueprintId`) a copy of one of the author's blueprints. */
