@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using WheeHunts.Api.Attachments;
 using WheeHunts.Api.Auth;
 using WheeHunts.Api.Contracts;
+using WheeHunts.Domain;
 using WheeHunts.Domain.Blueprints;
 using WheeHunts.Domain.Catalogue;
 using WheeHunts.Domain.Hunts;
@@ -36,6 +37,7 @@ internal static class PlanEndpoints
         group.MapDelete("/{id:guid}/scenes/{sceneId:guid}", RemoveScene<TPlan>);
         group.MapPut("/{id:guid}/scenes/{sceneId:guid}/blocks", SetBlocks<TPlan>);
         group.MapPut("/{id:guid}/scenes/{sceneId:guid}/setup-blocks", SetSetupBlocks<TPlan>);
+        group.MapPost("/{id:guid}/scenes/{sceneId:guid}/merge", MergeScene<TPlan>);
 
         group.MapPut("/{id:guid}/characters", SetCharacters<TPlan>);
         group.MapPut("/{id:guid}/items", SetItems<TPlan>);
@@ -172,6 +174,27 @@ internal static class PlanEndpoints
         plan.SetSceneSetupBlocks(sceneId, blocks, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         return Results.Ok(SceneDto.From(plan.Scenes.Single(s => s.Id == sceneId)));
+    }
+
+    /// <summary>
+    /// Merges one scene of a blueprint the author may read (their own, or a public one) into a scene of this plan: its blocks
+    /// and setup blocks go at the end, and the items, roles, state and rules it needs are added. Whatever points outside
+    /// that one scene is left out and listed in the response. Nothing but this scene's content changes.
+    /// </summary>
+    private static async Task<IResult> MergeScene<TPlan>(
+        Guid id, Guid sceneId, MergeSceneRequest request, ClaimsPrincipal user, WheeHuntsDbContext db, TimeProvider clock,
+        CancellationToken ct) where TPlan : Plan
+    {
+        var plan = await Load<TPlan>(db, id, user, ct);
+        if (plan is null) return Results.NotFound();
+
+        // Someone else's private blueprint looks exactly like a missing one.
+        var source = await BlueprintEndpoints.LoadReadable(db, request.BlueprintId, user, ct)
+            ?? throw new DomainException("blueprint.not-found", "There is no such blueprint.", kind: DomainErrorKind.NotFound);
+        var merged = plan.MergeIntoScene(sceneId, source, request.SceneId, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(new MergeSceneResponse(
+            PlanDto.From(plan), merged.LeftOut.Select(l => new LeftOutDto(l.Kind, l.Id, l.Reason)).ToList()));
     }
 
     // ---- Roles, items, rules ----

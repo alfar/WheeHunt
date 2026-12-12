@@ -279,6 +279,12 @@ namespace WheeHunts.Infrastructure.Migrations
                 {
                     b.HasBaseType("WheeHunts.Domain.Blueprints.Plan");
 
+                    b.Property<int?>("AgeMax")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("AgeMin")
+                        .HasColumnType("integer");
+
                     b.Property<Guid?>("EntrySceneId")
                         .HasColumnType("uuid");
 
@@ -288,8 +294,15 @@ namespace WheeHunts.Infrastructure.Migrations
                     b.Property<bool>("IsPublic")
                         .HasColumnType("boolean");
 
-                    b.Property<string>("RecipeJson")
-                        .HasColumnType("jsonb");
+                    b.Property<int?>("PrepMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("Reusable")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Yields")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.HasDiscriminator().HasValue("blueprint");
                 });
@@ -404,6 +417,47 @@ namespace WheeHunts.Infrastructure.Migrations
                         .HasForeignKey("HuntId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("WheeHunts.Domain.Blueprints.Blueprint", b =>
+                {
+                    b.OwnsMany("WheeHunts.Domain.Blueprints.BlueprintMaterial", "Materials", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid");
+
+                            b1.Property<Guid>("BlueprintId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("Kind")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)");
+
+                            b1.Property<string>("MaterialId")
+                                .IsRequired()
+                                .HasMaxLength(64)
+                                .HasColumnType("character varying(64)");
+
+                            b1.Property<bool>("Optional")
+                                .HasColumnType("boolean");
+
+                            b1.Property<int>("Quantity")
+                                .HasColumnType("integer");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("BlueprintId");
+
+                            b1.HasIndex("MaterialId");
+
+                            b1.ToTable("blueprint_materials", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("BlueprintId");
+                        });
+
+                    b.Navigation("Materials");
                 });
 
             modelBuilder.Entity("WheeHunts.Domain.Blueprints.Plan", b =>

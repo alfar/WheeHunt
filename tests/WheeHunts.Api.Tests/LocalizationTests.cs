@@ -21,6 +21,8 @@ public class LocalizationTests
         "blueprint.title.required", "blueprint.title.too-long",
         "blueprint.description.too-long",
         "blueprint.language.too-long",
+        "blueprint.details.age.invalid", "blueprint.details.prep.invalid", "blueprint.details.yields.too-long",
+        "blueprint.details.materials.invalid", "blueprint.details.material.unknown",
         "scene.title.required", "scene.title.too-long",
         "scene.description.too-long",
         "scene.place.too-long",

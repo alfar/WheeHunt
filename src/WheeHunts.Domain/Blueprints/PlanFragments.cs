@@ -21,6 +21,9 @@ public sealed record LiftResult(Blueprint Blueprint, IReadOnlyList<LeftOut> Left
 /// </summary>
 public sealed record AddedFragment(IReadOnlyDictionary<Guid, Guid> Scenes, Guid? EntrySceneId, Guid? ExitSceneId);
 
+/// <summary>What merging a scene into another did not take along (see <see cref="Plan.MergeIntoScene"/>).</summary>
+public sealed record MergedScene(IReadOnlyList<LeftOut> LeftOut);
+
 internal sealed record FragmentScene(
     Guid SourceId, string Title, string? Description, SceneMedium Medium, string? Place, string BlocksJson, string SetupBlocksJson);
 
@@ -198,6 +201,8 @@ public sealed class LiftSelection
         _language = language;
         LeftOut = leftOut;
     }
+
+    internal FragmentContent Content => _content;
 
     /// <summary>What the lift left behind (see <see cref="Blueprints.LeftOut"/>).</summary>
     public IReadOnlyList<LeftOut> LeftOut { get; }

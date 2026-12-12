@@ -21,7 +21,7 @@ public sealed record StartSceneRequest(Guid SceneId);
 
 /// <summary>
 /// A Scene, as the author sees it. <see cref="Blocks"/> is the layout players see: an array of content blocks.
-/// <see cref="SetupBlocks"/> is for the parent only (setup manual, run book, reset checklist).
+/// <see cref="SetupBlocks"/> is for the parent only (setup manual, run book, reset checklist, handouts to print).
 /// </summary>
 public sealed record SceneDto(
     Guid Id, string Title, string? Description, SceneMedium Medium, string? Place, JsonElement Blocks, JsonElement SetupBlocks)
@@ -47,13 +47,43 @@ public sealed record ConnectionDto(Guid Id, Guid FromSceneId, Guid ToSceneId, bo
 /// <summary>What the validator found in a Blueprint or a Hunt. The editor words each code in the author's language.</summary>
 public sealed record ValidationDto(IReadOnlyList<ValidationIssue> Issues);
 
+/// <summary>A material or tool a blueprint needs. <see cref="Kind"/> is <c>material</c> or <c>tool</c>.</summary>
+public sealed record MaterialRequirementDto(string Id, string Kind, int Quantity, bool Optional);
+
+/// <summary>What a blueprint says about itself for someone choosing one. Every part is optional.</summary>
+public sealed record BlueprintDetailsDto(
+    int? AgeMin, int? AgeMax, int? PrepMinutes, bool Reusable, string? Yields, IReadOnlyList<MaterialRequirementDto> Materials)
+{
+    public static BlueprintDetailsDto? From(BlueprintDetails? details) =>
+        details is null
+            ? null
+            : new BlueprintDetailsDto(
+                details.AgeMin, details.AgeMax, details.PrepMinutes, details.Reusable, details.Yields,
+                details.Materials.Select(m => new MaterialRequirementDto(m.MaterialId, m.Kind.ToString().ToLowerInvariant(), m.Quantity, m.Optional)).ToList());
+}
+
+/// <summary>A material the author says a blueprint needs. Whether it is a material or a tool comes from the catalogue.</summary>
+public sealed record MaterialRequirementRequest(string Id, int Quantity = 1, bool Optional = false);
+
+/// <summary>Replaces a blueprint's details. A request with nothing in it clears them.</summary>
+public sealed record BlueprintDetailsRequest(
+    int? AgeMin, int? AgeMax, int? PrepMinutes, bool Reusable, string? Yields, IReadOnlyList<MaterialRequirementRequest>? Materials);
+
+public sealed record VisibilityRequest(bool IsPublic);
+
+/// <summary>Merge one scene of a blueprint (<see cref="SceneId"/>) into a scene of the plan in the address.</summary>
+public sealed record MergeSceneRequest(Guid BlueprintId, Guid SceneId);
+
+/// <summary>The plan after the merge, and what the merge could not take along (kind, id and reason of each).</summary>
+public sealed record MergeSceneResponse(PlanDto Plan, IReadOnlyList<LeftOutDto> LeftOut);
+
 /// <summary>
-/// A blueprint in a list. <see cref="IsPublic"/> ones (the built-in recipes) are listed for every author; <see cref="Mine"/>
-/// says whether this author may change it. <see cref="Recipe"/> is set when it is a physical recipe.
+/// A blueprint in a list. <see cref="IsPublic"/> ones are listed for every author; <see cref="Mine"/> says whether this author
+/// may change it. <see cref="Details"/> is set when the author said something about it (age, preparation, materials).
 /// </summary>
 public sealed record BlueprintSummaryDto(
     Guid Id, string Title, string? Description, string? Language, int SceneCount, DateTimeOffset UpdatedAt,
-    bool IsPublic = false, bool Mine = true, RecipeInfo? Recipe = null);
+    bool IsPublic = false, bool Mine = true, BlueprintDetailsDto? Details = null);
 
 /// <summary>
 /// A hunt or a blueprint as the author edits it: the same content either way. <see cref="Kind"/> is <c>hunt</c> or
@@ -81,7 +111,7 @@ public sealed record PlanDto(
     int? MaxActiveSessions = null,
     bool IsPublic = false,
     bool Mine = true,
-    RecipeInfo? Recipe = null)
+    BlueprintDetailsDto? Details = null)
 {
     /// <summary>
     /// <paramref name="viewer"/> is who is asking, when it may be someone other than the owner (reading a public blueprint);
@@ -116,7 +146,7 @@ public sealed record PlanDto(
             hunt?.MaxActiveSessions,
             blueprint?.IsPublic ?? false,
             viewer is null || viewer == plan.OwnerId,
-            blueprint?.Recipe);
+            BlueprintDetailsDto.From(blueprint?.Details));
     }
 }
 

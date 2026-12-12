@@ -88,37 +88,4 @@ public class CatalogueTests
         Assert.Equal("Bor", material.Name.Get(null));
     }
 
-    // --- recipe information on a blueprint --------------------------------------------------------------------
-
-    [Fact]
-    public void A_recipe_document_is_read_into_what_the_recipe_says_about_itself()
-    {
-        var info = RecipeInfo.FromJson(
-            """{"ageMin":8,"ageMax":14,"prepMinutes":25,"materials":[{"id":"paper","quantity":2,"optional":false}],"tools":["printer"],"yields":"code-word","reusable":true}""")!;
-
-        Assert.Equal(8, info.AgeMin);
-        Assert.Equal(25, info.PrepMinutes);
-        Assert.Equal(new RecipeMaterial("paper", 2, false), info.Materials.Single());
-        Assert.Equal(["printer"], info.Tools);
-        Assert.Equal("code-word", info.Yields);
-        Assert.True(info.Reusable);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("not json")]
-    public void No_recipe_document_or_one_that_does_not_parse_means_not_a_recipe(string? json)
-    {
-        Assert.Null(RecipeInfo.FromJson(json));
-    }
-
-    [Fact]
-    public void A_new_blueprint_is_private_and_not_a_recipe()
-    {
-        var blueprint = Blueprint.Create(Guid.NewGuid(), "B", null, null, DateTimeOffset.UtcNow);
-
-        Assert.False(blueprint.IsPublic);
-        Assert.Null(blueprint.Recipe);
-    }
 }

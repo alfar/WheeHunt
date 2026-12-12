@@ -384,28 +384,7 @@ public abstract class Plan
         }
 
         var sceneMap = fragment.Scenes.ToDictionary(s => s.SourceId, _ => Guid.CreateVersion7());
-        var incoming = FragmentNodes.Parse(fragment);
-        var taken = FragmentNodes.Of(this).Ids();
-        var ids = incoming.Ids();
-
-        var puzzles = UniqueIds(ids[RefKind.Puzzle], taken[RefKind.Puzzle], []);
-        var items = UniqueIds(ids[RefKind.Item], taken[RefKind.Item], []);
-        var characters = UniqueIds(ids[RefKind.Character], taken[RefKind.Character], [Play.PlayContent.ImplicitCharacterId]);
-        var stateNames = UniqueIds(ids[RefKind.StateName], taken[RefKind.StateName], []);
-        var interactions = UniqueIds(ids[RefKind.Interaction], taken[RefKind.Interaction], []);
-
-        string Map(RefKind kind, string id) => kind switch
-        {
-            RefKind.Scene => Guid.TryParseExact(id, "D", out var scene) && sceneMap.TryGetValue(scene, out var moved) ? moved.ToString() : id,
-            RefKind.Puzzle => puzzles[id],
-            RefKind.Item => items[id],
-            RefKind.Character => characters[id],
-            RefKind.StateName => stateNames[id],
-            RefKind.Interaction => interactions[id],
-            _ => id,
-        };
-
-        incoming.Walk(Map);
+        var incoming = Remap(fragment, sceneMap);
 
         // Check everything before changing anything.
         var existingBlockIds = _scenes.SelectMany(s => s.Blocks.Flatten()).Select(b => b.Id).ToHashSet(StringComparer.Ordinal);
@@ -466,6 +445,115 @@ public abstract class Plan
             sceneMap,
             fragment.EntryScene is { } entry ? sceneMap.GetValueOrDefault(entry) : null,
             fragment.ExitScene is { } exit ? sceneMap.GetValueOrDefault(exit) : null);
+    }
+
+    /// <summary>
+    /// Appends one scene of <paramref name="source"/> to the scene <paramref name="sceneId"/> of this plan: its blocks and
+    /// its setup blocks go at the end of the respective lists, and the items, roles, state and rules that belong to it are
+    /// added to the plan with every id made unique (see <see cref="AddContent"/>). The scene's own title, description, place
+    /// and medium stay as they are, and nothing is connected. Rules and conditions that point at other scenes of the source
+    /// are left out and reported, as when lifting. Everything is checked before anything is changed.
+    /// </summary>
+    public MergedScene MergeIntoScene(Guid sceneId, Plan source, Guid sourceSceneId, DateTimeOffset now)
+    {
+        var target = GetScene(sceneId);
+        var selection = PlanFragments.Select(source, [sourceSceneId]);
+        var fragment = selection.Content;
+        var incoming = Remap(fragment, new Dictionary<Guid, Guid> { [sourceSceneId] = sceneId });
+
+        // Blocks: appended after the scene's own. Remap made their ids unique in the whole plan.
+        var blocks = (JsonNode.Parse(target.BlocksJson) as JsonArray) ?? [];
+        foreach (var node in (incoming.Blocks[0] as JsonArray ?? []).ToList())
+        {
+            blocks.Add(node!.DeepClone());
+        }
+
+        var blocksJson = blocks.ToJsonString();
+        if (blocksJson.Length > MaxBlocksJsonLength)
+        {
+            throw new RuleParseException("rules.invalid-value", "$", $"The document is too large (at most {MaxBlocksJsonLength} characters).");
+        }
+
+        using (var doc = JsonDocument.Parse(blocksJson))
+        {
+            var others = _scenes.Where(s => s.Id != sceneId).SelectMany(s => s.Blocks.Flatten()).Select(b => b.Id).ToHashSet(StringComparer.Ordinal);
+            foreach (var (block, path) in BlockParser.Parse(doc.RootElement).FlattenWithPath())
+            {
+                if (others.Contains(block.Id))
+                {
+                    throw new RuleParseException("rules.duplicate-id", $"{path}.id", $"Block id '{block.Id}' is already used in another scene.");
+                }
+            }
+        }
+
+        // Setup blocks are not puzzles: their ids only have to be unique within the scene.
+        var setup = (JsonNode.Parse(target.SetupBlocksJson) as JsonArray) ?? [];
+        var setupIncoming = (JsonNode.Parse(fragment.Scenes[0].SetupBlocksJson) as JsonArray) ?? [];
+        var setupTaken = setup.OfType<JsonObject>().Select(o => FragmentRefs.Text(o["id"]) ?? "").ToHashSet(StringComparer.Ordinal);
+        var setupIds = UniqueIds(setupIncoming.OfType<JsonObject>().Select(o => FragmentRefs.Text(o["id"]) ?? ""), setupTaken, []);
+        foreach (var node in setupIncoming.OfType<JsonObject>().ToList())
+        {
+            var copy = (JsonObject)node.DeepClone();
+            copy["id"] = setupIds[FragmentRefs.Text(node["id"]) ?? ""];
+            setup.Add(copy);
+        }
+
+        var setupJson = setup.ToJsonString();
+        if (setupJson.Length > MaxSetupBlocksJsonLength)
+        {
+            throw new RuleParseException("rules.invalid-value", "$", $"The document is too large (at most {MaxSetupBlocksJsonLength} characters).");
+        }
+
+        SetupBlockParser.Parse(setupJson);
+
+        var mergedCharacters = Merge(CharactersJson, incoming.Characters, MaxCharactersJsonLength);
+        CharacterParser.Parse(JsonDocument.Parse(mergedCharacters).RootElement);
+        var mergedItems = Merge(ItemsJson, incoming.Items, MaxItemsJsonLength);
+        ItemParser.Parse(JsonDocument.Parse(mergedItems).RootElement);
+        var mergedRules = MergeRules(RulesJson, incoming.Rules);
+        RuleParser.ParseRuleSet(mergedRules);
+
+        // Nothing below can fail.
+        target.SetBlocks(blocksJson);
+        target.SetSetupBlocks(setupJson);
+        CharactersJson = mergedCharacters;
+        ItemsJson = mergedItems;
+        RulesJson = mergedRules;
+        PruneRoleStartScenes();
+        PruneItemPlacements();
+        Touch(now);
+        return new MergedScene(selection.LeftOut);
+    }
+
+    /// <summary>
+    /// The fragment's parts as editable JSON with every id made unique in this plan and rewritten wherever it is mentioned.
+    /// <paramref name="sceneMap"/> says where each scene of the fragment goes (source id to the scene id in this plan).
+    /// </summary>
+    private FragmentNodes Remap(FragmentContent fragment, IReadOnlyDictionary<Guid, Guid> sceneMap)
+    {
+        var incoming = FragmentNodes.Parse(fragment);
+        var taken = FragmentNodes.Of(this).Ids();
+        var ids = incoming.Ids();
+
+        var puzzles = UniqueIds(ids[RefKind.Puzzle], taken[RefKind.Puzzle], []);
+        var items = UniqueIds(ids[RefKind.Item], taken[RefKind.Item], []);
+        var characters = UniqueIds(ids[RefKind.Character], taken[RefKind.Character], [Play.PlayContent.ImplicitCharacterId]);
+        var stateNames = UniqueIds(ids[RefKind.StateName], taken[RefKind.StateName], []);
+        var interactions = UniqueIds(ids[RefKind.Interaction], taken[RefKind.Interaction], []);
+
+        string Map(RefKind kind, string id) => kind switch
+        {
+            RefKind.Scene => Guid.TryParseExact(id, "D", out var scene) && sceneMap.TryGetValue(scene, out var moved) ? moved.ToString() : id,
+            RefKind.Puzzle => puzzles[id],
+            RefKind.Item => items[id],
+            RefKind.Character => characters[id],
+            RefKind.StateName => stateNames[id],
+            RefKind.Interaction => interactions[id],
+            _ => id,
+        };
+
+        incoming.Walk(Map);
+        return incoming;
     }
 
     /// <summary>

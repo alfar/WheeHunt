@@ -6,6 +6,11 @@
   "blueprint.title.too-long": "Titlen må højst være på {max} tegn.",
   "blueprint.description.too-long": "Beskrivelsen må højst være på {max} tegn.",
   "blueprint.language.too-long": "Sproget må højst være på {max} tegn.",
+  "blueprint.details.age.invalid": "Alder skal være mellem 0 og {max}, og den yngste må ikke være ældre end den ældste.",
+  "blueprint.details.prep.invalid": "Forberedelsestiden skal være mellem 0 og {max} minutter.",
+  "blueprint.details.yields.too-long": "Teksten om, hvad den giver, må højst være på {max} tegn.",
+  "blueprint.details.materials.invalid": "Angiv højst {max} forskellige materialer, hvert én gang, med et antal fra 1 til {maxQuantity}.",
+  "blueprint.details.material.unknown": "Materialet '{id}' findes ikke i kataloget.",
 
   "scene.title.required": "Scenens titel skal udfyldes.",
   "scene.title.too-long": "Scenens titel må højst være på {max} tegn.",

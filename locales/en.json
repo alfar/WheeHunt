@@ -6,6 +6,11 @@
   "blueprint.title.too-long": "The title must be at most {max} characters.",
   "blueprint.description.too-long": "The description must be at most {max} characters.",
   "blueprint.language.too-long": "The language must be at most {max} characters.",
+  "blueprint.details.age.invalid": "An age must be between 0 and {max}, and the youngest cannot be older than the oldest.",
+  "blueprint.details.prep.invalid": "The preparation time must be between 0 and {max} minutes.",
+  "blueprint.details.yields.too-long": "The text about what it gives must be at most {max} characters.",
+  "blueprint.details.materials.invalid": "Use at most {max} different materials, each once, with a quantity from 1 to {maxQuantity}.",
+  "blueprint.details.material.unknown": "The material '{id}' is not in the catalogue.",
 
   "scene.title.required": "The scene title is required.",
   "scene.title.too-long": "The scene title must be at most {max} characters.",

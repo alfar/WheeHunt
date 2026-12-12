@@ -1,3 +1,7 @@
+-- OBSOLETE: this script writes the "RecipeJson" column, which the BlueprintDetails migration removed (recipes are plain public
+-- blueprints now, with age, preparation and materials as real columns and rows). It will fail on a current database. Rows that
+-- were loaded with it before that migration were converted by it. Delete this file, or rewrite it for the new shape.
+--
 -- The built-in physical recipes, as public blueprints (hunt-first milestone 8). Generated from catalogue/recipes/*.json.
 --
 -- Run once against the WheeHunts database, with the id of the author account that should own them:

@@ -63,14 +63,37 @@ internal sealed class PlanConfiguration : IEntityTypeConfiguration<Plan>
     }
 }
 
-/// <summary>What only a blueprint has (the columns are empty for a hunt): whether it is public and its recipe document.</summary>
+/// <summary>
+/// What only a blueprint has (the columns are empty for a hunt): whether it is public, and its details as plain columns
+/// (so discovery can filter on them) plus one row per material in <c>blueprint_materials</c>.
+/// </summary>
 internal sealed class BlueprintTypeConfiguration : IEntityTypeConfiguration<Blueprint>
 {
     public void Configure(EntityTypeBuilder<Blueprint> builder)
     {
         builder.Property(b => b.IsPublic);
-        builder.Property(b => b.RecipeJson).HasColumnType("jsonb");
-        builder.Ignore(b => b.Recipe);
+        builder.Property(b => b.AgeMin);
+        builder.Property(b => b.AgeMax);
+        builder.Property(b => b.PrepMinutes);
+        builder.Property(b => b.Reusable);
+        builder.Property(b => b.Yields).HasMaxLength(BlueprintDetails.MaxYieldsLength);
+        builder.Ignore(b => b.Details);
+
+        // Owned, so the rows are always loaded with the blueprint and go with it. They are replaced as a set.
+        builder.OwnsMany(b => b.Materials, materials =>
+        {
+            materials.ToTable("blueprint_materials");
+            materials.WithOwner().HasForeignKey("BlueprintId");
+            materials.HasKey(m => m.Id);
+            materials.Property(m => m.Id).ValueGeneratedNever();
+            materials.Property<Guid>("BlueprintId");
+            materials.Property(m => m.MaterialId).HasMaxLength(64).IsRequired();
+            materials.Property(m => m.Kind).HasConversion<string>().HasMaxLength(20).IsRequired();
+            materials.Property(m => m.Quantity).IsRequired();
+            materials.Property(m => m.Optional).IsRequired();
+            materials.HasIndex(m => m.MaterialId);
+        });
+        builder.Navigation(b => b.Materials).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }
 

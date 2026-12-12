@@ -21,17 +21,61 @@ public sealed class Blueprint : Plan
     /// <summary>The scene that leads on to the rest of a hunt. Optional.</summary>
     public Guid? ExitSceneId { get; private set; }
 
+    private readonly List<BlueprintMaterial> _materials = [];
+
     /// <summary>
-    /// Whether every author may list and add this blueprint (never change it). Nothing in the API sets it: the built-in
-    /// recipes are put in the database, marked public, by the script in <c>db/recipe-blueprints.sql</c>.
+    /// Whether every author may list, read, add and merge this blueprint (never change it). The owner publishes and
+    /// unpublishes it with <see cref="SetPublic"/>. Copies already made are not affected when it is unpublished.
     /// </summary>
     public bool IsPublic { get; private set; }
 
-    /// <summary>The recipe document (see <see cref="Recipe"/>) as stored, or null for a blueprint that is not a recipe.</summary>
-    public string? RecipeJson { get; private set; }
+    public int? AgeMin { get; private set; }
 
-    /// <summary>What a physical recipe says about itself (age, prep time, materials, what it yields). Null for other blueprints.</summary>
-    public RecipeInfo? Recipe => RecipeInfo.FromJson(RecipeJson);
+    public int? AgeMax { get; private set; }
+
+    public int? PrepMinutes { get; private set; }
+
+    public bool Reusable { get; private set; }
+
+    public string? Yields { get; private set; }
+
+    /// <summary>The materials and tools it needs (one row each).</summary>
+    public IReadOnlyList<BlueprintMaterial> Materials => _materials;
+
+    /// <summary>What the blueprint says about itself (age, prep time, materials, what it yields). Null when it says nothing.</summary>
+    public BlueprintDetails? Details
+    {
+        get
+        {
+            var details = new BlueprintDetails(
+                AgeMin, AgeMax, PrepMinutes, Reusable, Yields, _materials.Select(m => m.ToRequirement()).ToList());
+            return details.IsEmpty ? null : details;
+        }
+    }
+
+    /// <summary>Makes the blueprint visible to every author, or private again.</summary>
+    public void SetPublic(bool isPublic, DateTimeOffset now)
+    {
+        IsPublic = isPublic;
+        Touch(now);
+    }
+
+    /// <summary>
+    /// Replaces the details (null clears them). The material ids are the host's to check against the catalogue; their kind
+    /// comes from it.
+    /// </summary>
+    public void SetDetails(BlueprintDetails? details, DateTimeOffset now)
+    {
+        var valid = (details ?? new BlueprintDetails(null, null, null, false, null, [])).Validated();
+        AgeMin = valid.AgeMin;
+        AgeMax = valid.AgeMax;
+        PrepMinutes = valid.PrepMinutes;
+        Reusable = valid.Reusable;
+        Yields = valid.Yields;
+        _materials.Clear();
+        _materials.AddRange(valid.Materials.Select(m => new BlueprintMaterial(m)));
+        Touch(now);
+    }
 
     public static Blueprint Create(
         Guid ownerId, string title, string? description, string? language, DateTimeOffset now)

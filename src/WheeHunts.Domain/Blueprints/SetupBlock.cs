@@ -7,15 +7,17 @@ namespace WheeHunts.Domain.Blueprints;
 
 /// <summary>
 /// Which of the parent's documents a setup block goes into (design document, section 7): the setup manual
-/// (ordered by physical work), the run book (ordered by game flow, with the rescue ladder) or the reset checklist.
+/// (ordered by physical work), the run book (ordered by game flow, with the rescue ladder), the reset checklist, or the
+/// sheets to print and hand to the children (a code chart, a map). A handout is still parent-side data: it never reaches a phone.
 /// </summary>
 public static class SetupSections
 {
     public const string Setup = "setup";
     public const string Runbook = "runbook";
     public const string Reset = "reset";
+    public const string Handout = "handout";
 
-    public static IReadOnlyList<string> All { get; } = [Setup, Runbook, Reset];
+    public static IReadOnlyList<string> All { get; } = [Setup, Runbook, Reset, Handout];
 }
 
 /// <summary>
