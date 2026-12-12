@@ -20,7 +20,7 @@ export interface ItemStack {
   /** What the Blueprint defines for the item (the id stands in for the name when it defines nothing). */
   name: string
   description: string | null
-  /** A resolved picture, or null for none (no icon, or a slot the Hunt has no photo for). */
+  /** A resolved picture, or null for none (no icon, or an empty image not filled in yet). */
   icon: ImageView | null
 }
 

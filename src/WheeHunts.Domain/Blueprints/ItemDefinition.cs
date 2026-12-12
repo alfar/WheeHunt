@@ -14,8 +14,8 @@ public sealed record ItemPlacement(string? SceneId, string? CharacterId, int Cou
 /// <summary>
 /// A kind of thing players can carry or find, defined on the Blueprint. Rules refer to it by <see cref="Id"/>;
 /// players see <see cref="Name"/>, <see cref="Description"/> and the <see cref="Icon"/>, which is a
-/// <see cref="MediaReference"/> document (a public image, an address, a cell of a sprite sheet or a slot the parent
-/// fills with a photo of the real object), or null for none. <see cref="Start"/> says where it lies when a game
+/// <see cref="MediaReference"/> document (a public image, an address, a cell of a sprite sheet or the hunt author's own
+/// private photo of the real object), or null for none. <see cref="Start"/> says where it lies when a game
 /// starts, so a plan does not need a rule to hand out what the players begin with.
 /// </summary>
 public sealed record ItemDefinition(string Id, string Name, string? Description, JsonElement? Icon, IReadOnlyList<ItemPlacement> Start);

@@ -14,7 +14,7 @@ Guiding principles:
 
 - The physical experience is central. Padlocks, hidden objects, printed inlays, chessboards, shadows and jigsaw pieces are first-class concepts, not decoration.
 - Work with things parents already own. Selling kits is not a priority.
-- Support all ambition levels without intimidating the basic user: ready-made hunt, combine templates, design your own, and (eventually) build your own mechanics. A simple hunt must stay simple.
+- Support all ambition levels without intimidating the basic user: ready-made hunt, combine blueprints, design your own, and (eventually) build your own mechanics. A simple hunt must stay simple.
 - Adults play alongside children and act as the referee. There is no live parent dashboard or remote control. Help for the parent comes as a **run book** (section 7.5).
 - AI is optional assistance. Its output is ordinary editable content, and the core never depends on it.
 - A useful product matters more than maximum commercial potential.
@@ -33,7 +33,7 @@ Guiding principles:
 - Danish UI first, i18n from day one.
 
 ### Deferred
-- Visual rule editor (rules are written as JSON/YAML at first; templates and the linear editor generate them).
+- Visual rule editor (rules are written as JSON/YAML at first; blueprints and the linear editor carry them).
 - Character abilities and a full world simulation like the 2024 dungeon (the model allows it; the first release need not expose it).
 - Real-time push (start with polling; see section 4).
 - Difficulty and duration estimator (reserve fields only).
@@ -105,7 +105,7 @@ An Interaction is declarative JSON stored as `jsonb` and **evaluated on the serv
 - reveal content (text, image, letter fragment, a QR shown on screen for N seconds, free text for the outside world, ciphertext for the next puzzle)
 - start a cooldown
 
-Simple hunts never see this. A linear hunt is a chain of Scenes and Connections, and the editor generates one State flag per step and the matching Interactions. Templates generate rules the same way.
+Simple hunts never see this. A linear hunt is a chain of Scenes and Connections, and the editor generates one State flag per step and the matching Interactions. Blueprints carry their rules the same way.
 
 ### 3.4 Secrets: how the physical world talks to the system
 
@@ -129,7 +129,7 @@ Clues can be delivered by something physical: print, an audio recording on a CD,
 
 ### 3.6 Validation
 
-- **Plan validator (built, hunt-first milestone 1):** one validator for both kinds. The **logic checks** run for hunts and blueprints: for the linear and template-generated subset, check every Scene reachable, no dead ends, every Secret has a producer and a consumer, every merge satisfiable. For free-form rules the validator can only warn: reachability in general needs a state-space search. Do a bounded search where the state space is small.
+- **Plan validator (built, hunt-first milestone 1):** one validator for both kinds. The **logic checks** run for hunts and blueprints: for the linear and generated subset, check every Scene reachable, no dead ends, every Secret has a producer and a consumer, every merge satisfiable. For free-form rules the validator can only warn: reachability in general needs a state-space search. Do a bounded search where the state space is small.
 - **Completeness checks, hunts only:** every block type says which of its required fields are empty (`Missing`: the image of an `image` block or a `hint-card` that has an image slot, the answer of a `code-word`, the message of a `morse-lamp`), and each empty field is one `hunt.field.missing` issue naming the block, scene and field, so the editor can jump to it. When several roles can be picked at the start, the start scene must hold a `character-picker` block (`hunt.start.no-role-picker`). Starting a game from the QR code is refused while there are any. Still to come: every Secret has a value; every Entry point printed and verified; the setup manual fully ticked.
 - **"Why is this locked?" inspector:** an author/debug view that shows which Conditions failed in a given Session state. Also available in Storybook.
 
@@ -160,7 +160,7 @@ Clues can be delivered by something physical: print, an audio recording on a CD,
   - **Player app:** minimal mobile page, small bundle, no login.
   - A small **parent view** (setup manual and run book) built on the same API.
 - **Printables and documents:** server-side PDF generation (QR cards, fragment sheets, setup manual, run book, reset checklist).
-- **Catalogue:** JSON files in the repo (`/catalogue/materials`, `/catalogue/recipes`, later `/catalogue/alphabets` and `/catalogue/templates`), loaded and validated at startup. A materials file is an array of materials; a recipe is one file named after its id (`padlocked-box.json`). No admin UI until the catalogue is large.
+- **Catalogue:** JSON files in the repo (`/catalogue/materials`, later `/catalogue/alphabets`), loaded and validated at startup. A materials file is an array of materials. Recipes are no longer files: they are public Blueprints in the database (7.2). No admin UI until the catalogue is large.
 - **Hosting:** one small VM or App Service, cheap and simple, on a subdomain of whee.dk (for example hunts.whee.dk). MonsterASP with MSSQL was considered; Postgres is the decision, and the domain code stays provider-neutral so this can change.
 - **i18n:** all UI strings and catalogue text keyed; Danish (`da`) is the default locale, English added later. Blueprint content is free text in any language. Internal model names are English; the Danish UI can use its own words.
 - **Privacy:** players get an anonymous device token and a Session code only. Author accounts hold an email address (never shown to others), a display name (shown next to an author's blueprints) and a password hash. Aggregate anonymous events may be added later for estimation. No IPs tied to sessions in long-term logs.
@@ -177,7 +177,7 @@ The repo already has `WheeHunts.sln` and `WheeHunts.Domain`. The structure below
   /WheeHunts.UI/wheehunts-player   React player app (built)
   /web/puzzles            puzzle type packages (TS/JS), only once the two apps really share code
 /catalogue
-  /materials  /recipes  /alphabets  /templates
+  /materials  /alphabets      (recipes and ready-made blueprints are public blueprints in the database, see 7.2)
 /tests
 /reference                your 2021-2024 hunts, kept out of the build
 ```
@@ -316,7 +316,7 @@ What this means for the contract:
 8. **Tolerant attempts** exist (colour distance), so sealed checks cannot cover everything.
 9. **No-check pages** exist (braille, image maps): pure content, decoded on paper.
 
-Porting notes: the pages are small, self-contained HTML with inline JS, so each can become a puzzle type with modest effort. Known bugs in the originals (a mistyped `Input` call in 2021 mette/second, a syntax error in the 2023 Cistercian page, silent failure in the 2023 Rubik page) are an argument for a shared, tested set. When catalogue templates are made from these hunts, replace the children's names, the real shop and the personal Minecraft coordinates with sample data.
+Porting notes: the pages are small, self-contained HTML with inline JS, so each can become a puzzle type with modest effort. Known bugs in the originals (a mistyped `Input` call in 2021 mette/second, a syntax error in the 2023 Cistercian page, silent failure in the 2023 Rubik page) are an argument for a shared, tested set. When ready-made blueprints are made from these hunts, replace the children's names, the real shop and the personal Minecraft coordinates with sample data.
 
 ## 6. Blueprints as templates (hunt-first, decided 2026-12-09)
 
@@ -407,8 +407,8 @@ Reserve nullable fields: puzzle `typicalMinutes`, `ageRange`, `difficulty`, `ass
 3. **Session and player core:** Hunt and Session entities, Entry point tokens, device tokens, scene rendering, shared State with polling and optimistic concurrency.
 4. **First puzzle types:** code word, hint card with image, then port `morse-lamp`, `sequence-memory`, `wire-cut` (with generated manual) and `colour-match`. Add `not-before` and cooldown conditions and the letter-fragment effect.
    *Done, with these decisions:* the conditions and the letter effect already existed from phase 2. All puzzle instances are **author-fixed** (the sequence, wire order and target colour are config); a "randomise for me" button belongs to the editor later. The **wire-cut manual (`companion`) is deferred** to phase 6 (Documents), so `wire-cut` has no companion yet. Multi-round state (`sequence-memory` round, `wire-cut` cuts) lives in the Session under `puzzle/<id>/state` and a mistake resets it. `morse-lamp` sends only blink timings, never the message; `colour-match` answers only "wrong" on a miss, so the colour cannot be found by trial. **Update (dogfood):** `colour-match` has an opt-in `showTarget` (default off). When on, the view carries `targetImage`, a one-pixel PNG data URI of the target (never the colour code), and the player splits the colour field: target on one half, the current mix on the other, because a printed colour never matches a screen. This keeps the value out of the payload and page source but is not secrecy (a pixel can be read), so use it for "match what you see", not for "find it in the real world".
-5. **Catalogue:** material and recipe file formats, loader and validator, first ~10 recipes from your own hunts.
-   *Done, with these decisions:* the catalogue is **only about the physical side**; online puzzles stay puzzle types. **A recipe is copied, not referenced:** adding one to a Scene copies its content into that Scene's **`SetupBlocks`** (7.2), so the author edits it like any other content, later recipe changes never reach existing Blueprints, and no versioning is needed. `SetupBlocks` is a second block list on the Scene, separate from the player-facing `Blocks`, so parent content can never reach a phone (the player view reads `Blocks` only). Each setup block carries a **section tag** (`setup`, `runbook` or `reset`) saying which parent document it feeds. Setup blocks are text and images only, with no `visibleWhen`, and their ids only need to be unique within the Scene. **Materials are not recipes:** they are the vocabulary a recipe points at (`kind` is `material` or `tool`), kept for the shopping list and for inventory discovery in phase 10. Files are JSON, validated at startup (an invalid file stops the host). The first ten recipes are **drafts written from the examples in this document, not ported from the author's own hunts**, and need a pass by someone who has run them. **Not in this phase:** the structured physical part on a Scene (materials, tools, prep minutes, the Secret a Scene yields) beyond what the copied blocks say, recipe slots (`{lock_code}`) and templates (phase 9), copying images (there is no asset storage yet, so image blocks hold a URL), `alphabets` (a printable table is just an image or text block in a recipe; the data for online ciphers belongs to those puzzle types), and the documents themselves (phase 6).
+5. **Catalogue:** material file format, loader and validator, first ~10 recipes (now public blueprints, 7.2).
+   *Done, with these decisions (revised by hunt-first milestone 8, see 7.2):* the catalogue is **only about the physical side**; online puzzles stay puzzle types. **A recipe is copied, not referenced:** it is a public one-scene Blueprint, and adding it to a hunt copies it (`AddFragment`), so the author edits it like any other content, later recipe changes never reach existing hunts, and no versioning is needed. Its instructions live in the scene's **`SetupBlocks`**, a second block list separate from the player-facing `Blocks`, so parent content can never reach a phone. Each setup block carries a **section tag** (`setup`, `runbook` or `reset`) saying which parent document it feeds. Setup blocks are text and images only, with no `visibleWhen`, and their ids only need to be unique within the Scene. **Materials are not recipes:** they are the vocabulary a recipe points at (`kind` is `material` or `tool`), kept for the shopping list and for inventory discovery in phase 10; they stay JSON files, validated at startup (an invalid file stops the host). The first ten recipes were **drafts written from the examples in this document, not ported from the author's own hunts**, and need a pass by someone who has run them; they are loaded by `db/recipe-blueprints.sql`. **Not in this phase:** recipe parameters (`{lock_code}`, now just empty fields, section 6) and ready-made blueprints (phase 9), `alphabets` (a printable table is just an image or text block in a recipe; the data for online ciphers belongs to those puzzle types), and the documents themselves (phase 6).
 6. **Documents:** QR cards, fragmented QR, setup manual (with photo capture), run book, reset checklist.
    *First slice done, with these decisions:*
    - **Print-styled HTML in the editor, no server-side PDF.** Separate routes (`#/hunts/:id/print/...`) without the editor's navigation; the browser prints them (A4, 100% scale). Sizes are in mm so a printed code is the size we say it is, and a **print test page** (QR in three sizes, a 5 cm ruler) lets the parent check printer and phone first. The documents are derived in the editor from the plan and the hunt; the API stores nothing new for them.
@@ -435,7 +435,7 @@ Reserve nullable fields: puzzle `typicalMinutes`, `ageRange`, `difficulty`, `ass
    7. *Docs (done):* README and CLAUDE.md follow the code.
    8. *Recipes as Blueprints (done):* the merge described in 7.2. Public blueprints (`IsPublic`, loaded by `db/recipe-blueprints.sql`), the `recipe` metadata column, the recipe endpoints and catalogue recipe files removed, and the editor lists recipes (with age, prep time and materials) next to your own blueprints.
 8. **Dogfood:** run one of your own hunts with your children. Record what hurt.
-9. **Templates:** first complete ready-made Blueprints, built on the lift-and-add model of 7a (slots no longer exist).
+9. **Ready-made blueprints:** content, not a new mechanism. The first complete, multi-scene public Blueprints (candidates: the 2021 advent calendar, the 2022 crafting world), one row per language, loaded like the recipes (`db/`) and added with the lift-and-add model of 7a. Small code gap to check first: the editor's add list groups public blueprints under "recipes" (`HuntFragments.tsx`), so a public blueprint without recipe metadata works but sits under the wrong heading.
 10. **Discovery:** inventory-based recipe search.
 11. **AI assist** (optional).
 12. **Sharing and lineage UI, then SaaS and billing.**
@@ -445,7 +445,7 @@ Benchmark for v1: it should be able to reproduce one of your own earlier hunts e
 ## 12. Risks and open questions
 
 - **Rules engine scope creep.** A general engine could swallow the project before the first simple hunt works. Mitigation: ship the small condition/effect set in 3.3, build the linear generator first, and keep the 2024-style world as a stretch benchmark.
-- **Complexity for ordinary parents.** Rules are hidden behind templates and the linear editor. Every simple feature must be buildable without seeing rules.
+- **Complexity for ordinary parents.** Rules are hidden behind blueprints and the linear editor. Every simple feature must be buildable without seeing rules.
 - **Debuggability.** Free-form rules can be mysterious; the "why is this locked?" inspector is part of phase 2, not an extra.
 - **Unsolvable hunts.** The validator can only check the simple subset reliably; free-form rules produce warnings.
 - **Physical steps are unobserved.** Difficulty miscalculation (the piano melody) is caught by the run book's rescue ladder and assumed-knowledge notes, not by the system.

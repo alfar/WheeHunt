@@ -4,7 +4,7 @@ import type { AttemptResult } from '../api/types'
 import { BlockRenderer, PlayActionsContext } from 'wheehunts-blocks'
 import {
   boxBlock, characterPickerBlock, coins, columnsBlock, currentCharacterBlock, dividerBlock, inventoryBlock, roomItemsBlock, rope,
-  spriteTorch, undefinedItem, codeWordBlock, colourMatchBlock, colourMatchWithTargetBlock, emptySlotImageBlock, hintCardBlock, imageBlock, morseLampBlock, sequenceMemoryBlock,
+  spriteTorch, undefinedItem, codeWordBlock, colourMatchBlock, colourMatchWithTargetBlock, emptyImageBlock, hintCardBlock, imageBlock, morseLampBlock, sequenceMemoryBlock,
   spriteImageBlock, textBlock, unknownBlock, wireCutBlock,
 } from 'wheehunts-blocks/fixtures'
 
@@ -30,8 +30,8 @@ export const Hint = meta.story({ args: { block: textBlock('Remember to look high
 export const Image = meta.story({ args: { block: imageBlock } })
 /** One cell of a sprite sheet (here the bottom-right one), drawn with CSS. */
 export const SpriteImage = meta.story({ args: { block: spriteImageBlock(3) } })
-/** A slot the Hunt has no photo for yet: nothing is drawn, and the rest of the scene is unaffected. */
-export const ImageSlotWithoutPhoto = meta.story({ args: { block: emptySlotImageBlock } })
+/** An image the author has not filled in yet: nothing is drawn, and the rest of the scene is unaffected. */
+export const EmptyImage = meta.story({ args: { block: emptyImageBlock } })
 export const HintCard = meta.story({ args: { block: hintCardBlock } })
 export const MorseLamp = meta.story({ args: { block: morseLampBlock } })
 

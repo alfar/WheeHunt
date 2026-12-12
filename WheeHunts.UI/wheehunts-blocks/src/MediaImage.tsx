@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 /**
  * A picture as the server resolved it (src/WheeHunts.Api/Attachments/PlayerViewMedia.cs): an address, plus a
  * `sprite` when the picture is one cell of a sprite sheet and the address is the whole sheet.
- * `url` is null when the picture is gone (an image deleted since) or not there yet (a slot the Hunt has no photo for).
+ * `url` is null when the picture is gone (an image deleted since) or not there yet (an empty image the author has not filled in yet).
  */
 export interface ImageView {
   url?: string | null

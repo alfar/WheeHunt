@@ -124,8 +124,8 @@ departed from this plan) so the user can review and commit. Do not start the nex
   `print/derive.ts`. The start card has only the QR (the start token has no typed fallback).
 - Milestone 6 added `POST /api/play/start/match` (device token needed, yes/no only): a phone that scans the start code of the
   hunt it is already playing is asked whether to continue or start anew; any other start code starts a new game.
-- The editor and player were type-checked and built, and Storybook built, but not exercised end to end on a phone
-  (the manual check under Verification is still to do).
+- The editor and player were type-checked and built, and Storybook built. The manual end-to-end check under Verification
+  has been done (2026-12-12).
 
 1. **Domain unification**: `Plan`/`Hunt`/`Blueprint`, kind-aware media rule, "empty" reference, `Missing()` per block type,
    `PlanValidator`. Remove slots. Domain tests adapted; new tests for incomplete saves and validator output.

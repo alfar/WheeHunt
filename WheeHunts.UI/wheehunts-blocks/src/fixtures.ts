@@ -11,8 +11,8 @@ export const imageBlock: BlockView = {
   content: { image: { url: 'https://placehold.co/600x300?text=A+picture' }, alt: 'A grey placeholder picture', caption: 'The old oak' },
 }
 
-/** An image block whose slot the Hunt has no photo for yet: the server sends no image, and the block shows nothing. */
-export const emptySlotImageBlock: BlockView = {
+/** An image block the author has not filled in yet: the server sends no image, and the block shows nothing. */
+export const emptyImageBlock: BlockView = {
   id: 'image-2', type: 'image', interactive: false, solved: false,
   content: { image: null, alt: 'The screwdriver', caption: null },
 }
