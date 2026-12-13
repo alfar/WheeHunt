@@ -7,14 +7,18 @@ interface Props {
   onClose: () => void
   title: string
   children: ReactNode
+  /** `md` suits a short form; `xl` suits lists and two columns. */
+  size?: 'md' | 'xl'
 }
+
+const widths = { md: 'w-[min(32rem,calc(100vw-2rem))]', xl: 'w-[min(62rem,calc(100vw-2rem))]' }
 
 /**
  * A modal dialog on the browser's own `<dialog>`: while it is open the rest of the page cannot be reached, focus
  * moves into it and goes back to where it was when it closes, and Escape asks to close it. Its content is only
  * rendered while it is open, so a form inside starts empty every time.
  */
-export function Dialog({ open, onClose, title, children }: Props) {
+export function Dialog({ open, onClose, title, children, size = 'md' }: Props) {
   const t = useT()
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -36,10 +40,10 @@ export function Dialog({ open, onClose, title, children }: Props) {
       onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onClose() } }}
       // The box has no padding of its own, so a click on the dialog itself is a click on the dim area around the content.
       onClick={(e) => { if (e.target === ref.current) onClose() }}
-      className="w-[min(32rem,calc(100vw-2rem))] rounded-lg bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-900/50"
+      className={`${widths[size]} rounded-lg bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-900/50`}
     >
       {open && (
-        <div className="flex flex-col gap-4 p-6">
+        <div className="flex max-h-[85vh] flex-col gap-4 overflow-y-auto p-6">
           <div className="flex items-start justify-between gap-4">
             <h2 id={titleId} className="text-lg font-semibold text-slate-900">{title}</h2>
             <button

@@ -16,17 +16,28 @@ interface Props {
   onChanged: () => void
 }
 
-/** The part of a hunt page that is about playing it: the start code, running games, the cards and the printables. */
-export function HuntPlaySections({ hunt, onChanged }: Props) {
+export type PlayTab = 'games' | 'cards'
+
+/**
+ * What is needed to play a hunt, in two groups. `games`: the start code and the games that run. `cards`: the printables
+ * and the scene cards. They are the two tabs of the Play dialog.
+ */
+export function HuntPlaySections({ hunt, onChanged, tab }: Props & { tab: PlayTab }) {
   // One address for every QR on the page; it is remembered in the browser.
   const [playerUrl, setPlayerUrl] = useState(readPlayerUrl)
+  if (tab === 'cards') {
+    return (
+      <div className="flex flex-col gap-8">
+        <PrintSection hunt={hunt} />
+        <CardsSection hunt={hunt} onChanged={onChanged} />
+      </div>
+    )
+  }
   return (
-    <>
+    <div className="grid gap-8 md:grid-cols-2">
       <StartSection hunt={hunt} playerUrl={playerUrl} onPlayerUrl={(url) => { setPlayerUrl(url); savePlayerUrl(url) }} onChanged={onChanged} />
       <SessionsSection hunt={hunt} playerUrl={playerUrl} />
-      <PrintSection hunt={hunt} />
-      <CardsSection hunt={hunt} onChanged={onChanged} />
-    </>
+    </div>
   )
 }
 

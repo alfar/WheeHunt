@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WheeHunts - hunt editor mock</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg:#f6f8f7; --card:#fff; --line:#dfe6e3; --ink:#12302a; --mute:#617872;
+    --brand:#0b7a68; --brand-d:#085f51; --brand-l:#e3f3ef; --warn:#b45309; --warn-l:#fdf0dc;
+    --bad:#c0392b; --radius:10px;
+  }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; }
+  body { font:14px/1.4 system-ui,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); display:flex; flex-direction:column; }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  input,textarea,select { font:inherit; color:inherit; }
+
+  /* top bar */
+  header { height:56px; flex:none; display:flex; align-items:center; gap:12px; padding:0 16px; background:var(--card); border-bottom:1px solid var(--line); }
+  .logo { font-weight:700; color:var(--brand); font-size:16px; display:flex; align-items:center; gap:8px; }
+  .logo i { width:26px; height:26px; border-radius:7px; background:var(--brand); color:#fff; display:grid; place-items:center; font-style:normal; font-size:14px; }
+  .crumb { color:var(--mute); padding-left:12px; border-left:1px solid var(--line); }
+  .crumb b { color:var(--ink); font-weight:600; }
+  .spacer { flex:1; }
+  .saved { color:var(--mute); font-size:13px; }
+  .btn { border:1px solid var(--line); background:var(--card); border-radius:8px; padding:7px 13px; font-weight:600; }
+  .btn:hover { border-color:#b9c9c4; }
+  .btn.primary { background:var(--brand); border-color:var(--brand); color:#fff; }
+  .btn.primary:hover { background:var(--brand-d); }
+  .btn.danger { color:var(--bad); border-color:#efc4be; }
+  .btn.sm { padding:4px 9px; font-weight:500; font-size:13px; }
+  .btn[disabled] { opacity:.5; cursor:not-allowed; }
+  .btn.on { background:var(--brand-l); border-color:var(--brand); color:var(--brand-d); }
+  .iconbtn { border:0; background:transparent; width:30px; height:30px; border-radius:6px; color:var(--mute); }
+  .iconbtn:hover { background:var(--brand-l); color:var(--brand-d); }
+  .avatar { width:32px; height:32px; border-radius:50%; background:var(--brand-l); color:var(--brand-d); display:grid; place-items:center; font-weight:700; font-size:12px; }
+  .badge-count { background:var(--warn); color:#fff; border-radius:9px; padding:0 6px; font-size:12px; margin-left:6px; }
+
+  /* body grid */
+  #app { flex:1; min-height:0; display:grid; grid-template-columns:var(--tw,270px) 1fr var(--pw,0px); transition:grid-template-columns .15s; }
+  aside { background:var(--card); overflow:auto; }
+  #tree { border-right:1px solid var(--line); padding:10px 8px; }
+  #panel { border-left:1px solid var(--line); }
+  #panel > div { width:380px; padding:16px 18px 24px; }
+  body.nopanel #panel { visibility:hidden; }
+
+  /* tree */
+  .tn { display:flex; align-items:center; gap:6px; padding:5px 8px; border-radius:7px; cursor:pointer; user-select:none; }
+  .tn:hover { background:#f0f5f3; }
+  .tn.sel { background:var(--brand-l); color:var(--brand-d); font-weight:600; }
+  .tn .caret { width:14px; color:var(--mute); font-size:10px; text-align:center; }
+  .tn .lbl { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tn .n { color:var(--mute); font-size:12px; }
+  .tn .add { border:0; background:transparent; color:var(--mute); width:22px; height:22px; border-radius:5px; font-size:15px; line-height:1; }
+  .tn .add:hover { background:#fff; color:var(--brand-d); }
+  .group { margin-top:6px; }
+  .group > .tn { font-weight:600; }
+  .kids { margin-left:14px; }
+  .kids .tn { font-weight:400; }
+  .kids .tn.sel { font-weight:600; }
+  .tag { font-size:10.5px; font-weight:700; letter-spacing:.04em; background:var(--brand-l); color:var(--brand-d); border-radius:9px; padding:1px 7px; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--warn); flex:none; }
+  .tiny { font-size:12px; color:var(--mute); }
+  .tree-root { font-weight:700; font-size:15px; }
+  .tree-sub { color:var(--mute); font-size:12px; margin:-2px 0 4px 28px; }
+
+  /* centre */
+  main { display:flex; flex-direction:column; min-width:0; padding:18px 22px; gap:12px; }
+  .mhead { display:flex; align-items:flex-start; gap:10px; }
+  .mhead h1 { margin:0; font-size:22px; }
+  .mhead p { margin:2px 0 0; color:var(--mute); }
+  .map { position:relative; flex:1; min-height:360px; overflow:auto; background:#f2f6f4; border:1px solid var(--line); border-radius:12px; }
+  .map .hint { position:absolute; left:16px; top:12px; color:var(--mute); font-size:13px; pointer-events:none; }
+  .lane { position:absolute; left:20px; color:var(--mute); font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+  svg.edges { position:absolute; inset:0; pointer-events:none; overflow:visible; }
+  svg.edges .hit { pointer-events:stroke; cursor:pointer; stroke:transparent; stroke-width:16; fill:none; }
+  .card { position:absolute; width:210px; height:86px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:11px 13px; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,.04); }
+  .card:hover { border-color:#b9c9c4; }
+  .card.sel { border:2px solid var(--brand); padding:10px 12px; box-shadow:0 0 0 3px var(--brand-l); }
+  .card.pick { outline:2px dashed var(--warn); }
+  .card .t { font-weight:600; padding-right:18px; }
+  .card .s { color:var(--mute); font-size:12.5px; margin-top:1px; }
+  .card .f { position:absolute; left:13px; bottom:9px; display:flex; gap:6px; align-items:center; font-size:11px; font-weight:700; letter-spacing:.04em; color:var(--mute); }
+  .card .dot { position:absolute; right:11px; top:12px; }
+  .card.merging { outline:2px solid var(--brand); }
+  .zoom { position:absolute; right:14px; bottom:14px; display:flex; background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .zoom span, .zoom button { padding:5px 10px; border:0; background:transparent; }
+  .foot { color:var(--mute); font-size:13px; display:flex; gap:14px; }
+  .lock { font-size:11px; font-weight:600; fill:var(--warn); }
+
+  /* panel pieces */
+  .eyebrow { font-size:11px; font-weight:700; letter-spacing:.06em; color:var(--brand); text-transform:uppercase; }
+  .ptitle { display:flex; align-items:center; gap:6px; margin:2px 0 14px; }
+  .ptitle h2 { margin:0; font-size:20px; flex:1; }
+  label.f { display:block; margin:12px 0 4px; font-weight:600; font-size:13px; }
+  .in { width:100%; border:1px solid var(--line); border-radius:8px; padding:8px 10px; background:#fff; }
+  textarea.in { min-height:64px; resize:vertical; }
+  .sect { margin-top:18px; padding-top:14px; border-top:1px solid var(--line); }
+  .sect h3 { margin:0 0 6px; font-size:14px; }
+  .issue { background:var(--warn-l); border:1px solid #f1d9ae; border-radius:8px; padding:8px 10px; margin-bottom:6px; display:flex; gap:8px; align-items:flex-start; }
+  .issue .dot { margin-top:6px; }
+  .issue > span:not(.dot) { flex:1; }
+  .ok { color:var(--brand-d); background:var(--brand-l); border-radius:8px; padding:8px 10px; }
+  .row { display:flex; align-items:center; gap:8px; padding:7px 10px; border:1px solid var(--line); border-radius:8px; margin-bottom:6px; background:#fff; }
+  .row b { flex:1; font-weight:600; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .chip { background:var(--brand-l); color:var(--brand-d); border-radius:14px; padding:3px 10px; font-size:13px; }
+  .attach { border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:6px; }
+  .attach .h { display:flex; align-items:center; margin-bottom:4px; font-weight:600; }
+  .attach .h span { flex:1; }
+  .link { border:0; background:none; color:var(--brand-d); font-weight:600; padding:2px 4px; }
+  .link:hover { text-decoration:underline; }
+
+  /* modals / drawer */
+  .veil { position:fixed; inset:0; background:rgba(18,48,42,.45); display:none; align-items:center; justify-content:center; z-index:20; }
+  .veil.open { display:flex; }
+  .modal { background:var(--card); border-radius:14px; width:min(1000px,94vw); max-height:90vh; display:flex; flex-direction:column; box-shadow:0 20px 60px rgba(0,0,0,.25); }
+  .modal.narrow { width:min(640px,94vw); }
+  .mh { padding:20px 26px 10px; display:flex; align-items:flex-start; gap:12px; }
+  .mh h2 { margin:0; font-size:22px; }
+  .mh p { margin:2px 0 0; color:var(--mute); }
+  .tabs { display:flex; gap:22px; padding:0 26px; border-bottom:1px solid var(--line); }
+  .tabs button { border:0; background:none; padding:10px 2px; color:var(--mute); border-bottom:2px solid transparent; margin-bottom:-1px; }
+  .tabs button.on { color:var(--brand-d); border-bottom-color:var(--brand); font-weight:600; }
+  .mb { padding:18px 26px; overflow:auto; flex:1; }
+  .mf { padding:12px 26px; border-top:1px solid var(--line); display:flex; align-items:center; gap:12px; color:var(--mute); }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:26px; }
+  .box { border:1px solid var(--line); border-radius:10px; padding:14px; background:#fafcfb; }
+  .game { border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px; }
+  .game .code { font:700 26px/1.2 ui-monospace,Consolas,monospace; letter-spacing:.1em; color:var(--brand-d); }
+  .game.ended .code { color:#8a9a96; }
+  .pill { font-size:12px; border-radius:12px; padding:2px 10px; background:var(--brand-l); color:var(--brand-d); }
+  .pill.end { background:#eef1f0; color:var(--mute); }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); padding:8px 10px; background:#f5f8f7; }
+  td { padding:9px 10px; border-top:1px solid var(--line); }
+  td.mono { font:600 14px ui-monospace,Consolas,monospace; color:var(--brand-d); }
+  td.mono2 { font:12px ui-monospace,Consolas,monospace; color:var(--mute); }
+  .bp { display:flex; gap:12px; align-items:flex-start; padding:12px 0; border-top:1px solid var(--line); }
+  .bp:first-child { border-top:0; }
+  .bp .body { flex:1; }
+  .bp .meta { color:var(--mute); font-size:13px; margin-top:3px; }
+  .bp .acts { display:flex; flex-direction:column; gap:6px; }
+  .filters { display:flex; gap:10px; margin:12px 0 6px; }
+  .filters .in { width:auto; }
+  .filters .grow { flex:1; }
+  .toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 16px; border-radius:9px; opacity:0; pointer-events:none; transition:opacity .2s; z-index:40; max-width:80vw; }
+  .toast.on { opacity:1; }
+  .qr { width:120px; height:120px; border:1px solid var(--line); border-radius:8px; background:
+    conic-gradient(#000 25%,#fff 0 50%,#000 0 75%,#fff 0) 0 0/20px 20px; opacity:.85; }
+  .mockbar { position:fixed; left:12px; bottom:10px; background:#fff; border:1px dashed #9fb3ad; border-radius:8px; padding:4px 8px; font-size:12px; color:var(--mute); z-index:30; display:flex; gap:6px; align-items:center; }
+  .mockbar button { border:1px solid var(--line); background:#fff; border-radius:6px; padding:2px 8px; }
+  .mockbar button.on { background:var(--brand); color:#fff; border-color:var(--brand); }
+  .hidden { display:none !important; }
+  .twocol { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><i>&#10022;</i>WheeHunts</div>
+  <div class="crumb" id="crumb"></div>
+  <div class="spacer"></div>
+  <span class="saved">&#10003; All changes saved</span>
+  <button class="btn" id="btnCheck">Check hunt<span class="badge-count" id="checkCount"></span></button>
+  <button class="btn primary" id="btnPlay">&#9654; Play</button>
+  <button class="btn" id="btnShare">Share</button>
+  <div class="avatar">AS</div>
+</header>
+
+<div id="app">
+  <aside id="tree"></aside>
+  <main>
+    <div class="mhead">
+      <div style="flex:1">
+        <h1>Scene map</h1>
+        <p>Build the path players will follow. Scenes that are not connected can be visited at any time.</p>
+      </div>
+      <button class="btn" id="btnConnect">&#8599; Connect scenes</button>
+      <button class="btn" id="btnBlueprints">Blueprints</button>
+      <button class="btn primary" id="btnNewScene">+ New scene</button>
+    </div>
+    <div class="map" id="map"></div>
+    <div class="foot">
+      <span id="mapHint">Click a scene to see its details. Click the background to close the side panel.</span>
+    </div>
+  </main>
+  <aside id="panel"><div id="panelBody"></div></aside>
+</div>
+
+<!-- Play -->
+<div class="veil" id="vPlay">
+  <div class="modal">
+    <div class="mh"><div style="flex:1"><h2>Play this hunt</h2><p>Start games and prepare everything players need.</p></div><button class="iconbtn" data-close>&#10005;</button></div>
+    <div class="tabs"><button class="on" data-tab="games">Games</button><button data-tab="cards">Cards &amp; printables</button></div>
+    <div class="mb" id="playBody"></div>
+    <div class="mf"><span id="playFoot" style="flex:1"></span><button class="btn primary" data-close>Done</button></div>
+  </div>
+</div>
+
+<!-- Share -->
+<div class="veil" id="vShare">
+  <div class="modal narrow">
+    <div class="mh"><div style="flex:1"><h2 id="shareTitle">Share</h2><p id="shareSub"></p></div><button class="iconbtn" data-close>&#10005;</button></div>
+    <div class="mb" id="shareBody"></div>
+    <div class="mf"><span style="flex:1"></span><button class="btn primary" data-close>Done</button></div>
+  </div>
+</div>
+
+<!-- Blueprints -->
+<div class="veil" id="vBp">
+  <div class="modal">
+    <div class="mh"><div style="flex:1"><h2>Blueprints</h2><p>Add ready-made scenes to your hunt. Adding makes an independent copy.</p></div><button class="iconbtn" data-close>&#10005;</button></div>
+    <div class="tabs"><button class="on" data-tab="mine">My blueprints</button><button data-tab="pub">Published by others</button></div>
+    <div class="mb" id="bpBody"></div>
+    <div class="mf"><span id="bpFoot" style="flex:1"></span><button class="btn primary" data-close>Done</button></div>
+  </div>
+</div>
+
+<!-- Check -->
+<div class="veil" id="vCheck">
+  <div class="modal narrow">
+    <div class="mh"><div style="flex:1"><h2 id="checkTitle">Before you play</h2><p id="checkSub"></p></div><button class="iconbtn" data-close>&#10005;</button></div>
+    <div class="mb" id="checkBody"></div>
+    <div class="mf"><span style="flex:1"></span><button class="btn primary" data-close>Close</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="mockbar">Mock: <button id="mkHunt" class="on">Hunt</button><button id="mkBp">Blueprint</button></div>
+
+<script>
+/* ---------- data ---------- */
+let state = {
+  mode: 'hunt',
+  title: 'Julefrokost 2026',
+  desc: '',
+  start: 'velkomst',
+  scenes: [
+    { id:'velkomst', name:'Velkomstdrink', desc:'', x:20,  y:50,  free:false },
+    { id:'forrest',  name:'Forrest',       desc:'', x:300, y:50,  free:false },
+    { id:'cd',       name:'CD-cover med lydspor', desc:'', x:580, y:50, free:false },
+    { id:'kode',     name:'Kodetabel på papir', desc:'', x:20,  y:250, free:true },
+    { id:'tillykke', name:'Tillykke!',     desc:'', x:300, y:250, free:true },
+    { id:'velkommen',name:'Velkommen',     desc:'', x:580, y:250, free:true },
+  ],
+  conns: [
+    { id:'c1', from:'velkomst', to:'forrest', locked:true,  cond:'Puzzle "colour-match" is solved' },
+    { id:'c2', from:'forrest',  to:'cd',      locked:false, cond:'' },
+  ],
+  roles: [ { id:'ridder', name:'Ridder', scenes:['forrest'] }, { id:'troldmand', name:'Troldmand', scenes:['forrest'] } ],
+  items: [ { id:'fakkel', name:'Fakkel', scenes:['velkomst','forrest'] } ],
+  rules: [],
+  issues: [ // kind 'todo' = completeness (hunts only), 'logic' = both
+    { id:'i1', scene:'velkomst', kind:'todo',  text:'Several roles can be picked, but this start scene has no role-picker block.' },
+    { id:'i2', scene:'cd',       kind:'todo',  text:'The code word in block "Padlock code" has no answer yet.' },
+    { id:'i3', scene:'kode',     kind:'todo',  text:'The image block "Cipher table" has no picture yet.' },
+  ],
+  bpMeta: { public:false, ageMin:6, ageMax:12, prep:45, reusable:true, yields:'A word of 5 letters', materials:'Papir, Printer, Saks' },
+};
+const sel = { type:'scene', id:'forrest' };   // {type: hunt|scene|role|item|conn|none}
+let connectMode = null;                       // null | {first:id}
+let nextN = 1;
+
+const myBlueprints = [ { name:'Start og slut', scenes:2, meta:'' } ];
+const pubBlueprints = [
+  { name:'Skyggebogstaver', scenes:1, d:'Lego-figurer kaster skygger, der danner bogstaver.', age:'6-12', prep:90, needs:'Papir, Lego-klodser, Lommelygte, Printer' },
+  { name:'Bogstaver i konvolutter', scenes:1, d:'Et bogstav i en konvolut pr. sted. Når alle er samlet, danner bogstaverne det sidste ord.', age:'5-14', prep:20, needs:'Papir, Tusch, Konvolut, Saks' },
+  { name:'Braille-besked', scenes:1, d:'En besked med punktskrift på papir. Børnene tyder den med en tabel.', age:'8-14', prep:25, needs:'Karton (optional), Papir, Printer' },
+  { name:'Mikrocomputer med adgangskode', scenes:1, d:'En mikrocomputer, der viser en adgangskode, når børnene gør noget bestemt.', age:'8-14', prep:45, needs:'USB-stik (optional), Mikrocomputer, Printer' },
+  { name:'Skakbræt med en stilling', scenes:1, d:'En stilling på et skakbræt, hvor markerede felter danner et ord eller en kode.', age:'8-14', prep:15, needs:'Papir (optional), Skakbræt med brikker' },
+  { name:'QR-puslespil', scenes:1, d:'En QR-kode skåret i brikker, der er gemt forskellige steder.', age:'6-14', prep:30, needs:'Karton, Konvolut (optional), Printer, Smartphone, Saks' },
+  { name:'CD-cover med lydspor', scenes:1, d:'Et CD-cover med ledetråde på siderne og en hængelås gennem et hul.', age:'8-14', prep:60, needs:'Tom CD, CD-cover, Hængelås med 4 cifre, Papir, Printer, Boremaskine, Saks, Computer med cd-brænder' },
+  { name:'Aflåst kasse', scenes:1, d:'En kasse med en kodelås. Koden fra et tidligere trin åbner den.', age:'5-14', prep:10, needs:'Papir (optional), Hængelås med 3 cifre, Lille kasse med hasp' },
+  { name:'Kodetabel på papir', scenes:1, d:'En trykt tabel med alfabetet og en kode.', age:'7-14', prep:20, needs:'Papir, Printer, Saks' },
+  { name:'Skjult QR-kort', scenes:1, d:'Et printet QR-kort gemt på et sted.', age:'4-14', prep:15, needs:'Karton, Tape (optional), Saks, Smartphone, Printer' },
+];
+const games = [ { code:'CG8C9J', active:true, phones:1 }, { code:'VY5H6U', active:false, phones:1 } ];
+const cardCodes = { cd:['KW56-BMH2','7rMMZBlGZXXwy3o2RKMwZQ'], forrest:['Z4ZV-E33R','LnzR9OeEBnpPGtBta_dmNQ'], kode:['FF46-U23D','nv1LYlydSFi0D7P3gxx60g'],
+  tillykke:['BVGH-DCG9','1R2ufGc5bCWlhgGkl742jQ'], velkommen:['PXGF-8JC5','y-IJKTNa0MNexzw-MdMKNg'], velkomst:['4XNZ-CPRB','BvZoQPusngL-DlxPxWsNEg'] };
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const scene = id => state.scenes.find(s => s.id === id);
+const isHunt = () => state.mode === 'hunt';
+const issuesOf = id => state.issues.filter(i => (isHunt() || i.kind === 'logic') && (!id || i.scene === id));
+function toast(t){ const el=$('#toast'); el.textContent=t; el.classList.add('on'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove('on'),2600); }
+function setSel(type,id){ sel.type=type; sel.id=id; document.body.classList.toggle('nopanel', type==='none'); document.documentElement.style.setProperty('--pw', type==='none' ? '0px' : '380px'); render(); }
+function recomputeFree(){ // a scene with no connection at all is "free"; layout lanes follow
+  state.scenes.forEach(s => { s.free = !state.conns.some(c => c.from===s.id || c.to===s.id); });
+}
+
+/* ---------- tree ---------- */
+function treeRow(type,id,label,{n,tag,dot,add,caret,cls}={}){
+  const on = sel.type===type && sel.id===id ? ' sel':'';
+  return `<div class="tn${on} ${cls||''}" data-type="${type}" data-id="${id}">
+    <span class="caret">${caret||''}</span><span class="lbl">${esc(label)}</span>
+    ${tag?`<span class="tag">${tag}</span>`:''}${dot?'<span class="dot" title="Needs attention"></span>':''}
+    ${n!==undefined?`<span class="n">${n}</span>`:''}${add?`<button class="add" data-add="${add}" title="Add">+</button>`:''}</div>`;
+}
+function renderTree(){
+  recomputeFree();
+  const s = state.scenes.map(x => treeRow('scene',x.id,x.name,{tag:x.id===state.start?'START':'',dot:issuesOf(x.id).length})).join('');
+  const r = state.roles.map(x => treeRow('role',x.id,x.name)).join('');
+  const it = state.items.map(x => treeRow('item',x.id,x.name)).join('');
+  const c = state.conns.map(x => treeRow('conn',x.id,`${scene(x.from).name} → ${scene(x.to).name}`,{dot:false})).join('');
+  $('#tree').innerHTML = `
+    ${treeRow('hunt','root',state.title,{caret:'▾',cls:'tree-root'})}
+    <div class="tree-sub">${isHunt()?'Hunt settings':'Blueprint settings'}</div>
+    <div class="group">${treeRow('g','scenes','Scenes',{n:state.scenes.length,add:'scene',caret:'▾'})}<div class="kids">${s}</div></div>
+    <div class="group">${treeRow('g','roles','Characters',{n:state.roles.length,add:'role',caret:'▾'})}<div class="kids">${r}</div></div>
+    <div class="group">${treeRow('g','items','Items',{n:state.items.length,add:'item',caret:'▾'})}<div class="kids">${it}</div></div>
+    <div class="group">${treeRow('g','rules','Rules',{n:state.rules.length,add:'rule',caret:'▾'})}<div class="kids"></div></div>
+    <div class="group">${treeRow('g','conns','Connections',{n:state.conns.length,add:'conn',caret:'▾'})}<div class="kids">${c}</div></div>`;
+}
+
+/* ---------- map ---------- */
+function renderMap(){
+  const m = $('#map');
+  const lanes = `<div class="hint">Drag scenes to arrange (not in this mock)</div>
+    <div class="lane" style="top:14px;left:auto;right:16px;display:none"></div>
+    <div class="lane" style="top:215px">Free to visit - not connected to anything</div>`;
+  // position free scenes in the lower lane
+  let fi = 0;
+  state.scenes.forEach(s => { if (s.free) { s.x = 20 + (fi%3)*280; s.y = 250 + Math.floor(fi/3)*110; fi++; } });
+  const cards = state.scenes.map(s => {
+    const iss = issuesOf(s.id).length;
+    const cls = ['card', sel.type==='scene'&&sel.id===s.id?'sel':'', connectMode&&connectMode.first===s.id?'pick':''].join(' ');
+    return `<div class="${cls}" data-card="${s.id}" style="left:${s.x}px;top:${s.y}px">
+      ${iss?'<span class="dot" title="Needs attention"></span>':''}
+      <div class="t">${esc(s.name)}</div>
+      <div class="s">${s.id===state.start?'Starting scene':(s.free?'Free to visit':'Scene')}</div>
+      <div class="f">${s.id===state.start?'<span class="tag">START</span>':'SCENE'}</div></div>`;
+  }).join('');
+  m.innerHTML = `<svg class="edges" id="edges"></svg>${lanes}${cards}
+    <div class="zoom"><button>&minus;</button><span>100%</span><button>+</button></div>`;
+  drawEdges();
+}
+function drawEdges(){
+  const svg = $('#edges'); if(!svg) return;
+  const defs = `<defs>
+    <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9bb0aa"/></marker>
+    <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b45309"/></marker></defs>`;
+  const mrect = $('#map').getBoundingClientRect();
+  let out = defs;
+  state.conns.forEach(c => {
+    const a = document.querySelector(`[data-card="${c.from}"]`), b = document.querySelector(`[data-card="${c.to}"]`);
+    if(!a||!b) return;
+    const ra=a.getBoundingClientRect(), rb=b.getBoundingClientRect();
+    const mapEl=$('#map');
+    const ox=mapEl.scrollLeft-mrect.left, oy=mapEl.scrollTop-mrect.top;
+    let x1,y1,x2,y2;
+    if (rb.left > ra.right) { x1=ra.right+ox; y1=ra.top+ra.height/2+oy; x2=rb.left+ox; y2=rb.top+rb.height/2+oy; }
+    else if (rb.right < ra.left) { x1=ra.left+ox; y1=ra.top+ra.height/2+oy; x2=rb.right+ox; y2=rb.top+rb.height/2+oy; }
+    else { x1=ra.left+ra.width/2+ox; y1=(rb.top>ra.top?ra.bottom:ra.top)+oy; x2=rb.left+rb.width/2+ox; y2=(rb.top>ra.top?rb.top:rb.bottom)+oy; }
+    const col = c.locked ? '#b45309' : '#9bb0aa';
+    const on = sel.type==='conn'&&sel.id===c.id;
+    out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${on?4:2.5}" ${c.locked?'':'stroke-dasharray="0"'} marker-end="url(#${c.locked?'a2':'a1'})"/>
+      <line class="hit" data-edge="${c.id}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+    if (c.locked) out += `<g><rect x="${(x1+x2)/2-26}" y="${(y1+y2)/2-26}" width="52" height="20" rx="10" fill="#fdf0dc"/><text class="lock" x="${(x1+x2)/2}" y="${(y1+y2)/2-12}" text-anchor="middle">locked</text></g>`;
+  });
+  svg.innerHTML = out;
+}
+
+/* ---------- right panel ---------- */
+function attachBlock(title, list, sceneId, kind){
+  const have = list.filter(x => x.scenes && x.scenes.includes(sceneId));
+  return `<div class="attach"><div class="h"><span>${title}</span><button class="link" data-attach="${kind}">+ Add</button></div>
+    <div class="chips">${have.length ? have.map(x=>`<span class="chip">${esc(x.name)}</span>`).join('') : '<span class="tiny">None attached</span>'}</div></div>`;
+}
+function renderPanel(){
+  const p = $('#panelBody');
+  const close = '<button class="iconbtn" data-act="closepanel" title="Close panel">&#10005;</button>';
+  if (sel.type==='none') { p.innerHTML=''; return; }
+
+  if (sel.type==='scene') {
+    const s = scene(sel.id); if(!s){ setSel('none'); return; }
+    const iss = issuesOf(s.id);
+    const ins = state.conns.filter(c=>c.to===s.id), outs = state.conns.filter(c=>c.from===s.id);
+    p.innerHTML = `
+      <div class="eyebrow">Scene</div>
+      <div class="ptitle"><h2>${esc(s.name)}</h2>${close}</div>
+      <button class="btn primary" style="width:100%" data-act="openscene">Open scene content &#8599;</button>
+
+      <div class="sect"><h3>${iss.length?'Needs attention':'Status'}</h3>
+        ${iss.length ? iss.map(i=>`<div class="issue"><span class="dot"></span><span>${esc(i.text)}</span><button class="link" data-act="openscene">Go to</button></div>`).join('') : '<div class="ok">Nothing to do in this scene.</div>'}
+      </div>
+
+      <div class="sect"><h3>Details</h3>
+        <label class="f">Scene name</label><input class="in" data-edit="name" value="${esc(s.name)}">
+        <label class="f">Description (for you only)</label><textarea class="in" data-edit="desc" placeholder="Add a description…">${esc(s.desc)}</textarea>
+        <div style="margin-top:12px">${s.id===state.start
+          ? '<button class="btn" disabled>&#10003; This is the start scene</button><div class="tiny" style="margin-top:4px">New games begin here.</div>'
+          : `<button class="btn" data-act="makestart">Make this the start scene</button><div class="tiny" style="margin-top:4px">New games now begin at ${esc(scene(state.start).name)}.</div>`}</div>
+      </div>
+
+      <div class="sect"><h3>Connections</h3>
+        ${outs.concat(ins).length ? ins.map(c=>`<div class="row"><b>${esc(scene(c.from).name)} → this</b>${c.locked?'<span class="pill" style="background:var(--warn-l);color:var(--warn)">locked</span>':''}<button class="link" data-conn="${c.id}">Edit</button></div>`).join('')
+          + outs.map(c=>`<div class="row"><b>this → ${esc(scene(c.to).name)}</b>${c.locked?'<span class="pill" style="background:var(--warn-l);color:var(--warn)">locked</span>':''}<button class="link" data-conn="${c.id}">Edit</button></div>`).join('')
+          : '<div class="tiny">Not connected: players can visit this scene at any time.</div>'}
+      </div>
+
+      <div class="sect"><h3>Attached to this scene</h3>
+        <div class="tiny" style="margin-bottom:8px">Optional. Characters, items and rules belong to the whole ${isHunt()?'hunt':'blueprint'}; this shows what is tied to this scene.</div>
+        ${attachBlock('Characters', state.roles, s.id, 'role')}
+        ${attachBlock('Items', state.items, s.id, 'item')}
+        ${attachBlock('Rules', state.rules, s.id, 'rule')}
+      </div>
+      <div class="sect"><button class="btn danger sm" data-act="delscene">Delete this scene</button></div>`;
+  }
+  else if (sel.type==='hunt') {
+    p.innerHTML = `
+      <div class="eyebrow">${isHunt()?'Hunt':'Blueprint'}</div>
+      <div class="ptitle"><h2>${isHunt()?'Hunt settings':'Blueprint settings'}</h2>${close}</div>
+      <label class="f">Title</label><input class="in" data-edit="title" value="${esc(state.title)}">
+      <label class="f">Description</label><textarea class="in" data-edit="hdesc">${esc(state.desc)}</textarea>
+      ${isHunt()?'':`<div class="sect"><h3>Entry and exit hints</h3><div class="tiny">Which scenes the author should connect to the rest of a hunt after adding this blueprint.</div>
+        <div class="twocol"><div><label class="f">Entry scene</label><select class="in">${state.scenes.map(s=>`<option>${esc(s.name)}</option>`).join('')}</select></div>
+        <div><label class="f">Exit scene</label><select class="in">${state.scenes.map(s=>`<option>${esc(s.name)}</option>`).join('')}</select></div></div></div>`}
+      <div class="sect"><button class="btn danger sm" data-act="delhunt">Delete this ${isHunt()?'hunt':'blueprint'}</button></div>`;
+  }
+  else if (sel.type==='role' || sel.type==='item') {
+    const list = sel.type==='role'?state.roles:state.items, o = list.find(x=>x.id===sel.id);
+    if(!o){ setSel('none'); return; }
+    p.innerHTML = `
+      <div class="eyebrow">${sel.type==='role'?'Character':'Item'}</div>
+      <div class="ptitle"><h2>${esc(o.name)}</h2>${close}</div>
+      <label class="f">Name</label><input class="in" value="${esc(o.name)}" disabled>
+      <div class="sect"><h3>Used in scenes</h3>${o.scenes.length ? o.scenes.map(id=>`<div class="row"><b>${esc(scene(id).name)}</b><button class="link" data-goscene="${id}">Show</button></div>`).join('') : '<div class="tiny">Not tied to a scene.</div>'}</div>
+      <div class="tiny" style="margin-top:12px">The full ${sel.type==='role'?'character':'item'} editor (start places, icon, …) would open here.</div>`;
+  }
+  else if (sel.type==='conn') {
+    const c = state.conns.find(x=>x.id===sel.id); if(!c){ setSel('none'); return; }
+    p.innerHTML = `
+      <div class="eyebrow">Connection</div>
+      <div class="ptitle"><h2>${esc(scene(c.from).name)} → ${esc(scene(c.to).name)}</h2>${close}</div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-lock ${c.locked?'checked':''}> Only open when a condition holds</label>
+      ${c.locked?`<label class="f">Opens when</label><input class="in" data-edit="cond" value="${esc(c.cond)}"><div class="tiny" style="margin-top:4px">Players are told only that the way is locked, never why.</div>`:''}
+      <div class="sect"><button class="btn danger sm" data-act="delconn">Remove connection</button></div>`;
+  }
+  else { // group nodes
+    p.innerHTML = `<div class="eyebrow">List</div><div class="ptitle"><h2>${esc(sel.id)}</h2>${close}</div><div class="tiny">Select an item in the tree.</div>`;
+  }
+}
+
+/* ---------- header / crumb ---------- */
+function renderHeader(){
+  $('#crumb').innerHTML = isHunt() ? `My hunts &nbsp;/&nbsp; <b>${esc(state.title)}</b>` : `My blueprints &nbsp;/&nbsp; <b>${esc(state.title)}</b>`;
+  $('#btnPlay').classList.toggle('hidden', !isHunt());
+  $('#btnCheck').firstChild.textContent = isHunt() ? 'Check hunt' : 'Check blueprint';
+  const n = issuesOf().length; const cc=$('#checkCount'); cc.textContent=n||''; cc.classList.toggle('hidden', !n);
+  $('#btnConnect').classList.toggle('on', !!connectMode);
+  $('#btnConnect').textContent = connectMode ? 'Pick two scenes… (Esc)' : '↗ Connect scenes';
+  $('#btnBlueprints').textContent = 'Blueprints';
+  // Share button: in a blueprint, an icon shows whether it is public or private.
+  const sb = $('#btnShare');
+  if (isHunt()) { sb.innerHTML = 'Share'; sb.title = ''; }
+  else {
+    const pub = state.bpMeta.public;
+    const icon = pub
+      ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>'
+      : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+    sb.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;${pub?'color:var(--brand-d)':''}">${icon}Share</span>`;
+    sb.title = pub ? 'Public: every author can add this blueprint' : 'Private: only you can see this blueprint';
+  }
+}
+function render(){ renderHeader(); renderTree(); renderMap(); renderPanel(); }
+
+/* ---------- modals ---------- */
+const open = id => $(id).classList.add('open');
+function closeAll(){ document.querySelectorAll('.veil').forEach(v=>v.classList.remove('open')); }
+
+function playBody(tab){
+  const todo = issuesOf().length;
+  if (tab==='games') return `<div class="cols">
+    <div><h3 style="margin:0 0 4px">Player start code</h3><div class="tiny" style="margin-bottom:10px">Print it once. Anyone who scans it starts a new game.</div>
+      <div class="box">
+        <label class="f" style="margin-top:0">Player app address</label><input class="in" value="http://192.168.160.11:5174">
+        <div class="tiny" style="margin:4px 0 12px">Use this computer's address on your home network, not localhost.</div>
+        ${todo ? `<div class="issue"><span class="dot"></span><span>The start code is refused while ${todo} thing${todo>1?'s':''} on the to-do list ${todo>1?'are':'is'} open. Your own test game below still works.</span><button class="link" data-act="showcheck">Show</button></div>` : ''}
+        <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px"><div class="qr" style="${todo?'opacity:.25':''}"></div>
+          <div style="display:flex;flex-direction:column;gap:8px"><button class="btn" ${todo?'disabled':''}>Show start QR code</button><button class="btn">Make a new start code</button></div></div>
+        <label class="f">Games at the same time</label><input class="in" style="width:90px" value="5">
+        <div class="tiny" style="margin-top:4px">New games are refused when this limit is reached.</div>
+      </div></div>
+    <div><div style="display:flex;align-items:center;margin-bottom:10px"><h3 style="margin:0;flex:1">Games</h3><button class="btn primary" data-act="startgame">+ Start a game</button></div>
+      ${games.map(g=>`<div class="game ${g.active?'':'ended'}"><div style="display:flex;align-items:center"><span class="tiny" style="flex:1;letter-spacing:.06em">CODE FOR PLAYERS</span><span class="pill ${g.active?'':'end'}">${g.active?'● Active':'Ended'}</span></div>
+        <div class="code">${g.code}</div><div class="tiny">${g.phones} phone</div>
+        <div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm">Show QR code</button>${g.active?'<button class="btn sm">End game</button>':''}</div></div>`).join('')}
+    </div></div>`;
+  return `<div style="display:flex;align-items:center;margin-bottom:10px"><div style="flex:1"><h3 style="margin:0">Cards for each scene</h3><div class="tiny">Use these codes on your printed scene cards.</div></div>
+      <button class="btn" data-act="updcards" style="margin-right:8px">Update cards</button><button class="btn primary" data-act="printables">Open printables &#8599;</button></div>
+    <table><tr><th>Scene</th><th>Code to type</th><th>Full code</th><th></th></tr>
+    ${state.scenes.map(s=>`<tr><td>${esc(s.name)}</td><td class="mono">${(cardCodes[s.id]||['—','—'])[0]}</td><td class="mono2">${(cardCodes[s.id]||['—','—'])[1]}</td><td><button class="link" data-copy>Copy</button></td></tr>`).join('')}</table>
+    <div class="tiny" style="margin-top:10px">After changing the plan, update cards before printing.</div>`;
+}
+function renderPlay(tab){
+  $('#vPlay .tabs').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  $('#playBody').innerHTML = playBody(tab);
+  const n = issuesOf().length;
+  $('#playFoot').textContent = n ? `${n} thing${n>1?'s':''} still to do before players can start a game from the code.` : 'Everything is ready to play.';
+}
+
+function renderShare(){
+  if (isHunt()) {
+    $('#shareTitle').textContent='Share'; $('#shareSub').textContent='Turn scenes of this hunt into a blueprint you can reuse and publish.';
+    const pre = sel.type==='scene' ? sel.id : null;
+    $('#shareBody').innerHTML = `<h3 style="margin:0 0 6px">Make a blueprint from scenes</h3>
+      <div class="tiny" style="margin-bottom:10px">Takes along the scenes, the connections between them and the items, roles and rules they use. Private photos are left out.</div>
+      ${state.scenes.map(s=>`<label style="display:flex;gap:8px;padding:4px 0"><input type="checkbox" ${s.id===pre?'checked':''} data-lift="${s.id}"> ${esc(s.name)}</label>`).join('')}
+      <label class="f">Blueprint title</label><div style="display:flex;gap:8px"><input class="in" id="liftTitle" placeholder="e.g. Skovens port"><button class="btn primary" data-act="lift">Make blueprint</button></div>
+      <div class="tiny" style="margin-top:8px">You can publish it afterwards from the blueprint's own Share dialog.</div>`;
+  } else {
+    const m = state.bpMeta;
+    $('#shareTitle').textContent='Share this blueprint'; $('#shareSub').textContent='Make it public and describe it so other authors can find it.';
+    $('#shareBody').innerHTML = `<div class="box" style="display:flex;gap:12px;align-items:center"><div style="flex:1"><b>${m.public?'Public':'Private'}</b><div class="tiny">${m.public?'Every author can list, read and add it.':'Only you can see it.'}</div></div>
+        <button class="btn ${m.public?'':'primary'}" data-act="togglepublic">${m.public?'Make private':'Make public'}</button></div>
+      <h3 style="margin:18px 0 0">Details</h3>
+      <div class="twocol"><div><label class="f">Youngest age</label><input class="in" value="${m.ageMin}"></div><div><label class="f">Oldest age</label><input class="in" value="${m.ageMax}"></div>
+        <div><label class="f">Minutes to prepare</label><input class="in" value="${m.prep}"></div>
+        <div><label class="f">Reusable?</label><select class="in"><option ${m.reusable?'selected':''}>Yes, again and again</option><option ${m.reusable?'':'selected'}>No, used up</option></select></div></div>
+      <label class="f">What it yields</label><input class="in" value="${esc(m.yields)}">
+      <label class="f">Materials and tools</label><input class="in" value="${esc(m.materials)}"><div class="tiny" style="margin-top:4px">Picked from the material catalogue in the real editor.</div>`;
+  }
+}
+
+let bpTab='mine';
+function renderBp(){
+  $('#vBp .tabs').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.tab===bpTab));
+  const target = sel.type==='scene' ? scene(sel.id) : null;
+  $('#bpFoot').innerHTML = target ? `Merge adds into <b>${esc(target.name)}</b>.` : 'Select a scene on the map first to enable "Merge into scene".';
+  const acts = name => `<div class="acts"><button class="btn sm" data-bpadd="${esc(name)}">Add to hunt</button><button class="btn sm" data-bpmerge="${esc(name)}" ${target?'':'disabled'} title="${target?'':'Select a scene first'}">Merge into scene</button></div>`;
+  if (bpTab==='mine') {
+    $('#bpBody').innerHTML = myBlueprints.map(b=>`<div class="bp"><div class="body"><b>${esc(b.name)}</b> <span class="tiny">${b.scenes} scenes</span></div>${acts(b.name)}</div>`).join('');
+  } else {
+    $('#bpBody').innerHTML = `<div class="tiny">Published by other authors. Adding gives you a copy with no link back.</div>
+      <div class="filters"><input class="in grow" id="bpq" placeholder="Search blueprints…"><select class="in"><option>Language: Dansk</option><option>English</option></select>
+        <select class="in"><option>Age: any</option><option>Under 8</option><option>8 and up</option></select><select class="in"><option>Prep: any</option><option>Up to 20 min</option><option>Up to 60 min</option></select></div>
+      <div id="bpList"></div>`;
+    drawBpList('');
+  }
+}
+function drawBpList(q){
+  q=q.toLowerCase();
+  $('#bpList').innerHTML = pubBlueprints.filter(b=>!q || (b.name+b.d+b.needs).toLowerCase().includes(q)).map(b=>`<div class="bp"><div class="body">
+    <b>${esc(b.name)}</b> <span class="tiny">${b.scenes} scene</span><div>${esc(b.d)}</div>
+    <div class="meta">Ages ${b.age} · ${b.prep} min to prepare · Needs: ${esc(b.needs)}</div></div>
+    <div class="acts"><button class="btn sm" data-bpadd="${esc(b.name)}">Add to hunt</button><button class="btn sm" data-bpmerge="${esc(b.name)}" ${sel.type==='scene'?'':'disabled'} title="${sel.type==='scene'?'':'Select a scene first'}">Merge into scene</button></div></div>`).join('') || '<div class="tiny" style="padding:12px 0">Nothing matches.</div>';
+}
+
+function renderCheck(){
+  const iss = issuesOf();
+  $('#checkTitle').textContent = isHunt() ? 'Before you play' : 'Check blueprint';
+  $('#checkSub').textContent = isHunt() ? 'What is still to do before players can start a game from the start code.' : 'A blueprint is never checked for completeness. Only logic problems are listed.';
+  $('#checkBody').innerHTML = iss.length ? iss.map(i=>`<div class="issue"><span class="dot"></span><span><b>${esc(scene(i.scene).name)}</b><br>${esc(i.text)}</span><button class="link" data-goscene="${i.scene}">Show scene</button></div>`).join('') : '<div class="ok">Everything is ready.</div>';
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click', e => {
+  const t = e.target;
+  const q = s => t.closest(s);
+
+  if (q('[data-close]') || t.classList.contains('veil')) { closeAll(); return; }
+
+  // tree
+  const add = q('[data-add]');
+  if (add) { e.stopPropagation();
+    if (add.dataset.add==='scene') newScene();
+    else if (add.dataset.add==='conn') startConnect();
+    else toast('Would add a new '+add.dataset.add+' here.');
+    return; }
+  const tn = q('.tn');
+  if (tn) { const ty=tn.dataset.type; if (ty==='g') { setSel('g',tn.dataset.id); } else setSel(ty, tn.dataset.id); return; }
+
+  // map
+  const card = q('[data-card]');
+  if (card) {
+    const id = card.dataset.card;
+    if (connectMode) {
+      if (!connectMode.first) { connectMode.first=id; render(); toast('Now pick the scene players can go to next.'); }
+      else if (connectMode.first!==id) {
+        const from=connectMode.first; connectMode=null;
+        if (state.conns.some(c=>c.from===from&&c.to===id)) toast('Those scenes are already connected.');
+        else { const c={id:'c'+(++nextN+10),from,to:id,locked:false,cond:''}; state.conns.push(c); setSel('conn',c.id); toast('Connected.'); }
+      }
+      return;
+    }
+    setSel('scene', id); return;
+  }
+  const edge = q('[data-edge]'); if (edge) { setSel('conn', edge.dataset.edge); return; }
+  if (q('#map')) { connectMode=null; setSel('none'); return; }
+
+  // panel
+  const act = q('[data-act]');
+  if (act) { const a = act.dataset.act;
+    if (a==='closepanel') setSel('none');
+    else if (a==='openscene') toast('Would open the scene content editor (its own page, with its own tree and panel).');
+    else if (a==='makestart') { state.start = sel.id; render(); toast('Start scene changed.'); }
+    else if (a==='delscene') { toast('Would ask for confirmation, then delete the scene.'); }
+    else if (a==='delhunt') toast('Would ask for confirmation, then delete.');
+    else if (a==='delconn') { state.conns = state.conns.filter(c=>c.id!==sel.id); setSel('none'); }
+    else if (a==='showcheck') { closeAll(); renderCheck(); open('#vCheck'); }
+    else if (a==='startgame') toast('Starts your own test game (not blocked by the to-do list).');
+    else if (a==='updcards') toast('Cards updated for new scenes.');
+    else if (a==='printables') toast('Would open the printable sheets in a new tab.');
+    else if (a==='togglepublic') { state.bpMeta.public=!state.bpMeta.public; renderShare(); renderHeader(); }
+    else if (a==='lift') { const picked=[...document.querySelectorAll('[data-lift]:checked')].length; const ti=$('#liftTitle').value.trim();
+      if(!picked) toast('Pick at least one scene.'); else if(!ti) toast('Give the blueprint a title.');
+      else { myBlueprints.push({name:ti,scenes:picked,meta:''}); closeAll(); toast('Blueprint "'+ti+'" made. Find it under Blueprints → My blueprints.'); } }
+    return; }
+  const cn = q('[data-conn]'); if (cn) { setSel('conn', cn.dataset.conn); return; }
+  const gs = q('[data-goscene]'); if (gs) { closeAll(); setSel('scene', gs.dataset.goscene); return; }
+  if (q('[data-attach]')) { toast('Would pick an existing '+q('[data-attach]').dataset.attach+' or create one.'); return; }
+  if (q('[data-copy]')) { toast('Copied.'); return; }
+
+  // blueprint dialog
+  const ba = q('[data-bpadd]');
+  if (ba) { const n=state.scenes.length; const ns={id:'n'+(++nextN),name:ba.dataset.bpadd,desc:'',x:0,y:0,free:true}; state.scenes.push(ns); closeAll(); setSel('scene',ns.id); toast('Added "'+ba.dataset.bpadd+'" as an unconnected scene. Connect it to the rest of your hunt.'); return; }
+  const bm = q('[data-bpmerge]');
+  if (bm && !bm.disabled) { const s=scene(sel.id); closeAll(); toast('Merged "'+bm.dataset.bpmerge+'" into "'+s.name+'": blocks appended, items and roles brought along.'); return; }
+
+  // tabs
+  const tab = q('.tabs button');
+  if (tab) { const modal = tab.closest('.veil').id;
+    if (modal==='vPlay') renderPlay(tab.dataset.tab); else if (modal==='vBp') { bpTab=tab.dataset.tab; renderBp(); } return; }
+});
+document.addEventListener('input', e => {
+  const t=e.target;
+  if (t.id==='bpq') { drawBpList(t.value); return; }
+  const k = t.dataset.edit; if(!k) return;
+  if (k==='name') { scene(sel.id).name=t.value; renderTree(); renderMap(); $('#panelBody h2').textContent=t.value; }
+  else if (k==='desc') scene(sel.id).desc=t.value;
+  else if (k==='title') { state.title=t.value; renderHeader(); renderTree(); $('#panelBody h2').textContent=isHunt()?'Hunt settings':'Blueprint settings'; }
+  else if (k==='hdesc') state.desc=t.value;
+  else if (k==='cond') state.conns.find(c=>c.id===sel.id).cond=t.value;
+});
+document.addEventListener('change', e => {
+  if (e.target.dataset.lock!==undefined) { const c=state.conns.find(x=>x.id===sel.id); c.locked=e.target.checked; if(c.locked&&!c.cond) c.cond='Puzzle "…" is solved'; render(); }
+});
+document.addEventListener('keydown', e => { if (e.key==='Escape') { if(connectMode){connectMode=null;render();} closeAll(); } });
+window.addEventListener('resize', drawEdges);
+$('#map').addEventListener('scroll', drawEdges);
+
+function newScene(){ const ns={id:'n'+(++nextN),name:'New scene '+nextN,desc:'',x:0,y:0,free:true}; state.scenes.push(ns); setSel('scene',ns.id); }
+function startConnect(){ connectMode={first:null}; render(); toast('Pick the scene players start from, then the one they can go to.'); }
+
+$('#btnNewScene').onclick = newScene;
+$('#btnConnect').onclick = () => { if(connectMode){connectMode=null;render();} else startConnect(); };
+$('#btnPlay').onclick = () => { renderPlay('games'); open('#vPlay'); };
+$('#btnShare').onclick = () => { renderShare(); open('#vShare'); };
+$('#btnBlueprints').onclick = () => { renderBp(); open('#vBp'); };
+$('#btnCheck').onclick = () => { renderCheck(); open('#vCheck'); };
+$('#mkHunt').onclick = () => { state.mode='hunt'; state.title='Julefrokost 2026'; $('#mkHunt').classList.add('on'); $('#mkBp').classList.remove('on'); render(); };
+$('#mkBp').onclick = () => { state.mode='bp'; state.title='Skovens port'; $('#mkBp').classList.add('on'); $('#mkHunt').classList.remove('on'); render(); };
+
+document.documentElement.style.setProperty('--pw','380px');
+render();
+</script>
+</body>
+</html>

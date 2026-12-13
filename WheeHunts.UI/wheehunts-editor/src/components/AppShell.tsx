@@ -5,12 +5,18 @@ import { Link } from '../router'
 import { Button } from './ui'
 
 /** The frame around every page: app name, language switch and the signed-in author. */
-export function AppShell({ user, onSignOut, children }: { user: CurrentUser | null; onSignOut: () => void; children: ReactNode }) {
+export function AppShell({ user, onSignOut, children, wide = false }: {
+  user: CurrentUser | null
+  onSignOut: () => void
+  children: ReactNode
+  /** The page uses the whole window and scrolls inside itself (the plan editor), instead of a narrow column. */
+  wide?: boolean
+}) {
   const { t, locale, setLocale } = useI18n()
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-4 py-3">
+    <div className={`bg-slate-50 text-slate-800 ${wide ? 'flex h-screen flex-col' : 'min-h-screen'}`}>
+      <header className="shrink-0 border-b border-slate-200 bg-white">
+        <div className={`flex items-center justify-between gap-4 px-4 py-3 ${wide ? '' : 'mx-auto max-w-4xl'}`}>
           <Link to="/" className="text-lg font-bold text-teal-800">{t('app.name')}</Link>
           <div className="flex items-center gap-3 text-sm">
             <select
@@ -31,7 +37,7 @@ export function AppShell({ user, onSignOut, children }: { user: CurrentUser | nu
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-4xl px-4 py-6">{children}</main>
+      <main className={wide ? 'flex min-h-0 flex-1 flex-col' : 'mx-auto max-w-4xl px-4 py-6'}>{children}</main>
     </div>
   )
 }

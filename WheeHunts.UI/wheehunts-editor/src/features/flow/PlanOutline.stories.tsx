@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { vi } from 'vitest'
@@ -35,16 +34,14 @@ const items: ItemDefinition[] = [
 ]
 
 const args = {
-  basePath: '/hunts/p1', scenes, connections, characters, items, startSceneId: 'a', selected: null, open: true,
-  onToggle: fn(), onSelect: fn(),
+  basePath: '/hunts/p1', title: 'Julefrokost 2026', rootCaption: 'Hunt settings', scenes, connections, characters, items, ruleCount: 2,
+  startSceneId: 'a', selected: null,
+  onSelect: fn(),
   onAddScene: fn(), onAddRole: fn(), onAddItem: fn(), onAddConnection: fn(), canAddConnection: true,
 }
 
-/** Closed until it is wanted: only the button, with how many things the plan has. */
-export const Closed: Story = { args: { ...args, open: false } }
-
-/** Open: a group each for scenes, roles, items and connections. The scenes start folded. */
-export const Open: Story = { args }
+/** Always open: the plan as the root, then a group each for scenes, roles and items, the rules, and the connections. */
+export const Default: Story = { args }
 
 export const EmptyPlan: Story = {
   args: { ...args, scenes: [], connections: [], characters: [], items: [], startSceneId: null },
@@ -170,28 +167,48 @@ export const SelectedIsMarked: Story = {
   },
 }
 
-/** Opens and closes with its button. */
-export const OpeningAndClosing: Story = {
-  args,
-  render: () => {
-    function Page() {
-      const [open, setOpen] = useState(false)
-      return <PlanOutline {...args} open={open} onToggle={() => setOpen((o) => !o)} />
-    }
-    return <Page />
+/** The root of the tree is the plan itself: it shows the title, and choosing it opens the plan's settings. */
+export const TheRootOpensTheSettings: Story = {
+  args: { ...args, onSelect: fn() },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    const root = canvas.getByRole('button', { name: /julefrokost 2026/i })
+    await expect(root).toHaveTextContent('Hunt settings')
+    await userEvent.click(root)
+    await expect(args.onSelect).toHaveBeenCalledWith({ kind: 'plan' })
   },
+}
+
+/** The Rules row shows how many rules there are, and choosing it opens the rules editor. */
+export const TheRulesRowOpensTheRules: Story = {
+  args: { ...args, onSelect: fn() },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    const rules = canvas.getByRole('button', { name: /^(regler|rules)/i })
+    await expect(rules).toHaveTextContent('(2)')
+    await userEvent.click(rules)
+    await expect(args.onSelect).toHaveBeenCalledWith({ kind: 'rules' })
+  },
+}
+
+/** What is open in the panel is marked for the root and the rules, as it is for everything else. */
+export const TheRootAndTheRulesAreMarkedWhenOpen: Story = {
+  args: { ...args, selected: { kind: 'rules' } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const toggle = canvas.getByRole('button', { name: /oversigt|outline/i })
-    await expect(toggle).toHaveTextContent('(12)') // 3 scenes, 3 roles, 3 items and 3 connections
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    await expect(canvas.queryByRole('region')).toBeNull()
+    await expect(canvas.getByRole('button', { name: /^(regler|rules)/i })).toHaveAttribute('aria-pressed', 'true')
+    await expect(canvas.getByRole('button', { name: /julefrokost 2026/i })).toHaveAttribute('aria-pressed', 'false')
+  },
+}
 
-    await userEvent.click(toggle)
-    await expect(canvas.getAllByRole('region')).toHaveLength(4)
-
-    await userEvent.click(toggle)
-    await expect(canvas.queryByRole('region')).toBeNull()
+/** A scene with something to look at has a dot; the others have none. */
+export const ScenesWithIssuesHaveADot: Story = {
+  args: { ...args, issueScenes: new Set(['b']) },
+  play: async ({ canvasElement }) => {
+    const scenes = within(within(canvasElement).getByRole('region', { name: /^(scener|scenes)$/i }))
+    const box = scenes.getByRole('button', { name: /^box/i })
+    await expect(within(box).getByRole('img', { name: /kræver opmærksomhed|needs attention/i })).toBeInTheDocument()
+    await expect(within(scenes.getByRole('button', { name: /^hall/i })).queryByRole('img')).toBeNull()
   },
 }
 

@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WheeHunts - scene content editor mock</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f6f8f7; --card:#fff; --line:#dfe6e3; --ink:#12302a; --mute:#617872; --brand:#0b7a68; --brand-d:#085f51; --brand-l:#e3f3ef; --warn:#b45309; --warn-l:#fdf0dc; --bad:#c0392b; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; }
+  body { font:14px/1.4 system-ui,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); display:flex; flex-direction:column; }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  input,textarea,select { font:inherit; color:inherit; }
+  header { height:56px; flex:none; display:flex; align-items:center; gap:12px; padding:0 16px; background:var(--card); border-bottom:1px solid var(--line); }
+  .logo { font-weight:700; color:var(--brand); font-size:16px; display:flex; align-items:center; gap:8px; }
+  .logo i { width:26px; height:26px; border-radius:7px; background:var(--brand); color:#fff; display:grid; place-items:center; font-style:normal; font-size:14px; }
+  .crumb { color:var(--mute); padding-left:12px; border-left:1px solid var(--line); }
+  .crumb b { color:var(--ink); font-weight:600; }
+  .spacer { flex:1; }
+  .saved { color:var(--mute); font-size:13px; }
+  .btn { border:1px solid var(--line); background:var(--card); border-radius:8px; padding:7px 13px; font-weight:600; }
+  .btn:hover { border-color:#b9c9c4; }
+  .btn.primary { background:var(--brand); border-color:var(--brand); color:#fff; }
+  .btn.danger { color:var(--bad); border-color:#efc4be; }
+  .btn.sm { padding:4px 9px; font-weight:500; font-size:13px; }
+  .iconbtn { border:0; background:transparent; width:28px; height:28px; border-radius:6px; color:var(--mute); }
+  .iconbtn:hover { background:var(--brand-l); color:var(--brand-d); }
+  .avatar { width:32px; height:32px; border-radius:50%; background:var(--brand-l); color:var(--brand-d); display:grid; place-items:center; font-weight:700; font-size:12px; }
+
+  #app { flex:1; min-height:0; display:grid; grid-template-columns:300px 1fr 380px; }
+  aside { background:var(--card); overflow:auto; }
+  #tree { border-right:1px solid var(--line); padding:12px 8px 20px; }
+  #panel { border-left:1px solid var(--line); padding:16px 18px 28px; }
+
+  /* scene tree */
+  .stitle { padding:2px 8px 10px; }
+  .stitle .eyebrow { margin-bottom:0; }
+  .stitle h2 { margin:0; font-size:18px; }
+  .tn { display:flex; align-items:center; gap:6px; padding:5px 8px; border-radius:7px; cursor:pointer; user-select:none; }
+  .tn:hover { background:#f0f5f3; }
+  .tn.sel { background:var(--brand-l); color:var(--brand-d); font-weight:600; }
+  .tn .lbl { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tn .ty { font-size:11px; color:var(--mute); font-weight:400; }
+  .tn .n { color:var(--mute); font-size:12px; }
+  .tn .add { border:0; background:transparent; color:var(--mute); width:22px; height:22px; border-radius:5px; font-size:15px; line-height:1; }
+  .tn .add:hover { background:#fff; color:var(--brand-d); }
+  .tn .ic { width:14px; text-align:center; color:var(--mute); font-size:12px; }
+  .grp { margin-top:12px; }
+  .grp > .tn { font-weight:700; font-size:12px; letter-spacing:.05em; text-transform:uppercase; color:var(--mute); cursor:default; }
+  .grp > .tn:hover { background:transparent; }
+  .kids { margin-left:12px; border-left:1px solid var(--line); padding-left:4px; }
+  .areahead { font-size:11px; color:var(--mute); margin:4px 0 0 8px; font-weight:600; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--warn); flex:none; }
+  .eye { font-size:11px; color:var(--mute); }
+  .tiny { font-size:12px; color:var(--mute); }
+  .treefoot { margin-top:18px; padding-top:12px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:8px; }
+
+  /* centre: phone preview */
+  main { min-width:0; display:flex; flex-direction:column; padding:16px 22px; gap:12px; overflow:auto; }
+  .mh { display:flex; align-items:center; gap:10px; }
+  .mh h1 { margin:0; font-size:18px; flex:1; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#fff; }
+  .seg button { border:0; background:none; padding:6px 12px; }
+  .seg button.on { background:var(--brand); color:#fff; font-weight:600; }
+  .stage { flex:1; display:flex; justify-content:center; align-items:flex-start; padding:8px 0 24px; }
+  .phone { width:390px; background:#fff; border:1px solid var(--line); border-radius:28px; box-shadow:0 8px 30px rgba(0,0,0,.08); padding:14px 12px 18px; }
+  .notch { width:90px; height:5px; background:#dfe6e3; border-radius:3px; margin:0 auto 12px; }
+  .pv { position:relative; border-radius:10px; padding:6px; margin:2px 0; cursor:pointer; outline:2px solid transparent; }
+  .pv:hover { outline-color:#cfe3dd; }
+  .pv.sel { outline-color:var(--brand); background:#fafdfc; }
+  .pv .tag { display:none; position:absolute; top:-9px; left:10px; background:var(--brand); color:#fff; font-size:10.5px; font-weight:700; padding:1px 8px; border-radius:8px; }
+  .pv.sel > .tag { display:block; }
+  .eyebadge { position:absolute; z-index:5; top:-10px; right:10px; width:26px; height:26px; border-radius:50%; background:var(--warn); border:2px solid #fff; color:#fff; display:grid; place-items:center; box-shadow:0 1px 3px rgba(0,0,0,.25); }
+  .tn .eye { display:inline-flex; }
+  .p-h { font-size:20px; font-weight:700; margin:4px 2px; }
+  .machine { background:#c9d6e0; border:2px solid #aebdc9; border-radius:18px; padding:14px 14px 22px; position:relative; }
+  .machine .screen { background:#fff; border-radius:12px; padding:12px; }
+  .swatch { display:flex; height:52px; border-radius:8px; overflow:hidden; margin-bottom:10px; }
+  .swatch i { flex:1; } .swatch i:first-child { background:#6a00ff; } .swatch i:last-child { background:#808080; }
+  .sl { display:flex; align-items:center; gap:10px; margin:6px 0; font-size:13px; }
+  .sl span { width:44px; } .sl em { flex:1; height:4px; background:#dde3e1; border-radius:2px; position:relative; } .sl em:after { content:""; position:absolute; left:48%; top:-5px; width:14px; height:14px; border-radius:50%; background:#2d7ff9; }
+  .answer { background:var(--brand); color:#fff; text-align:center; padding:9px; border-radius:9px; font-weight:600; margin-top:10px; }
+  .slit { height:7px; background:#243445; border-radius:4px; margin:16px 22px 0; }
+  .strip { margin:0 auto; width:70%; background:#fff; border:1px solid #dfe6e3; border-top:0; padding:6px; border-radius:0 0 6px 6px; }
+  .flag { height:104px; border-radius:6px; background:linear-gradient(#2b78d6,#8fc0f2); position:relative; overflow:hidden; }
+  .flag:before { content:""; position:absolute; left:34%; top:26%; width:44px; height:30px; background:#d8261c; }
+  .flag:after { content:""; position:absolute; left:34%; top:26%; width:44px; height:30px; background:linear-gradient(#fff,#fff) 14px 0/6px 30px no-repeat, linear-gradient(#fff,#fff) 0 12px/44px 6px no-repeat; }
+  .lbl-s { font-size:11px; letter-spacing:.07em; font-weight:700; color:var(--mute); text-transform:uppercase; margin:10px 2px 4px; }
+  .rolebtn { display:inline-block; padding:7px 14px; border-radius:9px; border:1px solid var(--line); margin-right:6px; font-weight:600; }
+  .rolebtn.on { background:var(--brand); color:#fff; border-color:var(--brand); }
+  .invrow { display:flex; align-items:center; border:1px solid var(--line); border-radius:9px; padding:8px 10px; }
+  .invrow b { flex:1; font-weight:500; }
+  .invrow span { border:1px solid #9fd4c8; color:var(--brand-d); border-radius:7px; padding:3px 10px; font-weight:600; }
+  .addhint { text-align:center; padding:10px; border:1px dashed #b9c9c4; border-radius:10px; color:var(--brand-d); font-weight:600; margin-top:8px; cursor:pointer; }
+  .addhint:hover { background:var(--brand-l); }
+  .phonecap { text-align:center; margin-top:10px; font-size:12px; color:var(--mute); }
+
+  /* panel */
+  .eyebrow { font-size:11px; font-weight:700; letter-spacing:.06em; color:var(--brand); text-transform:uppercase; }
+  .ptitle { display:flex; align-items:center; gap:4px; margin:2px 0 12px; }
+  .ptitle h2 { margin:0; font-size:20px; flex:1; }
+  label.f { display:block; margin:12px 0 4px; font-weight:600; font-size:13px; }
+  .in { width:100%; border:1px solid var(--line); border-radius:8px; padding:8px 10px; background:#fff; }
+  textarea.in { min-height:64px; resize:vertical; }
+  .sect { margin-top:18px; padding-top:14px; border-top:1px solid var(--line); }
+  .sect h3 { margin:0 0 6px; font-size:14px; }
+  .issue { background:var(--warn-l); border:1px solid #f1d9ae; border-radius:8px; padding:8px 10px; margin-bottom:8px; display:flex; gap:8px; align-items:flex-start; }
+  .issue .dot { margin-top:6px; } .issue > span:not(.dot) { flex:1; }
+  .link { border:0; background:none; color:var(--brand-d); font-weight:600; padding:2px 4px; }
+  .link:hover { text-decoration:underline; }
+  .picture { border:1px solid var(--line); border-radius:10px; padding:10px; display:flex; gap:12px; align-items:center; }
+  .picture .flag { width:92px; height:62px; flex:none; }
+  .cond { border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:#fafcfb; }
+  .cond .c { background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 10px; display:flex; gap:8px; align-items:center; margin-bottom:8px; }
+  .cond .c b { flex:1; font-weight:500; }
+  .pill { font-size:12px; border-radius:12px; padding:2px 10px; background:var(--warn-l); color:var(--warn); }
+  .condwrap { display:flex; align-items:flex-start; gap:4px; background:#fafcfb; border:1px solid var(--line); border-radius:10px; padding:4px 6px 4px 4px; }
+  .condwrap:hover { border-color:#b9c9c4; }
+  .condtext { flex:1; min-width:0; text-align:left; border:0; background:transparent; border-radius:7px; padding:6px 8px; line-height:1.45; cursor:text; }
+  .condtext:hover { background:var(--brand-l); }
+  .condwrap .iconbtn { flex:none; margin-top:2px; }
+  .agroup { border:1px solid var(--line); border-radius:10px; margin-bottom:8px; overflow:hidden; }
+  .ahead { display:flex; align-items:center; padding:6px 10px 6px 12px; background:#f5f8f7; font-weight:600; font-size:13px; }
+  .ahead span { flex:1; }
+  .arow { display:flex; align-items:center; padding:6px 6px 6px 12px; border-top:1px solid var(--line); }
+  .arow .an { flex:1; display:flex; flex-direction:column; }
+  .aempty { padding:8px 12px; color:var(--mute); font-size:13px; border-top:1px solid var(--line); }
+  .twocol { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .toolbar { display:flex; gap:4px; }
+
+  /* add-block palette */
+  .veil { position:fixed; inset:0; background:rgba(18,48,42,.35); display:none; align-items:center; justify-content:center; z-index:20; }
+  .veil.open { display:flex; }
+  .pal { background:#fff; border-radius:14px; width:min(640px,94vw); max-height:86vh; overflow:auto; padding:20px 24px; box-shadow:0 20px 60px rgba(0,0,0,.25); }
+  .pal h2 { margin:0 0 2px; } .pal p { margin:0 0 6px; color:var(--mute); }
+  .pal h4 { margin:16px 0 6px; font-size:11px; letter-spacing:.07em; text-transform:uppercase; color:var(--mute); }
+  .pgrid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .pbtn { text-align:left; border:1px solid var(--line); background:#fff; border-radius:9px; padding:9px 12px; }
+  .pbtn:hover { border-color:var(--brand); background:var(--brand-l); }
+  .pbtn b { display:block; } .pbtn span { font-size:12px; color:var(--mute); }
+  .toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 16px; border-radius:9px; opacity:0; pointer-events:none; transition:opacity .2s; z-index:40; }
+  .toast.on { opacity:1; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><i>&#10022;</i>WheeHunts</div>
+  <div class="crumb">My hunts &nbsp;/&nbsp; Julefrokost 2026 &nbsp;/&nbsp; <b>Velkomstdrink</b></div>
+  <div class="spacer"></div>
+  <span class="saved">&#10003; All changes saved</span>
+  <button class="btn" data-toast="Back to the scene map, with Velkomstdrink still selected.">&larr; Scene map</button>
+  <button class="btn" data-toast="Would start your own test game in this scene.">&#9654; Try this scene</button>
+  <div class="avatar">AS</div>
+</header>
+
+<div id="app">
+  <aside id="tree">
+    <div class="stitle"><div class="eyebrow">Scene</div><h2>Velkomstdrink</h2></div>
+
+    <div class="tn sel" data-sel="details"><span class="ic">&#9776;</span><span class="lbl">Scene details</span></div>
+
+    <div class="grp"><div class="tn"><span class="lbl">What the players see</span><span class="n">7</span><button class="add" data-add title="Add a block">+</button></div>
+      <div class="kids">
+        <div class="tn" data-sel="text"><span class="ic">T</span><span class="lbl">Welcome heading</span><span class="ty">text</span></div>
+        <div class="tn" data-sel="box"><span class="ic">&#9635;</span><span class="lbl">Box</span><span class="ty">machine</span></div>
+        <div class="kids">
+          <div class="areahead">INSIDE THE BOX</div>
+          <div class="tn" data-sel="colour"><span class="ic">&#9673;</span><span class="lbl">Match the colour</span><span class="ty">colour-match</span></div>
+          <div class="areahead">OUTPUT</div>
+          <div class="tn" data-sel="image"><span class="ic">&#9635;</span><span class="lbl">Flag</span><span class="eye" title="Hidden until a condition holds"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="ty">image</span></div>
+        </div>
+        <div class="tn" data-sel="inventory"><span class="ic">&#9830;</span><span class="lbl">Inventory</span><span class="ty">status</span></div>
+        <div class="tn" data-sel="roomitems"><span class="ic">&#9830;</span><span class="lbl">Room items</span><span class="ty">status</span></div>
+      </div>
+    </div>
+
+    <div class="grp"><div class="tn"><span class="lbl">Only for you</span></div>
+      <div class="kids">
+        <div class="tn" data-sel="setup"><span class="lbl">Setup manual</span><span class="n">1</span><button class="add" data-add="setup">+</button></div>
+        <div class="tn" data-sel="runbook"><span class="lbl">Run book</span><span class="n">0</span><button class="add" data-add="setup">+</button></div>
+        <div class="tn" data-sel="reset"><span class="lbl">Reset checklist</span><span class="n">0</span><button class="add" data-add="setup">+</button></div>
+        <div class="tn" data-sel="handout"><span class="lbl">Handout (for the children)</span><span class="n">1</span><button class="add" data-add="setup">+</button></div>
+      </div>
+    </div>
+
+    <div class="treefoot">
+      <button class="btn" data-toast="Would open the Blueprints dialog with 'Merge into scene' enabled for this scene.">Merge a blueprint into this scene</button>
+    </div>
+  </aside>
+
+  <main>
+    <div class="mh"><h1>What the players see</h1>
+      <div class="seg"><button class="on">Preview</button><button data-toast="List view: the blocks as a plain list (not in this mock).">List</button></div>
+    </div>
+    <div class="stage">
+      <div class="phone">
+        <div class="notch"></div>
+
+        <div class="pv" data-sel="text"><span class="tag">Text</span><div class="p-h">Velkommen, eventyrer!</div></div>
+
+        <div class="pv" data-sel="box"><span class="tag">Box</span>
+          <div class="machine">
+            <div class="pv" data-sel="colour" style="padding:0"><span class="tag">Colour match</span>
+              <div class="screen"><div class="swatch"><i></i><i></i></div>
+                <div class="sl"><span>Red</span><em></em></div><div class="sl"><span>Green</span><em></em></div><div class="sl"><span>Blue</span><em></em></div>
+                <div class="answer">Answer</div></div></div>
+            <div class="slit"></div>
+          </div>
+          <div class="strip pv" data-sel="image" style="margin-top:-2px"><span class="tag">Image</span><span class="eyebadge" title="Hidden until a condition holds"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><div class="flag"></div></div>
+        </div>
+
+        <div class="pv" data-sel="inventory"><span class="tag">Inventory</span>
+          <div class="lbl-s">You are carrying</div><div class="invrow"><b>Fakkel</b><span>Drop</span></div></div>
+        <div class="pv" data-sel="roomitems"><span class="tag">Room items</span>
+          <div class="lbl-s">Lying here</div><div class="tiny" style="padding:0 4px 4px">Nothing</div></div>
+
+        <div class="addhint" data-add>+ Add a block</div>
+        <div class="phonecap">What a phone shows. Blocks hidden by a condition are still drawn here and marked.</div>
+      </div>
+    </div>
+  </main>
+
+  <aside id="panel"><div id="panelBody"></div></aside>
+</div>
+
+<div class="veil" id="vPal">
+  <div class="pal">
+    <div style="display:flex"><div style="flex:1"><h2>Add a block</h2><p>It goes at the end of the scene, or inside the selected box.</p></div><button class="iconbtn" data-close>&#10005;</button></div>
+    <h4>Show</h4><div class="pgrid">
+      <button class="pbtn" data-pick><b>Text</b><span>Heading, body text or a hint</span></button>
+      <button class="pbtn" data-pick><b>Image</b><span>A photo or picture</span></button>
+      <button class="pbtn" data-pick><b>Hint card</b><span>A card with text and an optional picture</span></button>
+      <button class="pbtn" data-pick><b>Divider</b><span>A plain line</span></button></div>
+    <h4>Puzzles</h4><div class="pgrid">
+      <button class="pbtn" data-pick><b>Code word</b><span>Players type an answer</span></button>
+      <button class="pbtn" data-pick><b>Colour match</b><span>Slide to the target colour</span></button>
+      <button class="pbtn" data-pick><b>Morse lamp</b><span>A blinking message</span></button>
+      <button class="pbtn" data-pick><b>Sequence memory</b><span>Repeat a pattern</span></button>
+      <button class="pbtn" data-pick><b>Wire cut</b><span>Cut wires in the right order</span></button></div>
+    <h4>Layout</h4><div class="pgrid">
+      <button class="pbtn" data-pick><b>Box</b><span>Holds other blocks, with an output area</span></button>
+      <button class="pbtn" data-pick><b>Columns</b><span>Two side-by-side areas</span></button></div>
+    <h4>Game status</h4><div class="pgrid">
+      <button class="pbtn" data-pick><b>Current character</b><span>Who the phone plays</span></button>
+      <button class="pbtn" data-pick><b>Character picker</b><span>Choose or change role</span></button>
+      <button class="pbtn" data-pick><b>Inventory</b><span>What the phone carries</span></button>
+      <button class="pbtn" data-pick><b>Room items</b><span>What lies in the scene</span></button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const toolbar = '<div class="toolbar"><button class="iconbtn" title="Move up">&uarr;</button><button class="iconbtn" title="Move down">&darr;</button><button class="iconbtn" title="Delete block">&#10005;</button></div>';
+// The sentence is a button: clicking it swaps in the existing ConditionEditor (kinds, pickers, "Edit as JSON").
+const EDIT_MSG = 'Would swap this sentence for the existing condition editor, in place. Done closes it again.';
+const showWhen = `<div class="sect"><h3>Show only when</h3>
+  <div class="condwrap"><button class="condtext" title="Click to edit" data-toast="${EDIT_MSG}">The puzzle <b>Match the colour</b> in <b>Velkomstdrink</b> is solved</button>
+    <button class="iconbtn" title="Remove this condition" data-toast="Condition removed. The block is always shown now.">&#10005;</button></div>
+  <div class="tiny" style="margin:6px 0 8px">Until then the block is hidden and never reaches a phone.</div>
+  <button class="btn sm" data-toast="Would add another condition (all of them must hold).">+ Add a condition</button></div>`;
+const noCond = `<div class="sect"><h3>Show only when</h3>
+  <div class="tiny" style="margin-bottom:8px">Always shown.</div>
+  <button class="btn sm" data-toast="Would open the existing condition editor with a new condition.">+ Add a condition</button></div>`;
+const alist = (title, rows, empty) => `<div class="agroup"><div class="ahead"><span>${title}</span><button class="link" data-toast="Would pick an existing one, or create a new one.">+ Add</button></div>
+  ${rows.length ? rows.map(r => `<div class="arow"><div class="an"><b>${r[0]}</b>${r[1]?`<span class="tiny">${r[1]}</span>`:''}</div><button class="iconbtn" title="Detach from this scene" data-toast="Detached from this scene. It stays in the hunt.">&#10005;</button></div>`).join('') : `<div class="aempty">${empty}</div>`}</div>`;
+const head = (eyebrow, title, tools=true) => `<div class="eyebrow">${eyebrow}</div><div class="ptitle"><h2>${title}</h2>${tools?toolbar:''}</div>`;
+
+const panels = {
+  details: () => `${head('Scene','Scene details',false)}
+    <div class="issue"><span class="dot"></span><span>Several roles can be picked, but no block in this scene lets players choose a role. Add a <b>Character picker</b>.</span><button class="link" data-add>Add one</button></div>
+    <label class="f">Title</label><input class="in" value="Velkomstdrink">
+    <label class="f">Kind</label><select class="in"><option>Virtual (a page on the phone)</option><option>Physical (a real-world setup)</option><option>Hybrid</option></select>
+    <label class="f">Place (for you only)</label><input class="in" placeholder="e.g. the kitchen">
+    <label class="f">Description (for you only)</label><textarea class="in"></textarea>
+    <div class="sect"><h3>Attached to this scene</h3><div class="tiny" style="margin-bottom:8px">Optional. Characters, items and rules belong to the whole hunt; this lists the ones tied to this scene.</div>
+      ${alist('Characters', [], 'None attached')}
+      ${alist('Items', [['Fakkel','Lies here at the start']], 'None attached')}
+      ${alist('Rules', [], 'None attached')}</div>
+    <div class="sect"><button class="btn danger sm" data-toast="Would ask for confirmation, then delete the scene.">Delete this scene</button></div>`,
+  text: () => `${head('Text block','Welcome heading')}
+    <label class="f">Text</label><textarea class="in">Velkommen, eventyrer!</textarea>
+    <label class="f">Style</label><select class="in"><option>Heading</option><option>Body</option><option>Hint</option></select>${noCond}`,
+  box: () => `${head('Box','Box')}
+    <label class="f">Heading (optional)</label><input class="in">
+    <label class="f">Look</label><select class="in"><option>Machine with a slit</option><option>Plain</option><option>Card</option></select>
+    <div class="sect"><h3>Contents</h3><div class="tiny" style="margin-bottom:8px">Blocks go in one of two areas.</div>
+      <button class="btn sm" data-add>+ Add to inside the box</button> <button class="btn sm" data-add>+ Add to output</button></div>${noCond}`,
+  colour: () => `${head('Colour match','Match the colour')}
+    <label class="f">Prompt</label><textarea class="in">Make the colour match.</textarea>
+    <label class="f">Target colour</label><div style="display:flex;gap:10px;align-items:center"><div style="width:44px;height:30px;border-radius:6px;background:#6a00ff;border:1px solid var(--line)"></div><input class="in" value="#6a00ff"></div>
+    <label class="f">Tolerance</label><input class="in" value="60">
+    <label style="display:flex;gap:8px;margin-top:12px"><input type="checkbox" checked> Show the target colour to the players</label>${noCond}`,
+  image: () => `${head('Image block','Flag')}
+    <div class="issue" style="display:none"></div>
+    <label class="f">Picture</label>
+    <div class="picture"><div class="flag"></div><div><button class="btn sm">Choose a different image</button><div class="tiny" style="margin-top:6px">Private to this hunt. Blueprints can only use public images.</div></div></div>
+    <label class="f">Description (for screen readers)</label><input class="in" value="Flag">
+    <label class="f">Caption (optional)</label><input class="in">
+    <label class="f">Move to</label><select class="in"><option>Output of Box</option><option>Inside the box</option><option>Top level of the scene</option></select>
+    ${showWhen}`,
+  inventory: () => `${head('Game status','Inventory')}<div class="tiny">Shows what the phone's character carries, with a Drop button for each item. It has no settings of its own.</div>${noCond}`,
+  roomitems: () => `${head('Game status','Room items')}<div class="tiny">Shows what lies in this scene, with a Take button for each item. It has no settings of its own.</div>${noCond}`,
+  setup: () => `${head('Setup manual','Setup step',false)}<div class="tiny" style="margin-bottom:8px">Instructions for you when you prepare this scene. They never reach a phone.</div>
+    <label class="f">Text</label><textarea class="in">Pour the welcome drinks and place the colour machine on the table.</textarea>
+    <label class="f">Belongs to</label><select class="in"><option>Setup manual</option><option>Run book</option><option>Reset checklist</option><option>Handout (for the children)</option></select>`,
+  runbook: () => `${head('Run book','Run book',false)}<div class="tiny">What you do while the game runs, for example "give a hint if they stall". Nothing here yet.</div><div style="margin-top:12px"><button class="btn sm" data-add="setup">+ Text</button> <button class="btn sm" data-add="setup">+ Image</button></div>`,
+  reset: () => `${head('Reset checklist','Reset checklist',false)}<div class="tiny">What to put back before the next game. Nothing here yet.</div><div style="margin-top:12px"><button class="btn sm" data-add="setup">+ Text</button> <button class="btn sm" data-add="setup">+ Image</button></div>`,
+  handout: () => `${head('Handout','Handout (for the children)',false)}<div class="tiny" style="margin-bottom:8px">Printed on the sheets for the children. Never in the setup, run book or reset documents, and never on the phone.</div>
+    <label class="f">Text</label><textarea class="in">Your first clue is hidden where the light is warmest.</textarea>`,
+};
+panels.setup = panels.setup;
+
+function select(key){
+  document.querySelectorAll('.tn[data-sel]').forEach(n => n.classList.toggle('sel', n.dataset.sel===key));
+  document.querySelectorAll('.pv').forEach(n => n.classList.toggle('sel', n.dataset.sel===key));
+  $('#panelBody').innerHTML = (panels[key]||panels.details)();
+}
+function toast(t){ const el=$('#toast'); el.textContent=t; el.classList.add('on'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove('on'),2600); }
+
+document.addEventListener('click', e => {
+  const t = e.target;
+  const add = t.closest('[data-add]');
+  if (add) { e.stopPropagation(); if (add.dataset.add==='setup') toast('Would add a text or image step to this section.'); else $('#vPal').classList.add('open'); return; }
+  if (t.closest('[data-close]') || t.classList.contains('veil')) { $('#vPal').classList.remove('open'); return; }
+  const pick = t.closest('[data-pick]'); if (pick) { $('#vPal').classList.remove('open'); toast('Would add a '+pick.querySelector('b').textContent+' block.'); return; }
+  const tt = t.closest('[data-toast]'); if (tt) { toast(tt.dataset.toast); return; }
+  const s = t.closest('[data-sel]'); if (s) { e.stopPropagation(); select(s.dataset.sel); }
+});
+document.addEventListener('keydown', e => { if (e.key==='Escape') $('#vPal').classList.remove('open'); });
+select('image');
+</script>
+</body>
+</html>

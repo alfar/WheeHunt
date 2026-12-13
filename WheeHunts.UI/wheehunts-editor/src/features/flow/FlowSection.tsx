@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useApi } from '../../api/ApiContext'
 import type { ApiError } from '../../api/ApiError'
 import type { Plan, PlanRef } from '../../api/types'
-import { Button, ErrorBanner, SectionTitle } from '../../components/ui'
+import { HelpIcon } from '../../components/HelpIcon'
+import { Button, ErrorBanner } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
 import { useT } from '../../i18n/I18n'
 import type { Definitions } from '../plans/useDefinitions'
@@ -18,33 +19,47 @@ import { ScenePanel } from './ScenePanel'
 
 interface Props {
   plan: PlanRef & Pick<Plan, 'scenes' | 'connections' | 'startSceneId'>
+  /** The name of the hunt or blueprint, shown as the root of the tree. */
+  title: string
+  /** What the root of the tree opens, written under its name ("Hunt settings"). */
+  rootCaption: string
   /** The roles and items as they are being edited, and what changes them. They save themselves. */
   definitions: Definitions
+  /** How many rules the plan has, for the Rules row in the tree. */
+  ruleCount: number
   /** Called after anything changed on the server, so the page loads the plan (and its checks) again. */
   onChanged: () => void
-  /** The scene, connection, role or item shown in detail. The page owns it, so the checks list can point at one too. */
+  /** What is shown in the panel. The page owns it, so the checks list can point at something too. `null` closes the panel. */
   selected: Selection | null
   onSelect: (selection: Selection | null) => void
   /** Flag names the rules already use, offered when a lock asks for a flag. */
   flags?: string[]
+  /** Scenes with something to look at: they get an orange dot, in the tree and on the map. */
+  issueScenes?: ReadonlySet<string>
+  /** What the panel shows for the two choices that are not drawn here: the plan's own settings, and the rules. */
+  planPanel: ReactNode
+  rulesPanel: ReactNode
+  /** Opens the list of blueprints to add. Hunts only: a blueprint does not offer it. */
+  onOpenBlueprints?: () => void
 }
 
 /** A save error shows on the role or item it was about, or when it was about the list as a whole. */
 const errorFor = (error: ApiError | null, index: number) => (error && (error.blockIndex === index || error.blockIndex === null) ? error : null)
 
 /**
- * Where the plan is made and edited. The plan is a graph: scenes are boxes, connections are arrows. "New scene" opens
- * a dialog for the name; click a scene or an arrow to see it and change it; "Connect scenes" lets you click one scene
- * and then another to join them. The drawer beside the graph is an outline of the whole plan (scenes, roles, items and
- * connections), closed until it is wanted. Whatever is chosen, in the picture or in the outline, opens in the panel
- * under the graph, where it is edited.
+ * Where the plan is made and edited, on one screen: a tree of everything in it on the left, the scene map in the
+ * middle and a panel on the right for whatever is chosen (closed when nothing is). The plan is a graph: scenes are
+ * boxes, connections are arrows. "New scene" opens a dialog for the name; click a scene or an arrow to see it and
+ * change it; "Connect scenes" lets you click one scene and then another to join them. Whatever is chosen, in the picture
+ * or in the tree, opens in the panel, where it is edited. The rules are wide, so their panel is too.
  */
-export function FlowSection({ plan, definitions, onChanged, selected, onSelect, flags }: Props) {
+export function FlowSection({
+  plan, title, rootCaption, definitions, ruleCount, onChanged, selected, onSelect, flags, issueScenes, planPanel, rulesPanel, onOpenBlueprints,
+}: Props) {
   const api = useApi()
   const t = useT()
   const [connecting, setConnecting] = useState(false)
   const [from, setFrom] = useState<string | null>(null)
-  const [drawerOpen, setDrawerOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   // A role or item that was just made gets the cursor in its name.
   const [fresh, setFresh] = useState<string | null>(null)
@@ -62,7 +77,7 @@ export function FlowSection({ plan, definitions, onChanged, selected, onSelect, 
   const item = itemIndex >= 0 ? definitions.items[itemIndex] : undefined
 
   const stopConnecting = () => { setConnecting(false); setFrom(null) }
-  const blank = (title: string) => ({ title, description: null, medium: 'Virtual' as const, place: null })
+  const blank = (name: string) => ({ title: name, description: null, medium: 'Virtual' as const, place: null })
   const choose = (selection: Selection | null) => { stopConnecting(); setFresh(null); onSelect(selection) }
 
   const openCreating = () => { creation.reset(); setCreating(true) }
@@ -94,150 +109,121 @@ export function FlowSection({ plan, definitions, onChanged, selected, onSelect, 
     }
   }
 
+  // What the panel shows. Anything that has no panel (a scene that was just deleted) leaves it closed.
+  const panel = (() => {
+    if (selected?.kind === 'plan') return planPanel
+    if (selected?.kind === 'rules') return rulesPanel
+    if (connection) {
+      return (
+        <ConnectionPanel
+          // A fresh form whenever the saved settings change, so it never shows stale text.
+          key={`${connection.id}:${connection.enforced}:${JSON.stringify(connection.unlockWhen ?? null)}`}
+          connection={connection}
+          refs={planRefs({ scenes: plan.scenes, items: definitions.items, characters: definitions.characters })}
+          flags={flags}
+          fromTitle={titleOf(connection.fromSceneId)}
+          toTitle={titleOf(connection.toSceneId)}
+          busy={connectionSaving.busy}
+          error={connectionSaving.error}
+          onSave={(settings) => void connectionSaving.run(async () => {
+            await api.updateConnection(plan, connection.id, settings)
+            onChanged()
+          })}
+          onDelete={() => void connectionSaving.run(async () => {
+            await api.disconnect(plan, connection.id)
+            onSelect(null)
+            onChanged()
+          })}
+        />
+      )
+    }
+    if (scene) {
+      return (
+        <ScenePanel
+          key={`${scene.id}:${scene.title}:${scene.medium}:${scene.place}:${scene.description}`}
+          basePath={planPath(plan)}
+          scene={scene}
+          isStart={plan.startSceneId === scene.id}
+          busy={sceneSaving.busy}
+          error={sceneSaving.error}
+          onSave={(input) => void sceneSaving.run(async () => {
+            await api.updateScene(plan, scene.id, input)
+            onChanged()
+          })}
+          onMakeStart={() => void sceneSaving.run(async () => {
+            await api.setStartScene(plan, scene.id)
+            onChanged()
+          })}
+          onAddAfter={(name) => void sceneSaving.run(async () => {
+            const created = await api.addScene(plan, blank(name))
+            await api.connect(plan, scene.id, created.id, false)
+            onSelect({ kind: 'scene', id: created.id })
+            onChanged()
+          })}
+          onDelete={() => void sceneSaving.run(async () => {
+            await api.removeScene(plan, scene.id)
+            definitions.sceneRemoved(scene.id) // roles and items that started there start nowhere
+            onSelect(null)
+            onChanged()
+          })}
+        />
+      )
+    }
+    if (role) {
+      return (
+        <RolePanel
+          key={role.id}
+          role={role}
+          otherIds={definitions.characters.filter((c) => c !== role).map((c) => c.id)}
+          scenes={plan.scenes}
+          save={definitions.charactersSave}
+          error={errorFor(definitions.charactersSave.error, roleIndex)}
+          autoFocusName={fresh === role.id}
+          onChange={(next) => {
+            definitions.changeRole(role.id, next)
+            if (next.id !== role.id) onSelect({ kind: 'role', id: next.id }) // the panel follows the new id
+          }}
+          onDelete={() => { definitions.removeRole(role.id); onSelect(null) }}
+        />
+      )
+    }
+    if (item) {
+      return (
+        <ItemPanel
+          key={item.id}
+          item={item}
+          otherIds={definitions.items.filter((i) => i !== item).map((i) => i.id)}
+          scenes={plan.scenes}
+          characters={definitions.characters}
+          save={definitions.itemsSave}
+          error={errorFor(definitions.itemsSave.error, itemIndex)}
+          autoFocusName={fresh === item.id}
+          onChange={(next) => {
+            definitions.changeItem(item.id, next)
+            if (next.id !== item.id) onSelect({ kind: 'item', id: next.id })
+          }}
+          onDelete={() => { definitions.removeItem(item.id); onSelect(null) }}
+        />
+      )
+    }
+    return null
+  })()
+
   return (
-    <div>
-      <SectionTitle
-        action={
-          <div className="flex flex-wrap gap-2">
-            <Button variant="primary" onClick={openCreating}>{t('scene.new')}</Button>
-            <Button variant={connecting ? 'primary' : 'secondary'} aria-pressed={connecting} disabled={plan.scenes.length < 2}
-              onClick={() => (connecting ? stopConnecting() : setConnecting(true))}>
-              {connecting ? t('flow.connect.stop') : t('flow.connect')}
-            </Button>
-          </div>
-        }
-        help={t('flow.help')}
-      >
-        {t('flow.title')}
-      </SectionTitle>
-
-      <NewSceneDialog open={creating} onClose={() => setCreating(false)} onCreate={createScene} busy={creation.busy} error={creation.error} />
-
-      <div className="flex flex-col gap-4 md:flex-row md:items-start">
-        <div className="min-w-0 flex-1">
-          {connecting && (
-            <p role="status" className="mb-3 rounded-md bg-teal-50 p-3 text-sm text-teal-900">
-              {from === null ? t('flow.connect.pickFrom') : t('flow.connect.pickTo', { from: titleOf(from) })}
-            </p>
-          )}
-          {action.error && <div className="mb-3"><ErrorBanner error={action.error} /></div>}
-
-          {plan.scenes.length === 0
-            ? <p className="text-sm text-slate-500">{t('plan.noScenes')}</p>
-            : (
-              <SceneGraph
-                scenes={plan.scenes}
-                connections={plan.connections}
-                startSceneId={plan.startSceneId}
-                selected={selected}
-                connectingFrom={from}
-                onSelectScene={clickScene}
-                onSelectConnection={(id) => choose({ kind: 'connection', id })}
-              />
-            )}
-
-          <div className="mt-4">
-            {connection && (
-              <ConnectionPanel
-                // A fresh form whenever the saved settings change, so it never shows stale text.
-                key={`${connection.id}:${connection.enforced}:${JSON.stringify(connection.unlockWhen ?? null)}`}
-                connection={connection}
-                refs={planRefs({ scenes: plan.scenes, items: definitions.items, characters: definitions.characters })}
-                flags={flags}
-                fromTitle={titleOf(connection.fromSceneId)}
-                toTitle={titleOf(connection.toSceneId)}
-                busy={connectionSaving.busy}
-                error={connectionSaving.error}
-                onSave={(settings) => void connectionSaving.run(async () => {
-                  await api.updateConnection(plan, connection.id, settings)
-                  onChanged()
-                })}
-                onDelete={() => void connectionSaving.run(async () => {
-                  await api.disconnect(plan, connection.id)
-                  onSelect(null)
-                  onChanged()
-                })}
-              />
-            )}
-
-            {scene && (
-              <ScenePanel
-                key={`${scene.id}:${scene.title}:${scene.medium}:${scene.place}:${scene.description}`}
-                basePath={planPath(plan)}
-                scene={scene}
-                isStart={plan.startSceneId === scene.id}
-                busy={sceneSaving.busy}
-                error={sceneSaving.error}
-                onSave={(input) => void sceneSaving.run(async () => {
-                  await api.updateScene(plan, scene.id, input)
-                  onChanged()
-                })}
-                onMakeStart={() => void sceneSaving.run(async () => {
-                  await api.setStartScene(plan, scene.id)
-                  onChanged()
-                })}
-                onAddAfter={(title) => void sceneSaving.run(async () => {
-                  const created = await api.addScene(plan, blank(title))
-                  await api.connect(plan, scene.id, created.id, false)
-                  onSelect({ kind: 'scene', id: created.id })
-                  onChanged()
-                })}
-                onDelete={() => void sceneSaving.run(async () => {
-                  await api.removeScene(plan, scene.id)
-                  definitions.sceneRemoved(scene.id) // roles and items that started there start nowhere
-                  onSelect(null)
-                  onChanged()
-                })}
-              />
-            )}
-
-            {role && (
-              <RolePanel
-                key={role.id}
-                role={role}
-                otherIds={definitions.characters.filter((c) => c !== role).map((c) => c.id)}
-                scenes={plan.scenes}
-                save={definitions.charactersSave}
-                error={errorFor(definitions.charactersSave.error, roleIndex)}
-                autoFocusName={fresh === role.id}
-                onChange={(next) => {
-                  definitions.changeRole(role.id, next)
-                  if (next.id !== role.id) onSelect({ kind: 'role', id: next.id }) // the panel follows the new id
-                }}
-                onDelete={() => { definitions.removeRole(role.id); onSelect(null) }}
-              />
-            )}
-
-            {item && (
-              <ItemPanel
-                key={item.id}
-                item={item}
-                otherIds={definitions.items.filter((i) => i !== item).map((i) => i.id)}
-                scenes={plan.scenes}
-                characters={definitions.characters}
-                save={definitions.itemsSave}
-                error={errorFor(definitions.itemsSave.error, itemIndex)}
-                autoFocusName={fresh === item.id}
-                onChange={(next) => {
-                  definitions.changeItem(item.id, next)
-                  if (next.id !== item.id) onSelect({ kind: 'item', id: next.id })
-                }}
-                onDelete={() => { definitions.removeItem(item.id); onSelect(null) }}
-              />
-            )}
-          </div>
-        </div>
-
+    <div className="flex h-full min-h-0">
+      <div className="w-72 shrink-0">
         <PlanOutline
           basePath={planPath(plan)}
+          title={title}
+          rootCaption={rootCaption}
           scenes={plan.scenes}
           connections={plan.connections}
           characters={definitions.characters}
           items={definitions.items}
+          ruleCount={ruleCount}
           startSceneId={plan.startSceneId}
+          issueScenes={issueScenes}
           selected={selected}
-          open={drawerOpen}
-          onToggle={() => setDrawerOpen((open) => !open)}
           onSelect={choose}
           onAddScene={openCreating}
           onAddRole={() => { const id = definitions.addRole(); stopConnecting(); setFresh(id); onSelect({ kind: 'role', id }) }}
@@ -246,6 +232,67 @@ export function FlowSection({ plan, definitions, onChanged, selected, onSelect, 
           canAddConnection={plan.scenes.length >= 2}
         />
       </div>
+
+      <section
+        aria-label={t('flow.mapTitle')}
+        // A click on the empty background closes the panel, like clicking away from a selection.
+        onClick={(e) => { if (e.target === e.currentTarget) choose(null) }}
+        className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-semibold text-slate-900">{t('flow.mapTitle')}</h1>
+            <HelpIcon topic={t('flow.mapTitle')}>{t('flow.help')}</HelpIcon>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant={connecting ? 'primary' : 'secondary'} aria-pressed={connecting} disabled={plan.scenes.length < 2}
+              onClick={() => (connecting ? stopConnecting() : setConnecting(true))}>
+              {connecting ? t('flow.connect.stop') : t('flow.connect')}
+            </Button>
+            {onOpenBlueprints && <Button onClick={onOpenBlueprints}>{t('workspace.bar.blueprints')}</Button>}
+            <Button variant="primary" onClick={openCreating}>{t('scene.new')}</Button>
+          </div>
+        </div>
+
+        <NewSceneDialog open={creating} onClose={() => setCreating(false)} onCreate={createScene} busy={creation.busy} error={creation.error} />
+
+        {connecting && (
+          <p role="status" className="rounded-md bg-teal-50 p-3 text-sm text-teal-900">
+            {from === null ? t('flow.connect.pickFrom') : t('flow.connect.pickTo', { from: titleOf(from) })}
+          </p>
+        )}
+        {action.error && <ErrorBanner error={action.error} />}
+
+        {plan.scenes.length === 0
+          ? <p className="text-sm text-slate-500">{t('plan.noScenes')}</p>
+          : (
+            <SceneGraph
+              scenes={plan.scenes}
+              connections={plan.connections}
+              startSceneId={plan.startSceneId}
+              selected={selected}
+              issueScenes={issueScenes}
+              connectingFrom={from}
+              onSelectScene={clickScene}
+              onSelectConnection={(id) => choose({ kind: 'connection', id })}
+            />
+          )}
+      </section>
+
+      {panel && (
+        <aside
+          aria-label={t(selected?.kind === 'rules' ? 'outline.group.rules' : 'workspace.panel')}
+          // The rules editor is a wide form; everything else fits a narrow column.
+          className={`shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-4 ${selected?.kind === 'rules' ? 'w-[36rem]' : 'w-96'}`}
+        >
+          <div className="mb-2 flex justify-end">
+            <Button variant="ghost" aria-label={t('workspace.closePanel')} title={t('workspace.closePanel')} onClick={() => choose(null)}>
+              <span aria-hidden="true">✕</span>
+            </Button>
+          </div>
+          {panel}
+        </aside>
+      )}
     </div>
   )
 }

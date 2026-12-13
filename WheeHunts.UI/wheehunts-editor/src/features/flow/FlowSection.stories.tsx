@@ -24,6 +24,7 @@ const noDefinitions: Definitions = {
 
 const noArgs = {
   plan: { kind: 'blueprint' as const, id: '', scenes: [], connections: [], startSceneId: null },
+  title: '', rootCaption: '', ruleCount: 0, planPanel: null, rulesPanel: null,
   definitions: noDefinitions,
   onChanged: () => {}, selected: null, onSelect: () => {},
 }
@@ -56,19 +57,34 @@ function Page({ prepare }: { prepare?: (api: ReturnType<typeof useApi>, plan: Bl
 function Workspace({ plan, onChanged }: { plan: Blueprint; onChanged: () => void }) {
   const definitions = useDefinitions(plan)
   const [selected, setSelected] = useState<Selection | null>(null)
-  return <FlowSection plan={plan} definitions={definitions} onChanged={onChanged} selected={selected} onSelect={setSelected} />
+  return (
+    <div className="h-[44rem]">
+      <FlowSection
+        plan={plan}
+        title={plan.title}
+        rootCaption="Blueprint settings"
+        definitions={definitions}
+        ruleCount={0}
+        onChanged={onChanged}
+        selected={selected}
+        onSelect={setSelected}
+        planPanel={<p>Settings of the plan</p>}
+        rulesPanel={<p>The rules</p>}
+      />
+    </div>
+  )
 }
 
 /** The edge of the graph for a connection, by the titles of its scenes: the picture's own way to choose it. */
 const edge = (canvas: ReturnType<typeof within>, from: string, to: string) =>
   canvas.findByRole('button', { name: new RegExp(`(forbindelse fra|connection from) ${from} (til|to) ${to}`, 'i') })
 
-/** Opens the outline drawer and gives a group of it, by its name in either language. */
-const outlineGroup = async (canvas: ReturnType<typeof within>, name: RegExp) => {
-  const toggle = await canvas.findByRole('button', { name: /oversigt|outline/i })
-  if (toggle.getAttribute('aria-expanded') === 'false') await userEvent.click(toggle)
-  return within(canvas.getByRole('region', { name }))
-}
+/** The "New scene" button of the map. The tree has a "+" of the same name, so it is looked for in the map's own region. */
+const newSceneButton = async (canvas: ReturnType<typeof within>) =>
+  within(await canvas.findByRole('region', { name: /^(scenekort|scene map)$/i })).getByRole('button', { name: /^(ny scene|new scene)$/i })
+
+/** A group of the tree on the left, by its name in either language. The tree is always open. */
+const outlineGroup = async (canvas: ReturnType<typeof within>, name: RegExp) => within(await canvas.findByRole('region', { name }))
 
 export const WithoutConnections: Story = { args: noArgs, render: () => <Page /> }
 
@@ -163,7 +179,7 @@ export const AddingASceneFromTheGraph: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.queryByRole('dialog')).toBeNull() // nothing in the way until it is asked for
-    await userEvent.click(await canvas.findByRole('button', { name: /^(ny scene|new scene)$/i }))
+    await userEvent.click(await newSceneButton(canvas))
 
     const dialog = within(await canvas.findByRole('dialog', { name: /ny scene|new scene/i }))
     const create = dialog.getByRole('button', { name: /opret scene|create scene/i })
@@ -187,7 +203,7 @@ export const CancellingCreatesNothing: Story = {
   render: () => <Page />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const open = await canvas.findByRole('button', { name: /^(ny scene|new scene)$/i })
+    const open = await newSceneButton(canvas)
     await userEvent.click(open)
     await userEvent.type(within(await canvas.findByRole('dialog')).getByLabelText(/^(navn|name)$/i), 'Never made')
     await userEvent.click(within(canvas.getByRole('dialog')).getByRole('button', { name: /annuller|cancel/i }))
@@ -207,7 +223,7 @@ export const TheFirstScene: Story = {
   render: () => <Page />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: /^(ny scene|new scene)$/i }))
+    await userEvent.click(await newSceneButton(canvas))
     await userEvent.type(within(await canvas.findByRole('dialog')).getByLabelText(/^(navn|name)$/i), 'The start{Enter}')
 
     await expect(await canvas.findByRole('button', { name: /scene the start \(start\)/i })).toBeInTheDocument()
@@ -268,22 +284,40 @@ export const DeletingASceneFromTheGraph: Story = {
   },
 }
 
-/** The outline drawer is closed at first. Opening it lists the scenes, and a name there selects that scene in the graph. */
-export const TheOutlineIsADrawerClosedAtFirst: Story = {
+/**
+ * The tree is always open and the panel is closed at first. A name in the tree selects that scene in the graph and
+ * opens it in the panel; the close button closes the panel again.
+ */
+export const TheTreeIsAlwaysOpenAndThePanelClosedAtFirst: Story = {
   args: noArgs,
   render: () => <Page />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const toggle = await canvas.findByRole('button', { name: /oversigt|outline/i })
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    await expect(canvas.queryByRole('region', { name: /^(scener|scenes)$/i })).toBeNull()
+    const scenes = within(await canvas.findByRole('region', { name: /^(scener|scenes)$/i }))
+    await expect(canvas.queryByLabelText(/^(titel|title)$/i)).toBeNull() // nothing is chosen, so there is no panel
 
-    await userEvent.click(toggle)
-    const scenes = within(canvas.getByRole('region', { name: /^(scener|scenes)$/i }))
     await userEvent.click(scenes.getByRole('button', { name: /the kitchen drawer/i }))
 
     await expect(canvas.getByLabelText(/^(titel|title)$/i)).toHaveValue('The kitchen drawer')
     await expect(canvas.getByRole('button', { name: /^scene the kitchen drawer$/i })).toHaveAttribute('aria-pressed', 'true')
+
+    await userEvent.click(canvas.getByRole('button', { name: /luk panelet|close the panel/i }))
+    await expect(canvas.queryByLabelText(/^(titel|title)$/i)).toBeNull()
+  },
+}
+
+/** The root of the tree opens the plan's settings, and the Rules row opens the rules, each in the panel. */
+export const TheRootAndTheRulesOpenInThePanel: Story = {
+  args: noArgs,
+  render: () => <Page />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: /blueprint settings/i }))
+    await expect(canvas.getByText('Settings of the plan')).toBeInTheDocument()
+
+    await userEvent.click(canvas.getByRole('button', { name: /^(regler|rules)/i }))
+    await expect(canvas.getByText('The rules')).toBeInTheDocument()
+    await expect(canvas.queryByText('Settings of the plan')).toBeNull()
   },
 }
 
@@ -293,8 +327,7 @@ export const TheOutlineShowsWhatHangsUnderAScene: Story = {
   render: () => <Page prepare={async (api, plan) => { await api.connect(plan, plan.scenes[0].id, plan.scenes[1].id, true) }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: /oversigt|outline/i }))
-    const scenes = within(canvas.getByRole('region', { name: /^(scener|scenes)$/i }))
+    const scenes = within(await canvas.findByRole('region', { name: /^(scener|scenes)$/i }))
 
     await userEvent.click(scenes.getByRole('button', { name: /(fold|unfold).*the garden gate|the garden gate.*(fold|ud)/i }))
     // The scene's connection to the shed is listed under it, marked as enforced.

@@ -3,14 +3,19 @@ import type { Connection } from '../../api/types'
 import { useT } from '../../i18n/I18n'
 import { edgeEnds, layoutScenes, nodeHeight, nodeWidth, type Point } from './layout'
 
-/** What is shown in detail next to the graph. The picture itself only marks scenes and connections. */
-export type Selection = { kind: 'scene' | 'connection' | 'role' | 'item'; id: string }
+/**
+ * What is shown in detail beside the graph. The picture itself only marks scenes and connections. `plan` is the
+ * hunt or blueprint itself (its settings) and `rules` is the rules editor; neither has an id of its own.
+ */
+export type Selection = { kind: 'scene' | 'connection' | 'role' | 'item'; id: string } | { kind: 'plan' | 'rules'; id?: undefined }
 
 interface Props {
   scenes: { id: string; title: string }[]
   connections: Connection[]
   startSceneId: string | null
   selected: Selection | null
+  /** Scenes with something to look at: they get an orange dot. */
+  issueScenes?: ReadonlySet<string>
   /** While making a connection: the scene it will leave from. */
   connectingFrom?: string | null
   onSelectScene: (sceneId: string) => void
@@ -33,7 +38,7 @@ const onKey = (action: () => void) => (e: KeyboardEvent) => {
  * picture is laid out afresh from the plan every time (see `layoutScenes`), so there is nothing to drag or lose. It
  * only reports what was chosen; what to do with it is up to the page.
  */
-export function SceneGraph({ scenes, connections, startSceneId, selected, connectingFrom, onSelectScene, onSelectConnection }: Props) {
+export function SceneGraph({ scenes, connections, startSceneId, selected, issueScenes, connectingFrom, onSelectScene, onSelectConnection }: Props) {
   const t = useT()
   const layout = layoutScenes(scenes, connections, startSceneId)
   const titleOf = (id: string) => scenes.find((s) => s.id === id)?.title || t('common.untitled')
@@ -115,6 +120,12 @@ export function SceneGraph({ scenes, connections, startSceneId, selected, connec
                 {shorten(scene.title || t('common.untitled'))}
                 <title>{scene.title}</title>
               </text>
+              {issueScenes?.has(scene.id) && (
+                <g>
+                  <title>{t('flow.needsAttention')}</title>
+                  <circle cx={at.x + nodeWidth - 11} cy={at.y + 11} r={5} className="fill-amber-600" />
+                </g>
+              )}
               {isStart && (
                 <g aria-hidden="true">
                   <rect x={at.x + 8} y={at.y - 9} width={46} height={16} rx={8} className="fill-teal-700" />

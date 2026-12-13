@@ -14,17 +14,9 @@ interface Props {
   onChanged: () => void
 }
 
-/** Reusing parts of hunts: lift scenes into a blueprint, and copy a blueprint in. */
-export function HuntFragmentSections({ hunt, onChanged }: Props) {
-  // A lift makes a blueprint, so the list of blueprints to add loads again.
-  const [lifted, setLifted] = useState(0)
-  return (
-    <>
-      <AddBlueprintSection hunt={hunt} onChanged={onChanged} version={lifted} />
-      <LiftSection hunt={hunt} onLifted={() => setLifted((n) => n + 1)} />
-    </>
-  )
-}
+// Reusing parts of hunts has two halves, each in its own dialog of the editor: `LiftSection` (Share) makes a
+// blueprint of some scenes, and `AddBlueprintSection` (Blueprints) copies one in. A dialog only builds its content while
+// it is open, so the list of blueprints is read afresh each time and needs no refresh after a lift.
 
 const leftOutText: Record<string, MessageKey> = {
   'rule.outside': 'fragments.leftOut.rule.outside',
@@ -33,18 +25,18 @@ const leftOutText: Record<string, MessageKey> = {
 }
 
 /** Pick scenes, name the blueprint, and see afterwards what the lift could not take along. */
-function LiftSection({ hunt, onLifted }: { hunt: Hunt; onLifted: () => void }) {
+export function LiftSection({ hunt, initialScene }: { hunt: Hunt; /** A scene to start with ticked, for example the one chosen on the map. */ initialScene?: string | null }) {
   const api = useApi()
   const t = useT()
   const action = useAction()
-  const [picked, setPicked] = useState<string[]>([])
+  const [picked, setPicked] = useState<string[]>(() => (initialScene && hunt.scenes.some((s) => s.id === initialScene) ? [initialScene] : []))
   const [title, setTitle] = useState('')
   const [result, setResult] = useState<LiftResult | null>(null)
 
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
   const lift = async () => {
     const made = await action.run(() => api.liftScenes(hunt.id, { sceneIds: picked, title: title.trim(), description: null }))
-    if (made) { setResult(made); setPicked([]); setTitle(''); onLifted() }
+    if (made) { setResult(made); setPicked([]); setTitle('') }
   }
 
   return (
@@ -97,16 +89,16 @@ function leftOutMessage(t: ReturnType<typeof useT>, l: LeftOut) {
 }
 
 /** The author's blueprints, each with an Add button. After adding, says where the new scenes should be connected. */
-function AddBlueprintSection({ hunt, onChanged, version }: Props & { version: number }) {
+export function AddBlueprintSection({ hunt, onChanged }: Props) {
   const api = useApi()
   const { t, locale } = useI18n()
   const action = useAction()
   // Blueprints in the editor's language first; the author can look in all of them.
   const [language, setLanguage] = useState<string>(locale)
-  const mine = useLoad(() => api.listBlueprints({ scope: 'mine' }), `blueprints-${version}`)
+  const mine = useLoad(() => api.listBlueprints({ scope: 'mine' }), 'blueprints')
   const others = useLoad(
     async () => (await api.listBlueprints({ scope: 'public', language: language || undefined })).filter((b) => b.mine === false),
-    `public-${version}-${language}`,
+    `public-${language}`,
   )
   const blueprints = mine
   const [added, setAdded] = useState<{ blueprint: BlueprintSummary; result: AddedBlueprint } | null>(null)

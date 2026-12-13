@@ -54,7 +54,7 @@ function Editor() {
 
   return (
     <ApiProvider api={api}>
-      <AppShell user={user ?? null} onSignOut={() => void signOut()}>
+      <AppShell user={user ?? null} onSignOut={() => void signOut()} wide={!!user && (first === 'hunts' || first === 'blueprints') && !!id && third !== 'scenes'}>
         {user === undefined ? <Loading /> : user === null ? <AuthPage onSignedIn={() => void refreshUser()} /> : <Routes />}
       </AppShell>
     </ApiProvider>

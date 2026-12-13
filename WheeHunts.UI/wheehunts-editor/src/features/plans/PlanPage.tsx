@@ -1,28 +1,31 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useApi } from '../../api/ApiContext'
 import type { Plan, PlanInput, PlanKind, RuleSet, ValidationIssue } from '../../api/types'
-import { Button, Card, ConfirmButton, ErrorBanner, Loading, SaveBar, SectionTitle, TextArea, TextInput } from '../../components/ui'
+import { Dialog } from '../../components/Dialog'
+import { Button, ConfirmButton, ErrorBanner, Loading, SaveBar, SectionTitle, TextArea, TextInput } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
 import { useAutosave, type Autosave } from '../../hooks/useAutosave'
-import { useLoad } from '../../hooks/useLoad'
+import { useLoad, type Loaded } from '../../hooks/useLoad'
 import { useT } from '../../i18n/I18n'
 import { Link, navigate } from '../../router'
 import { FlowSection } from '../flow/FlowSection'
+import { scenesWithIssues } from '../flow/issues'
 import type { Selection } from '../flow/SceneGraph'
 import { ValidationList } from '../flow/ValidationList'
 import { flagNames } from '../rules/conditions'
 import { planRefs, type PlanRefs } from '../rules/refs'
 import { RulesEditor } from '../rules/RulesEditor'
 import { BlueprintSettings } from './BlueprintSettings'
-import { HuntFragmentSections } from './HuntFragments'
-import { HuntPlaySections } from './HuntSections'
+import { AddBlueprintSection, LiftSection } from './HuntFragments'
+import { HuntPlaySections, type PlayTab } from './HuntSections'
 import { PlanKindProvider } from './PlanKindContext'
 import { useDefinitions } from './useDefinitions'
 import { planPath, usePlan } from './usePlan'
 
 /**
- * The page where a hunt or a blueprint is edited. They are the same page: scenes, roles, items, rules and checks. A hunt
- * adds what is needed to play it (start code, games, cards, printables) and lists what is still to do; a blueprint does not.
+ * The page where a hunt or a blueprint is edited. They are the same page: a tree of the plan, the scene map and a panel
+ * for what is chosen. A hunt adds what is needed to play it (Play) and lists what is still to do (Check); a blueprint
+ * does not play, and is published from Share.
  */
 export function PlanPage({ kind, planId }: { kind: PlanKind; planId: string }) {
   const t = useT()
@@ -38,81 +41,215 @@ export function PlanPage({ kind, planId }: { kind: PlanKind; planId: string }) {
   )
 }
 
+type DialogName = 'check' | 'play' | 'share' | 'blueprints'
+
+/** Until the checks have loaded: one list, so what is worked out from it is not worked out again on every render. */
+const noIssues: ValidationIssue[] = []
+
 function PlanBody({ plan, onChanged }: { plan: Plan; onChanged: () => void }) {
-  // Roles and items are edited in the panel next to the graph and save themselves; the graph, the outline and the
-  // panels all read this one copy, so a change shows everywhere at once.
+  const api = useApi()
+  const t = useT()
+  // Roles and items are edited in the panel and save themselves; the map, the tree and the panels all read this one
+  // copy, so a change shows everywhere at once.
   const definitions = useDefinitions(plan)
   const [selection, setSelection] = useState<Selection | null>(null)
+  const [dialog, setDialog] = useState<DialogName | null>(null)
+  const [playTab, setPlayTab] = useState<PlayTab>('games')
+
   // The rules save themselves, and the locks on the connections suggest the flags the rules use, so the plan holds them.
-  const api = useApi()
   const rules = useAutosave<RuleSet>(plan.rules ?? {}, async (next) => {
     await api.setRules(plan, next)
     onChanged()
   })
   const flags = flagNames(rules.value, plan.connections.map((c) => c.unlockWhen))
 
-  const checks = (
-    <ChecksSection
-      plan={plan}
-      onShow={(issue) => {
-        const target = blockTarget(plan, issue)
-        if (target) navigate(target)
-        else setSelection(selectionFor(issue))
-      }}
-    />
-  )
+  // The title is edited in the settings panel and shown in the bar, so the page holds it.
+  const initial: PlanInput = { title: plan.title, description: plan.description, language: plan.language }
+  const details = useAutosave<PlanInput>(initial, async (input) => {
+    await api.updatePlan(plan, input)
+  })
+
+  // What the validator finds. It looks again whenever the plan was saved, and on request. For a hunt this is also the
+  // to-do list: pictures still empty, answers not filled in, no way to choose a role.
+  const checks = useLoad(() => api.validatePlan(plan), `${plan.kind}:${plan.id}:${plan.updatedAt}`)
+  const issues = checks.state === 'ready' ? checks.data : noIssues
+  const issueScenes = useMemo(() => scenesWithIssues(issues, plan.connections), [issues, plan.connections])
+
+  const hunt = plan.kind === 'hunt'
+  const own = plan.kind === 'blueprint' && plan.mine !== false
+  const sceneTitle = (id: string) => plan.scenes.find((s) => s.id === id)?.title || t('common.untitled')
+
+  const show = (issue: ValidationIssue) => {
+    setDialog(null)
+    const target = blockTarget(plan, issue)
+    if (target) navigate(target)
+    else setSelection(selectionFor(issue))
+  }
 
   return (
-    <div className="flex flex-col gap-8">
-      <PlanDetails plan={plan} />
-      {plan.kind === 'hunt' && checks}
-      <FlowSection plan={plan} definitions={definitions} onChanged={onChanged} selected={selection} onSelect={setSelection} flags={flags} />
-      <RulesSection
-        rules={rules}
-        flags={flags}
-        refs={planRefs({ scenes: plan.scenes, items: definitions.items, characters: definitions.characters })}
+    <div className="flex h-full min-h-0 flex-1 flex-col">
+      <PlanBar
+        plan={plan}
+        title={details.value.title}
+        status={details}
+        issueCount={issues.length}
+        canShare={hunt || own}
+        onOpen={setDialog}
       />
-      {plan.kind === 'blueprint' && checks}
-      {plan.kind === 'blueprint' && plan.mine !== false && <BlueprintSettings blueprint={plan} onChanged={onChanged} />}
-      {plan.kind === 'hunt' && <HuntFragmentSections hunt={plan} onChanged={onChanged} />}
-      {plan.kind === 'hunt' && <HuntPlaySections hunt={plan} onChanged={onChanged} />}
+
+      <FlowSection
+        plan={plan}
+        title={details.value.title}
+        rootCaption={t(hunt ? 'workspace.settings.hunt' : 'workspace.settings.blueprint')}
+        definitions={definitions}
+        ruleCount={rules.value.interactions?.length ?? 0}
+        onChanged={onChanged}
+        selected={selection}
+        onSelect={setSelection}
+        flags={flags}
+        issueScenes={issueScenes}
+        onOpenBlueprints={hunt ? () => setDialog('blueprints') : undefined}
+        planPanel={<PlanSettings plan={plan} details={details} />}
+        rulesPanel={(
+          <RulesSection
+            rules={rules}
+            flags={flags}
+            refs={planRefs({ scenes: plan.scenes, items: definitions.items, characters: definitions.characters })}
+          />
+        )}
+      />
+
+      <Dialog open={dialog === 'check'} onClose={() => setDialog(null)} title={t(hunt ? 'hunt.checks' : 'check.title')}>
+        <ChecksBody plan={plan} checks={checks} sceneTitle={sceneTitle} onShow={show} />
+      </Dialog>
+
+      {plan.kind === 'hunt' && (
+        <Dialog open={dialog === 'play'} onClose={() => setDialog(null)} title={t('workspace.play.title')} size="xl">
+          <p className="-mt-2 text-sm text-slate-600">{t('workspace.play.intro')}</p>
+          <PlayTabs tab={playTab} onTab={setPlayTab} />
+          <HuntPlaySections hunt={plan} tab={playTab} onChanged={onChanged} />
+          <p role="status" className="border-t border-slate-200 pt-3 text-sm text-slate-600">
+            {issues.length > 0 ? t('workspace.play.todo', { count: issues.length }) : t('hunt.ready')}
+          </p>
+        </Dialog>
+      )}
+
+      {canShareDialog(plan) && (
+        <Dialog
+          open={dialog === 'share'}
+          onClose={() => setDialog(null)}
+          title={t(hunt ? 'workspace.share.title.hunt' : 'workspace.share.title.blueprint')}
+          size="xl"
+        >
+          {plan.kind === 'hunt'
+            ? <LiftSection hunt={plan} initialScene={selection?.kind === 'scene' ? selection.id : null} />
+            : <BlueprintSettings blueprint={plan} onChanged={onChanged} />}
+        </Dialog>
+      )}
+
+      {plan.kind === 'hunt' && (
+        <Dialog open={dialog === 'blueprints'} onClose={() => setDialog(null)} title={t('workspace.blueprints.title')} size="xl">
+          <p className="-mt-2 text-sm text-slate-600">{t('workspace.blueprints.intro')}</p>
+          <AddBlueprintSection hunt={plan} onChanged={onChanged} />
+        </Dialog>
+      )}
+    </div>
+  )
+}
+
+const canShareDialog = (plan: Plan) => plan.kind === 'hunt' || plan.mine !== false
+
+/** The bar above the editor: where you are, how it is saved, and the four things you do with the whole plan. */
+function PlanBar({ plan, title, status, issueCount, canShare, onOpen }: {
+  plan: Plan
+  title: string
+  status: Autosave<PlanInput>
+  issueCount: number
+  canShare: boolean
+  onOpen: (dialog: DialogName) => void
+}) {
+  const t = useT()
+  const hunt = plan.kind === 'hunt'
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-slate-200 bg-white px-4 py-2">
+      <Link to="/" className="text-sm text-teal-700 hover:underline">← {t('plan.back')}</Link>
+      <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-slate-900">{title || t('common.untitled')}</h1>
+      <SaveBar status={status.status} onSave={() => void status.saveNow()} />
+      <Button onClick={() => onOpen('check')}>
+        {t(hunt ? 'workspace.bar.check.hunt' : 'workspace.bar.check.blueprint')}
+        {issueCount > 0 && <span className="rounded-full bg-amber-600 px-1.5 text-xs text-white">{issueCount}</span>}
+      </Button>
+      {hunt && <Button variant="primary" onClick={() => onOpen('play')}>▶ {t('workspace.bar.play')}</Button>}
+      {canShare && (
+        <Button
+          onClick={() => onOpen('share')}
+          // A blueprint shows whether it is public or private; a hunt is always private.
+          title={plan.kind === 'blueprint' ? t(plan.isPublic ? 'workspace.share.public' : 'workspace.share.private') : undefined}
+        >
+          {plan.kind === 'blueprint' && <VisibilityIcon isPublic={plan.isPublic === true} />}
+          {t('workspace.bar.share')}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** A globe for a public blueprint and a padlock for a private one. The tooltip on the button says it in words. */
+function VisibilityIcon({ isPublic }: { isPublic: boolean }) {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"
+      className={isPublic ? 'text-teal-700' : undefined}>
+      {isPublic
+        ? <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18" /></>
+        : <><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>}
+    </svg>
+  )
+}
+
+function PlayTabs({ tab, onTab }: { tab: PlayTab; onTab: (tab: PlayTab) => void }) {
+  const t = useT()
+  const tabs: PlayTab[] = ['games', 'cards']
+  return (
+    <div role="tablist" className="flex gap-6 border-b border-slate-200">
+      {tabs.map((name) => (
+        <button
+          key={name}
+          type="button"
+          role="tab"
+          aria-selected={tab === name}
+          onClick={() => onTab(name)}
+          className="-mb-px border-b-2 border-transparent px-1 py-2 text-sm text-slate-600 hover:text-teal-800 aria-selected:border-teal-700 aria-selected:font-semibold aria-selected:text-teal-800"
+        >
+          {t(`workspace.play.${name}`)}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** The settings of the plan itself: shown in the panel when the root of the tree is chosen. */
+function PlanSettings({ plan, details }: { plan: Plan; details: Autosave<PlanInput> }) {
+  const t = useT()
+  const { value, update, error } = details
+  return (
+    <div className="flex flex-col gap-4">
+      <h2 className="text-lg font-semibold text-slate-900">{t(plan.kind === 'hunt' ? 'workspace.settings.hunt' : 'workspace.settings.blueprint')}</h2>
+      {plan.kind === 'blueprint' && <p className="rounded-md bg-slate-100 p-3 text-sm text-slate-700">{t('plan.blueprintNote')}</p>}
+      {plan.kind === 'blueprint' && plan.isPublic && <p className="rounded-md bg-teal-50 p-3 text-sm text-teal-900">{t('plan.public')}</p>}
+      <TextInput label={t('plans.titleLabel')} value={value.title} onChange={(e) => update({ ...value, title: e.target.value })} />
+      <TextArea
+        label={t('plans.descriptionLabel')}
+        rows={3}
+        value={value.description ?? ''}
+        onChange={(e) => update({ ...value, description: e.target.value || null })}
+      />
+      {error && <ErrorBanner error={error} />}
       <DeletePlan plan={plan} />
     </div>
   )
 }
 
-function PlanDetails({ plan }: { plan: Plan }) {
-  const api = useApi()
-  const t = useT()
-  const initial: PlanInput = { title: plan.title, description: plan.description, language: plan.language }
-  const { value, update, status, error, saveNow } = useAutosave<PlanInput>(initial, async (input) => {
-    await api.updatePlan(plan, input)
-  })
-
-  return (
-    <div className="flex flex-col gap-4">
-      <Link to="/" className="text-sm text-teal-700 hover:underline">← {t('plan.back')}</Link>
-      <div className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-4 border-b border-slate-200 bg-slate-50/95 px-4 py-3 backdrop-blur">
-        <h1 className="truncate text-2xl font-bold text-slate-900">{value.title || t('common.untitled')}</h1>
-        <SaveBar status={status} onSave={() => void saveNow()} />
-      </div>
-      {plan.kind === 'blueprint' && <p className="rounded-md bg-slate-100 p-3 text-sm text-slate-700">{t('plan.blueprintNote')}</p>}
-      {plan.kind === 'blueprint' && plan.isPublic && <p className="rounded-md bg-teal-50 p-3 text-sm text-teal-900">{t('plan.public')}</p>}
-      <Card className="flex flex-col gap-4">
-        <TextInput label={t('plans.titleLabel')} value={value.title} onChange={(e) => update({ ...value, title: e.target.value })} />
-        <TextArea
-          label={t('plans.descriptionLabel')}
-          rows={2}
-          value={value.description ?? ''}
-          onChange={(e) => update({ ...value, description: e.target.value || null })}
-        />
-        {error && <ErrorBanner error={error} />}
-      </Card>
-    </div>
-  )
-}
-
-/** What an issue points at on the graph: the scene itself, or the connection a lock is on (found by its scenes). */
+/** What an issue points at on the map: the scene itself, or the connection a lock is on (found by its scenes). */
 function selectionFor(issue: ValidationIssue): Selection | null {
   if (issue.code === 'scene.unreachable' && issue.subject) return { kind: 'scene', id: issue.subject }
   if (issue.code === 'connection.lock.unsatisfiable' && issue.subject) return { kind: 'connection', id: issue.subject }
@@ -139,29 +276,22 @@ function RulesSection({ rules, refs, flags }: { rules: Autosave<RuleSet>; refs: 
   )
 }
 
-/**
- * What the validator finds. It looks again whenever the plan was saved, and on request. For a hunt this is also the
- * to-do list: pictures still empty, answers not filled in, no way to choose a role.
- */
-function ChecksSection({ plan, onShow }: { plan: Plan; onShow: (issue: ValidationIssue) => void }) {
-  const api = useApi()
+/** What the validator finds, as the content of the Check dialog. For a hunt it is the to-do list. */
+function ChecksBody({ plan, checks, sceneTitle, onShow }: {
+  plan: Plan
+  checks: Loaded<ValidationIssue[]> & { reload: () => void }
+  sceneTitle: (id: string) => string
+  onShow: (issue: ValidationIssue) => void
+}) {
   const t = useT()
-  const checks = useLoad(() => api.validatePlan(plan), `${plan.kind}:${plan.id}:${plan.updatedAt}`)
   const hunt = plan.kind === 'hunt'
   return (
-    <div>
-      <SectionTitle help={t('check.help')} action={<Button onClick={checks.reload}>{t('check.again')}</Button>}>
-        {t(hunt ? 'hunt.checks' : 'check.title')}
-      </SectionTitle>
+    <div className="flex flex-col gap-3">
+      <div className="flex justify-end"><Button onClick={checks.reload}>{t('check.again')}</Button></div>
       {checks.state === 'loading' && <Loading />}
       {checks.state === 'error' && <ErrorBanner error={checks.error} title={t('common.loadFailed')} onRetry={checks.reload} />}
       {checks.state === 'ready' && (
-        <ValidationList
-          issues={checks.data}
-          sceneTitle={(id) => plan.scenes.find((s) => s.id === id)?.title || t('common.untitled')}
-          emptyText={hunt ? t('hunt.ready') : undefined}
-          onShow={onShow}
-        />
+        <ValidationList issues={checks.data} sceneTitle={sceneTitle} emptyText={hunt ? t('hunt.ready') : undefined} onShow={onShow} />
       )}
     </div>
   )

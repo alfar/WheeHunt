@@ -64,13 +64,19 @@ export const HuntWithGame: Story = {
   ),
 }
 
-/** Roles and items are chosen in the outline and edited in the panel next to the graph, and what is typed shows in the outline at once. */
+/** The tree on the left of the editor, which is always open. Waiting for it is waiting for the plan to have loaded. */
+const tree = (canvas: ReturnType<typeof within>) => canvas.findByRole('navigation', { name: /planens indhold|contents of the plan/i })
+
+/** A button in the bar above the editor or in the map's toolbar, by its name in either language. */
+const barButton = async (canvas: ReturnType<typeof within>, name: RegExp) => userEvent.click(await canvas.findByRole('button', { name }))
+
+/** Roles and items are chosen in the tree and edited in the panel beside the map, and what is typed shows in the tree at once. */
 export const RolesAndItemsAreEditedInThePanel: Story = {
   parameters: { mockApi: { delay: 0 } },
   render: () => <WithBlueprint>{(plan) => <PlanWithRoleAndItem blueprintId={plan.id} />}</WithBlueprint>,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: /oversigt|outline/i }))
+    await tree(canvas)
     const group = (name: RegExp) => within(canvas.getByRole('region', { name }))
 
     await userEvent.click(group(/^(roller|roles)$/i).getByRole('button', { name: /^priest$/i }))
@@ -86,13 +92,13 @@ export const RolesAndItemsAreEditedInThePanel: Story = {
   },
 }
 
-/** There are no Roles or Items sections lower on the page: they live in the outline and the panel. */
+/** There are no Roles or Items sections on the page: they live in the tree and the panel. */
 export const NoRolesOrItemsSectionsOnThePage: Story = {
   parameters: { mockApi: { delay: 0 } },
   render: () => <WithBlueprint>{(plan) => <PlanWithRoleAndItem blueprintId={plan.id} />}</WithBlueprint>,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await canvas.findByRole('button', { name: /oversigt|outline/i })
+    await tree(canvas)
     await expect(canvas.queryByRole('heading', { name: /^(roller|roles)$/i })).toBeNull()
     await expect(canvas.queryByRole('heading', { name: /^(ting|items)$/i })).toBeNull()
   },
@@ -112,23 +118,25 @@ function PlanWithRoleAndItem({ blueprintId }: { blueprintId: string }) {
   return ready ? <PlanPage kind="blueprint" planId={blueprintId} /> : <Loading />
 }
 
-/** A hunt with a picture still empty: the to-do list says so, and has a button that goes to the block. */
+/** A hunt with a picture still empty: the Check dialog lists it as to do, with a button that goes to the block. */
 export const HuntListsWhatIsStillToDo: Story = {
   parameters: { mockApi: { delay: 0 } },
   render: () => <WithBlueprint>{(plan) => <EmptyPictureHuntLoader blueprintId={plan.id} sceneId={plan.scenes[0].id} />}</WithBlueprint>,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await barButton(canvas, /^(tjek jagt|check hunt)/i)
     await expect(await canvas.findByText(/feltet "image" stadig tomt|field "image" is still empty/i)).toBeInTheDocument()
     await expect(canvas.getAllByRole('button', { name: /^(vis|show)$/i }).length).toBeGreaterThan(0)
   },
 }
 
-/** Pick a scene, name it, and the lift makes a blueprint; the blueprint then shows up in the list to add. */
+/** In the Share dialog: pick a scene, name it, and the lift makes a blueprint. */
 export const LiftScenesIntoBlueprint: Story = {
   parameters: { mockApi: { delay: 0 } },
   render: () => <WithBlueprint>{(plan) => <HuntLoader blueprintId={plan.id} />}</WithBlueprint>,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await barButton(canvas, /^(del|share)$/i)
     const picker = within(await canvas.findByRole('group', { name: /scener, der skal med|scenes to take along/i }))
     await userEvent.click(picker.getAllByRole('checkbox')[0])
     await userEvent.type(canvas.getAllByLabelText(/^(titel|title)$/i).at(-1)!, 'My piece')
@@ -137,12 +145,13 @@ export const LiftScenesIntoBlueprint: Story = {
   },
 }
 
-/** Adding a blueprint copies its scenes into the hunt, unconnected. */
+/** In the Blueprints dialog: adding a blueprint copies its scenes into the hunt, unconnected. */
 export const AddBlueprintToHunt: Story = {
   parameters: { mockApi: { delay: 0 } },
   render: () => <WithBlueprint>{(plan) => <HuntLoader blueprintId={plan.id} />}</WithBlueprint>,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await barButton(canvas, /^(planer|blueprints)$/i)
     await userEvent.click((await canvas.findAllByRole('button', { name: /^(tilføj|add)$/i }))[0])
     await expect(await canvas.findByText(/er endnu ikke forbundet|not connected to the rest yet/i)).toBeInTheDocument()
   },
@@ -154,21 +163,25 @@ export const AddPublishedBlueprintToHunt: Story = {
   render: () => <WithBlueprint>{(plan) => <HuntLoader blueprintId={plan.id} />}</WithBlueprint>,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await barButton(canvas, /^(planer|blueprints)$/i)
     const recipes = within(await canvas.findByRole('region', { name: /udgivet af andre|published by others/i }))
-    await expect(recipes.getByText(/padlock, 3 digits|padlock/i)).toBeInTheDocument() // what it needs, by name
+    // What it needs, by name. The title "Padlocked box" would match a shorter pattern too, and the names only appear
+    // once the material catalogue has loaded, so this waits for them.
+    await expect(await recipes.findByText(/padlock, 3 digits/i)).toBeInTheDocument()
     await userEvent.click(recipes.getByRole('button', { name: /^(tilføj|add)$/i }))
     await expect(await canvas.findByText(/er endnu ikke forbundet|not connected to the rest yet/i)).toBeInTheDocument()
     await expect(await canvas.findByText(/planen begynder i padlocked box|the blueprint begins at padlocked box/i)).toBeInTheDocument()
   },
 }
 
-/** An author publishes their blueprint: after the question, the page says it is public and offers to take it back. */
+/** An author publishes their blueprint from the Share dialog: after the question, it says it is public and offers to take it back. */
 export const PublishBlueprint: Story = {
   parameters: { mockApi: { delay: 0 } },
   render: () => <WithBlueprint>{(plan) => <PlanPage kind="blueprint" planId={plan.id} />}</WithBlueprint>,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     window.confirm = () => true
+    await barButton(canvas, /^(del|share)$/i)
     await userEvent.click(await canvas.findByRole('button', { name: /^(gør offentlig|make public)$/i }))
     await expect(await canvas.findByRole('button', { name: /^(gør privat|make private)$/i })).toBeInTheDocument()
   },
@@ -181,8 +194,13 @@ export const MergeBlueprintIntoScene: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const merge = within(await canvas.findByRole('region', { name: /flet en plan ind i scenen|merge a blueprint into this scene/i }))
-    await userEvent.selectOptions(await merge.findByLabelText(/^(plan|blueprint)$/i), 'Padlocked box')
-    await userEvent.selectOptions(await merge.findByLabelText(/^(scene i planen|scene of the blueprint)$/i), 'Padlocked box')
+    // The select is there before its options have loaded, so wait for the option itself.
+    const blueprint = await merge.findByLabelText(/^(plan|blueprint)$/i)
+    await within(blueprint).findByRole('option', { name: 'Padlocked box' })
+    await userEvent.selectOptions(blueprint, 'Padlocked box')
+    const sceneOfBlueprint = await merge.findByLabelText(/^(scene i planen|scene of the blueprint)$/i)
+    await within(sceneOfBlueprint).findByRole('option', { name: 'Padlocked box' })
+    await userEvent.selectOptions(sceneOfBlueprint, 'Padlocked box')
     await userEvent.click(merge.getByRole('button', { name: /^(flet ind|merge in)$/i }))
     await expect(await canvas.findByText(/flettet ind|merged\. the new content/i)).toBeInTheDocument()
   },
