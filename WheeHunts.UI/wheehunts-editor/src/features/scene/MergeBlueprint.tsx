@@ -1,3 +1,4 @@
+import { ArrowLeftIcon } from '@heroicons/react/24/outline'
 import { useState } from 'react'
 import { useApi } from '../../api/ApiContext'
 import type { BlueprintSummary, LeftOut, MergeResult, Plan } from '../../api/types'
@@ -50,7 +51,7 @@ function MergeSteps({ plan, sceneId, beforeMerge, onMerged }: Omit<Props, 'open'
       {blueprint && (
         <section aria-label={t('merge.scene')} className="flex flex-col gap-2">
           <div className="flex items-center gap-3">
-            <Button variant="ghost" onClick={() => setBlueprint(null)}>← {t('merge.back')}</Button>
+            <Button variant="ghost" onClick={() => setBlueprint(null)}><ArrowLeftIcon className="size-4" aria-hidden="true" />{t('merge.back')}</Button>
             <h3 className="text-sm font-semibold text-slate-700">{t('merge.scene')}: {blueprint.title || t('common.untitled')}</h3>
           </div>
           {source.state === 'loading' && <Loading />}

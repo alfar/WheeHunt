@@ -12,6 +12,7 @@ import { FlowSection } from '../flow/FlowSection'
 import { scenesWithIssues } from '../flow/issues'
 import type { Selection } from '../flow/SceneGraph'
 import { ValidationList } from '../flow/ValidationList'
+import { Tour, TourButton } from '../tour/Tour'
 import { flagNames } from '../rules/conditions'
 import { planRefs, type PlanRefs } from '../rules/refs'
 import { RulesEditor } from '../rules/RulesEditor'
@@ -21,6 +22,8 @@ import { HuntPlaySections, type PlayTab } from './HuntSections'
 import { PlanKindProvider } from './PlanKindContext'
 import { useDefinitions } from './useDefinitions'
 import { planPath, usePlan } from './usePlan'
+import { ArrowLeftIcon, GlobeAltIcon, LockClosedIcon } from '@heroicons/react/24/outline'
+import { PlayIcon } from '@heroicons/react/24/solid'
 
 /**
  * The page where a hunt or a blueprint is edited. They are the same page: a tree of the plan, the scene map and a panel
@@ -88,6 +91,7 @@ function PlanBody({ plan, onChanged }: { plan: Plan; onChanged: () => void }) {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
+      <Tour id="editor" />
       <PlanBar
         plan={plan}
         title={details.value.title}
@@ -125,7 +129,11 @@ function PlanBody({ plan, onChanged }: { plan: Plan; onChanged: () => void }) {
 
       {plan.kind === 'hunt' && (
         <Dialog open={dialog === 'play'} onClose={() => setDialog(null)} title={t('workspace.play.title')} size="xl">
-          <p className="-mt-2 text-sm text-slate-600">{t('workspace.play.intro')}</p>
+          <div className="-mt-2 flex items-start justify-between gap-4">
+            <p className="text-sm text-slate-600">{t('workspace.play.intro')}</p>
+            <TourButton id="play" className="shrink-0" />
+          </div>
+          <Tour id="play" />
           <PlayTabs tab={playTab} onTab={setPlayTab} />
           <HuntPlaySections hunt={plan} tab={playTab} onChanged={onChanged} />
           <p role="status" className="border-t border-slate-200 pt-3 text-sm text-slate-600">
@@ -141,6 +149,8 @@ function PlanBody({ plan, onChanged }: { plan: Plan; onChanged: () => void }) {
           title={t(hunt ? 'workspace.share.title.hunt' : 'workspace.share.title.blueprint')}
           size="xl"
         >
+          <div className="-mt-2 flex justify-end"><TourButton id="share" /></div>
+          <Tour id="share" />
           {plan.kind === 'hunt'
             ? <LiftSection hunt={plan} initialScene={selection?.kind === 'scene' ? selection.id : null} />
             : <BlueprintSettings blueprint={plan} onChanged={onChanged} />}
@@ -172,16 +182,18 @@ function PlanBar({ plan, title, status, issueCount, canShare, onOpen }: {
   const hunt = plan.kind === 'hunt'
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-slate-200 bg-white px-4 py-2">
-      <Link to="/" className="text-sm text-teal-700 hover:underline">← {t('plan.back')}</Link>
+      <Link to="/" className="inline-flex items-center gap-1 text-sm text-teal-700 hover:underline"><ArrowLeftIcon className="size-4" aria-hidden="true" />{t('plan.back')}</Link>
       <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-slate-900">{title || t('common.untitled')}</h1>
       <SaveBar status={status.status} onSave={() => void status.saveNow()} />
-      <Button onClick={() => onOpen('check')}>
+      <TourButton id="editor" />
+      <Button data-tour="editor-check" onClick={() => onOpen('check')}>
         {t(hunt ? 'workspace.bar.check.hunt' : 'workspace.bar.check.blueprint')}
         {issueCount > 0 && <span className="rounded-full bg-amber-600 px-1.5 text-xs text-white">{issueCount}</span>}
       </Button>
-      {hunt && <Button variant="primary" onClick={() => onOpen('play')}>▶ {t('workspace.bar.play')}</Button>}
+      {hunt && <Button data-tour="editor-play" variant="primary" onClick={() => onOpen('play')}><PlayIcon className="size-4" aria-hidden="true" />{t('workspace.bar.play')}</Button>}
       {canShare && (
         <Button
+          data-tour="editor-share"
           onClick={() => onOpen('share')}
           // A blueprint shows whether it is public or private; a hunt is always private.
           title={plan.kind === 'blueprint' ? t(plan.isPublic ? 'workspace.share.public' : 'workspace.share.private') : undefined}
@@ -196,13 +208,11 @@ function PlanBar({ plan, title, status, issueCount, canShare, onOpen }: {
 
 /** A globe for a public blueprint and a padlock for a private one. The tooltip on the button says it in words. */
 function VisibilityIcon({ isPublic }: { isPublic: boolean }) {
+  const t = useT();
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"
-      className={isPublic ? 'text-teal-700' : undefined}>
-      {isPublic
-        ? <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18" /></>
-        : <><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>}
-    </svg>
+    isPublic
+      ? <GlobeAltIcon className="size-5 mr-1.5 text-teal-700" aria-hidden="true" aria-label={t('workspace.share.public')} />
+      : <LockClosedIcon className="size-5 mr-1.5 text-slate-400" aria-hidden="true" aria-label={t('workspace.share.private')} />
   )
 }
 
@@ -210,7 +220,7 @@ function PlayTabs({ tab, onTab }: { tab: PlayTab; onTab: (tab: PlayTab) => void 
   const t = useT()
   const tabs: PlayTab[] = ['games', 'print']
   return (
-    <div role="tablist" className="flex gap-6 border-b border-slate-200">
+    <div role="tablist" data-tour="play-tabs" className="flex gap-6 border-b border-slate-200">
       {tabs.map((name) => (
         <button
           key={name}

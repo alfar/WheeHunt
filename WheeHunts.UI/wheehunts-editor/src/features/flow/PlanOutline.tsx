@@ -1,4 +1,5 @@
-import { Fragment, useState } from 'react'
+import { ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, CubeIcon, LockClosedIcon, UserIcon } from '@heroicons/react/24/outline'
+import { Fragment, useState, type ReactNode } from 'react'
 import type { CharacterDefinition, Connection, ItemDefinition, Scene } from '../../api/types'
 import { useT, type Translate } from '../../i18n/I18n'
 import { Link } from '../../router'
@@ -104,7 +105,9 @@ export function PlanOutline({
                   onClick={() => flip(`group:${group}`)}
                   className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1 text-left text-sm font-semibold text-slate-800 hover:bg-slate-100"
                 >
-                  <span aria-hidden="true" className="w-4 text-xs text-slate-500">{unfolded.has(`group:${group}`) ? '▾' : '▸'}</span>
+                  <span aria-hidden="true" className="flex w-4 justify-center text-slate-500">
+                    {unfolded.has(`group:${group}`) ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
+                  </span>
                   {t(`outline.group.${group}`)}
                   <span className="text-xs font-normal text-slate-500">({outline[group].length})</span>
                 </button>
@@ -164,9 +167,9 @@ function Row({ node, depth, basePath, unfolded, flip, go, isSelected, issueScene
             aria-expanded={isOpen}
             aria-label={t(isOpen ? 'outline.fold' : 'outline.unfold', { name })}
             onClick={() => flip(node.key)}
-            className="w-5 shrink-0 rounded text-xs text-slate-500 hover:bg-slate-200"
+            className="flex w-5 shrink-0 justify-center rounded py-0.5 text-slate-500 hover:bg-slate-200"
           >
-            <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+            <span aria-hidden="true">{isOpen ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}</span>
           </button>
         ) : <span className="w-5 shrink-0" />}
 
@@ -179,7 +182,7 @@ function Row({ node, depth, basePath, unfolded, flip, go, isSelected, issueScene
           <Glyph node={node} depth={depth} />
           <span className="truncate">{name}</span>
           {node.badges.map((badge, i) => (
-            <span key={i} className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600">{badgeText(badge, t)}</span>
+            <span key={i} className="inline-flex shrink-0 items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600">{badgeText(badge, t)}</span>
           ))}
           {node.kind === 'scene' && depth === 0 && issueScenes?.has(node.id) && (
             <span role="img" aria-label={t('flow.needsAttention')} title={t('flow.needsAttention')} className="size-2 shrink-0 rounded-full bg-amber-600" />
@@ -206,15 +209,15 @@ function Row({ node, depth, basePath, unfolded, flip, go, isSelected, issueScene
 
 /** A small mark for what kind of thing a row is, so rows under a scene can be told apart at a glance. */
 function Glyph({ node, depth }: { node: OutlineNode; depth: number }) {
-  const mark = node.kind === 'role' ? '👤' : node.kind === 'item' ? '◆' : node.kind === 'connection' && depth > 0 ? '→' : null
-  return mark ? <span aria-hidden="true" className="w-4 shrink-0 text-center text-xs text-slate-500">{mark}</span> : null
+  const Mark = node.kind === 'role' ? UserIcon : node.kind === 'item' ? CubeIcon : node.kind === 'connection' && depth > 0 ? ArrowRightIcon : null
+  return Mark ? <span aria-hidden="true" className="flex w-4 shrink-0 justify-center text-slate-500"><Mark className="size-3.5" /></span> : null
 }
 
-function badgeText(badge: Badge, t: Translate): string {
+function badgeText(badge: Badge, t: Translate): ReactNode {
   switch (badge.kind) {
     case 'start': return t('flow.start')
     case 'enforced': return t('flow.enforced.short')
-    case 'locked': return `🔒 ${t('flow.locked')}`
+    case 'locked': return <><LockClosedIcon className="size-3" aria-hidden="true" />{t('flow.locked')}</>
     case 'count': return `×${badge.count}`
   }
 }

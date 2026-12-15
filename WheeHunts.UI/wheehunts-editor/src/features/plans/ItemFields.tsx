@@ -25,7 +25,7 @@ export function ItemFields({ item, onChange, scenes, characters, otherIds, autoF
   const t = useT()
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-start gap-3">
+      <div data-tour="panel-item-name" className="flex flex-wrap items-start gap-3">
         <div className="min-w-48 flex-1">
           <TextInput label={t('item.name')} value={item.name} maxLength={50} autoFocus={autoFocusName} onChange={(e) => onChange({ ...item, name: e.target.value })} />
         </div>
@@ -34,35 +34,39 @@ export function ItemFields({ item, onChange, scenes, characters, otherIds, autoF
         </div>
       </div>
 
-      <TextInput
-        label={t('item.description')}
-        value={item.description ?? ''}
-        maxLength={300}
-        onChange={(e) => {
-          const { description: _removed, ...rest } = item
-          onChange(e.target.value === '' ? rest : { ...rest, description: e.target.value })
-        }}
-      />
+      <div data-tour="panel-item-look" className="flex flex-col gap-3">
+        <TextInput
+          label={t('item.description')}
+          value={item.description ?? ''}
+          maxLength={300}
+          onChange={(e) => {
+            const { description: _removed, ...rest } = item
+            onChange(e.target.value === '' ? rest : { ...rest, description: e.target.value })
+          }}
+        />
 
-      <MediaReferenceField
-        label={t('item.icon')}
-        value={item.icon}
-        optional
-        onChange={(icon) => {
-          const { icon: _removed, ...rest } = item
-          onChange(icon ? { ...rest, icon } : rest)
-        }}
-      />
+        <MediaReferenceField
+          label={t('item.icon')}
+          value={item.icon}
+          optional
+          onChange={(icon) => {
+            const { icon: _removed, ...rest } = item
+            onChange(icon ? { ...rest, icon } : rest)
+          }}
+        />
+      </div>
 
-      <StartingPlaces
-        places={item.start ?? []}
-        scenes={scenes}
-        characters={characters}
-        onChange={(places) => {
-          const { start: _removed, ...rest } = item
-          onChange(places.length > 0 ? { ...rest, start: places } : rest)
-        }}
-      />
+      <div data-tour="panel-item-start">
+        <StartingPlaces
+          places={item.start ?? []}
+          scenes={scenes}
+          characters={characters}
+          onChange={(places) => {
+            const { start: _removed, ...rest } = item
+            onChange(places.length > 0 ? { ...rest, start: places } : rest)
+          }}
+        />
+      </div>
     </div>
   )
 }

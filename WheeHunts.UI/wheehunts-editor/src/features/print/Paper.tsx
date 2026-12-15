@@ -1,3 +1,4 @@
+import { ArrowLeftIcon } from '@heroicons/react/24/outline'
 import type { ReactNode } from 'react'
 import type { Hunt } from '../../api/types'
 import { Button } from '../../components/ui'
@@ -15,7 +16,7 @@ export function Paper({ huntId, backTo, children, toolbar }: { huntId: string; b
   return (
     <div className="min-h-screen bg-slate-100 print:bg-white">
       <div className="mx-auto flex max-w-[210mm] flex-wrap items-center gap-3 px-4 py-3 print:hidden">
-        <Link to={backTo ?? `/hunts/${huntId}`} className="text-sm text-teal-700 hover:underline">← {t('print.back')}</Link>
+        <Link to={backTo ?? `/hunts/${huntId}`} className="inline-flex items-center gap-1 text-sm text-teal-700 hover:underline"><ArrowLeftIcon className="size-4" aria-hidden="true" />{t('print.back')}</Link>
         <div className="flex flex-1 flex-wrap items-center gap-4">{toolbar}</div>
         <Button variant="primary" onClick={() => window.print()}>{t('print.print')}</Button>
         <p className="w-full text-xs text-slate-500">{t('print.settings')}</p>

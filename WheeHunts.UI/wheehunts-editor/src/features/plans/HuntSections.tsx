@@ -45,7 +45,7 @@ function StartSection({ hunt, playerUrl, onPlayerUrl, onChanged }: Props & { pla
   const valid = Number.isInteger(parsed) && parsed >= 1 && parsed <= 50
 
   return (
-    <div>
+    <div data-tour="play-start">
       <SectionTitle help={t('hunt.newSessionHelp')}>{t('hunt.newSession')}</SectionTitle>
       <Card className="flex flex-col gap-4">
         <div className="max-w-md">
@@ -113,7 +113,7 @@ function SessionsSection({ hunt, playerUrl }: { hunt: Hunt; playerUrl: string })
   const [qrSessionId, setQrSessionId] = useState<string | null>(null)
 
   return (
-    <div>
+    <div data-tour="play-sessions">
       <SectionTitle action={
         <Button variant="primary" disabled={action.busy} onClick={() => void action.run(async () => { await api.startSession(hunt.id); sessions.reload() })}>
           {t('hunt.start')}

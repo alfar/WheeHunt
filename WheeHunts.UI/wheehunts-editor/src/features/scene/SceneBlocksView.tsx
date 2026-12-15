@@ -1,3 +1,4 @@
+import { ArrowDownIcon, ArrowUpIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import { useState, type MouseEvent, type ReactNode } from 'react'
 import { BlockRenderer, type BlockView } from 'wheehunts-blocks'
 import { useApi } from '../../api/ApiContext'
@@ -210,7 +211,8 @@ function BlockPanel({ placement, depth, selected, root, onChange, onSelect, onAd
 
   return (
     <Card className={`flex flex-col gap-3 ${selected ? 'border-teal-600 ring-1 ring-teal-600' : ''}`}>
-      <div className="flex items-center justify-between gap-2">
+      {/* The panels of the parents of the picked block are shown too; the tour points at the picked block's own. */}
+      <div data-tour={selected ? 'panel-block-header' : undefined} className="flex items-center justify-between gap-2">
         <button
           type="button"
           disabled={selected}
@@ -221,9 +223,9 @@ function BlockPanel({ placement, depth, selected, root, onChange, onSelect, onAd
           {info?.interactive && <span className="ml-2 rounded bg-teal-50 px-1.5 py-0.5 text-xs font-medium text-teal-800">{t('block.puzzle')}</span>}
         </button>
         <div className="flex gap-1">
-          <Button variant="ghost" onClick={() => onChange(shiftBlock(root, block.id, -1))} disabled={index === 0} aria-label={t('common.moveUp')}>↑</Button>
-          <Button variant="ghost" onClick={() => onChange(shiftBlock(root, block.id, 1))} disabled={index === siblings.length - 1} aria-label={t('common.moveDown')}>↓</Button>
-          <Button variant="ghost" onClick={onRemove} aria-label={t('common.delete')}>✕</Button>
+          <Button variant="ghost" onClick={() => onChange(shiftBlock(root, block.id, -1))} disabled={index === 0} aria-label={t('common.moveUp')}><ArrowUpIcon className="size-4" aria-hidden="true" /></Button>
+          <Button variant="ghost" onClick={() => onChange(shiftBlock(root, block.id, 1))} disabled={index === siblings.length - 1} aria-label={t('common.moveDown')}><ArrowDownIcon className="size-4" aria-hidden="true" /></Button>
+          <Button variant="ghost" onClick={onRemove} aria-label={t('common.delete')}><XMarkIcon className="size-4" aria-hidden="true" /></Button>
         </div>
       </div>
 
@@ -232,25 +234,31 @@ function BlockPanel({ placement, depth, selected, root, onChange, onSelect, onAd
       <MoveToSelect root={root} block={block} onChange={onChange} />
 
       {!info && <p className="rounded bg-slate-50 p-2 text-sm text-slate-600">{t('block.unknown', { type: block.type })}</p>}
-      {info && info.fields.length > 0 && <ConfigForm fields={info.fields} config={block.config} onChange={(config) => replace({ ...block, config })} />}
+      {info && info.fields.length > 0 && (
+        <div data-tour={selected ? 'panel-block-fields' : undefined}>
+          <ConfigForm fields={info.fields} config={block.config} onChange={(config) => replace({ ...block, config })} />
+        </div>
+      )}
 
       {refs && (
-        <VisibleWhenEditor
-          condition={block.visibleWhen as Condition | null | undefined}
-          refs={refs}
-          flags={flags}
-          onChange={(condition) => {
-            const { visibleWhen: _removed, ...rest } = block
-            replace(condition ? { ...rest, visibleWhen: condition } : rest)
-          }}
-        />
+        <div data-tour={selected ? 'panel-block-visible' : undefined}>
+          <VisibleWhenEditor
+            condition={block.visibleWhen as Condition | null | undefined}
+            refs={refs}
+            flags={flags}
+            onChange={(condition) => {
+              const { visibleWhen: _removed, ...rest } = block
+              replace(condition ? { ...rest, visibleWhen: condition } : rest)
+            }}
+          />
+        </div>
       )}
 
       {info?.areas && (
         depth >= maxDepth
           ? <p className="text-sm text-slate-500">{t('block.area.maxDepth')}</p>
-          : info.areas.map((area) => (
-            <section key={area.name} aria-label={t(area.label)} className="flex flex-col gap-1 rounded-md border border-dashed border-slate-300 p-2">
+          : info.areas.map((area, areaIndex) => (
+            <section key={area.name} aria-label={t(area.label)} data-tour={selected && areaIndex === 0 ? 'panel-block-areas' : undefined} className="flex flex-col gap-1 rounded-md border border-dashed border-slate-300 p-2">
               <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t(area.label)}</h4>
               {(block.children?.[area.name] ?? []).length === 0 && <p className="text-sm text-slate-400">{t('block.area.empty')}</p>}
               {(block.children?.[area.name] ?? []).map((child) => (

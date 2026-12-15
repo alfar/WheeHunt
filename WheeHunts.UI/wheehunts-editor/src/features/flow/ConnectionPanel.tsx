@@ -35,7 +35,7 @@ export function ConnectionPanel({ connection, fromTitle, toTitle, refs = noRefs,
     <Card className="flex flex-col gap-4">
       <h3 className="text-base font-semibold text-slate-900">{t('flow.connection', { from: fromTitle, to: toTitle })}</h3>
 
-      <label className="flex items-start gap-3 text-sm">
+      <label data-tour="panel-conn-enforced" className="flex items-start gap-3 text-sm">
         <input type="checkbox" className="mt-1 h-4 w-4" checked={enforced} onChange={(e) => setEnforced(e.target.checked)} />
         <span>
           <span className="font-medium text-slate-800">{t('flow.enforced')}</span>
@@ -43,7 +43,7 @@ export function ConnectionPanel({ connection, fromTitle, toTitle, refs = noRefs,
         </span>
       </label>
 
-      <div className="flex flex-col gap-2">
+      <div data-tour={enforced ? 'panel-conn-unlock' : undefined} className="flex flex-col gap-2">
         {enforced
           ? (
             <>
@@ -55,7 +55,7 @@ export function ConnectionPanel({ connection, fromTitle, toTitle, refs = noRefs,
         {error && <ErrorBanner error={error} />}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div data-tour="panel-conn-save" className="flex flex-wrap items-center justify-between gap-3">
         <Button variant="primary" disabled={busy} onClick={() => onSave({ enforced, unlockWhen: enforced ? condition : null })}>{t('common.save')}</Button>
         <ConfirmButton disabled={busy} onConfirm={onDelete}>{t('flow.disconnect')}</ConfirmButton>
       </div>

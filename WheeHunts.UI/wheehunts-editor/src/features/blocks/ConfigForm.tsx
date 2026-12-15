@@ -1,3 +1,4 @@
+import { XMarkIcon } from '@heroicons/react/24/outline'
 import { useState } from 'react'
 import type { MediaReference } from '../../api/types'
 import { Button, Field as FormField, Select, TextArea, TextInput } from '../../components/ui'
@@ -99,7 +100,7 @@ function FieldInput({ field, value, set }: { field: Field; value: unknown; set: 
                   {field.options.map((o) => <option key={o.value} value={o.value}>{t(o.label)}</option>)}
                 </Select>
               </div>
-              <Button variant="ghost" disabled={items.length <= field.min} aria-label={t('common.delete')} onClick={() => set(items.filter((_, j) => j !== i))}>✕</Button>
+              <Button variant="ghost" disabled={items.length <= field.min} aria-label={t('common.delete')} onClick={() => set(items.filter((_, j) => j !== i))}><XMarkIcon className="size-4" aria-hidden="true" /></Button>
             </div>
           ))}
           <div>

@@ -1,3 +1,4 @@
+import { ArrowLeftIcon } from '@heroicons/react/24/outline'
 import { useRef, useState } from 'react'
 import { useApi } from '../../api/ApiContext'
 import { ApiError } from '../../api/ApiError'
@@ -9,6 +10,7 @@ import { useT } from '../../i18n/I18n'
 import { Link, navigate } from '../../router'
 import { PlanKindProvider } from '../plans/PlanKindContext'
 import { planPath, usePlan } from '../plans/usePlan'
+import { Tour, TourButton } from '../tour/Tour'
 import { flagNames } from '../rules/conditions'
 import { planRefs } from '../rules/refs'
 import { MergeDialog, MergeNotice } from './MergeBlueprint'
@@ -104,11 +106,15 @@ function SceneForm({ scene, plan, focusBlockId, merged, onMerged }: {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 py-2">
         <div className="flex min-w-0 items-center gap-3">
-          <Link to={planPath(plan)} className="shrink-0 text-sm text-teal-700 hover:underline">← {plan.title}</Link>
+          <Link to={planPath(plan)} className="inline-flex shrink-0 items-center gap-1 text-sm text-teal-700 hover:underline"><ArrowLeftIcon className="size-4" aria-hidden="true" />{plan.title}</Link>
           <h1 className="truncate text-lg font-bold text-slate-900">{value.title || t('common.untitled')}</h1>
         </div>
-        <SaveBar status={status} onSave={() => void saveNow()} />
+        <div className="flex shrink-0 items-center gap-3">
+          <TourButton id="scene" />
+          <SaveBar status={status} onSave={() => void saveNow()} />
+        </div>
       </div>
+      <Tour id="scene" />
 
       <MergeDialog plan={plan} sceneId={scene.id} open={merging} onClose={() => setMerging(false)} beforeMerge={saveNow} onMerged={onMerged} />
 

@@ -1,3 +1,4 @@
+import { XMarkIcon } from '@heroicons/react/24/outline'
 import { useId, useState } from 'react'
 import type { Condition } from '../../api/types'
 import { Button, Field, Select, TextArea, TextInput } from '../../components/ui'
@@ -153,7 +154,7 @@ export function ConditionEditor({ label, value, onChange, refs, flags = [], disa
                 {conditionKinds.map((k) => <option key={k} value={k}>{t(kindLabels[k])}</option>)}
               </Select>
             </div>
-            <Button variant="ghost" aria-label={t('cond.remove')} onClick={() => change({ ...draft, parts: draft.parts.filter((_, i) => i !== index) })}>✕</Button>
+            <Button variant="ghost" aria-label={t('cond.remove')} onClick={() => change({ ...draft, parts: draft.parts.filter((_, i) => i !== index) })}><XMarkIcon className="size-4" aria-hidden="true" /></Button>
           </div>
           <PartFields part={part} refs={refs} flags={flags} onChange={(next) => update(index, next)} />
           {!isComplete(part) && <p className="text-xs text-amber-800">{t('cond.unfinished')}</p>}

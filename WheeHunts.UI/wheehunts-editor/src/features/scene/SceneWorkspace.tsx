@@ -9,10 +9,12 @@ import { addBlock } from '../blocks/blockTree'
 import { blockTypes, findBlockType, handoutOnlyTypes, newBlock, playerBlockTypes, setupBlockTypes } from '../blocks/blockTypes'
 import { ConfigForm } from '../blocks/ConfigForm'
 import { planPath } from '../plans/usePlan'
+import { Tour, TourButton } from '../tour/Tour'
 import type { PlanRefs } from '../rules/refs'
 import { QrPiecesForm } from './QrPiecesForm'
 import type { SceneDraft } from './SceneEditor'
 import { BlockPanels, ScenePreview, blockLabel } from './SceneBlocksView'
+import { EyeIcon, XMarkIcon } from '@heroicons/react/24/outline'
 
 type Picked = { kind: 'details' } | { kind: 'block'; id: string } | { kind: 'setup'; id: string }
 
@@ -72,7 +74,7 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
 
   return (
     <div className="flex h-full min-h-0">
-      <nav aria-label={t('scene.ws.tree')} className="flex w-72 shrink-0 flex-col gap-3 overflow-y-auto border-r border-slate-200 bg-white px-2 py-3">
+      <nav aria-label={t('scene.ws.tree')} data-tour="scene-tree" className="flex w-72 shrink-0 flex-col gap-3 overflow-y-auto border-r border-slate-200 bg-white px-2 py-3">
         <button
           type="button"
           aria-pressed={picked.kind === 'details'}
@@ -86,14 +88,15 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
         <TreeSection
           title={t('scene.ws.blocks')}
           action={t('scene.ws.addBlock')}
+          actionTour="scene-add-block"
           onAction={() => setPalette('blocks')}
-          extra={onMerge && <button type="button" onClick={onMerge} className="rounded px-2 py-1 text-left text-sm text-teal-700 hover:bg-slate-100">{t('merge.open')}</button>}
+          extra={onMerge && <button type="button" data-tour="scene-merge" onClick={onMerge} className="rounded px-2 py-1 text-left text-sm text-teal-700 hover:bg-slate-100">{t('merge.open')}</button>}
         >
           {draft.blocks.length === 0 && <p className="px-2 text-sm text-slate-400">{t('scene.noBlocks')}</p>}
           {draft.blocks.map((b) => <BlockNode key={b.id} block={b} depth={0} selectedId={blockId} onSelect={pickBlock} />)}
         </TreeSection>
 
-        <TreeSection title={t('scene.ws.setup')}>
+        <TreeSection title={t('scene.ws.setup')} tour="scene-setup">
           {sections.map((s) => (
             <div key={s} role="group" aria-label={t(`setup.section.${s}`)} className="flex flex-col gap-0.5">
               <h3 className="px-2 pt-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{t(`setup.section.${s}`)}</h3>
@@ -134,12 +137,19 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
         </section>
       </nav>
 
-      <section aria-label={t('scene.ws.preview')} className="min-w-0 flex-1 overflow-y-auto bg-slate-100 p-6" onClick={(e) => { if (e.target === e.currentTarget) setPicked({ kind: 'details' }) }}>
+      <section aria-label={t('scene.ws.preview')} data-tour="scene-preview" className="min-w-0 flex-1 overflow-y-auto bg-slate-100 p-6" onClick={(e) => { if (e.target === e.currentTarget) setPicked({ kind: 'details' }) }}>
         <ScenePreview blocks={draft.blocks} selectedId={blockId} onSelect={pickBlock} refs={refs} className="mx-auto max-w-sm bg-white shadow-md" />
       </section>
 
-      <aside className="flex w-96 shrink-0 flex-col gap-3 overflow-y-auto border-l border-slate-200 bg-white p-3">
+      <aside data-tour="scene-panel" className="flex w-96 shrink-0 flex-col gap-3 overflow-y-auto border-l border-slate-200 bg-white p-3">
         {error && error.blockIndex === null && <ErrorBanner error={error} />}
+
+        {picked.kind !== 'details' && (
+          <div className="flex justify-end">
+            <TourButton id={picked.kind === 'block' ? 'blockPanel' : 'setupPanel'} />
+            <Tour id={picked.kind === 'block' ? 'blockPanel' : 'setupPanel'} />
+          </div>
+        )}
 
         {picked.kind === 'details' && (
           <Card className="flex flex-col gap-4">
@@ -177,18 +187,23 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-slate-700">{info ? t(info.label) : block.type}</span>
                 <Button
+                  data-tour="panel-setup-delete"
                   variant="ghost"
                   aria-label={t('common.delete')}
                   onClick={() => { set({ setupBlocks: draft.setupBlocks.filter((b) => b.id !== block.id) }); setPicked({ kind: 'details' }) }}
                 >
-                  ✕
+                  <XMarkIcon className="size-4" aria-hidden="true" />
                 </Button>
               </div>
-              <Select label={t('setup.section')} value={block.section} onChange={(e) => replace({ ...block, section: e.target.value as SetupSection })}>
+              <Select data-tour="panel-setup-section" label={t('setup.section')} value={block.section} onChange={(e) => replace({ ...block, section: e.target.value as SetupSection })}>
                 {sections.filter((s) => s === 'handout' || !handoutOnlyTypes.includes(block.type)).map((s) => <option key={s} value={s}>{t(`setup.section.${s}`)}</option>)}
               </Select>
-              {block.type === 'qr-pieces' && <QrPiecesForm config={block.config} onChange={(config) => replace({ ...block, config })} refs={refs} />}
-              {info && info.fields.length > 0 && <ConfigForm fields={info.fields} config={block.config} onChange={(config) => replace({ ...block, config })} />}
+              {(block.type === 'qr-pieces' || (info && info.fields.length > 0)) && (
+                <div data-tour="panel-setup-fields" className="flex flex-col gap-3">
+                  {block.type === 'qr-pieces' && <QrPiecesForm config={block.config} onChange={(config) => replace({ ...block, config })} refs={refs} />}
+                  {info && info.fields.length > 0 && <ConfigForm fields={info.fields} config={block.config} onChange={(config) => replace({ ...block, config })} />}
+                </div>
+              )}
               {aboutSetup && error && error.blockIndexIn('$') === index && <ErrorBanner error={error} />}
             </Card>
           )
@@ -208,12 +223,16 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
   )
 }
 
-function TreeSection({ title, action, onAction, extra, children }: { title: string; action?: string; onAction?: () => void; extra?: ReactNode; children: ReactNode }) {
+function TreeSection({ title, action, actionTour, onAction, extra, tour, children }: {
+  title: string; action?: string; actionTour?: string; onAction?: () => void; extra?: ReactNode
+  /** The tour anchor of the whole section. */
+  tour?: string; children: ReactNode
+}) {
   return (
-    <section aria-label={title} className="flex flex-col gap-1">
+    <section aria-label={title} data-tour={tour} className="flex flex-col gap-1">
       <h2 className="px-2 text-sm font-semibold text-slate-800">{title}</h2>
       {children}
-      {action && <button type="button" onClick={onAction} className="rounded px-2 py-1 text-left text-sm text-teal-700 hover:bg-slate-100">{action}</button>}
+      {action && <button type="button" data-tour={actionTour} onClick={onAction} className="rounded px-2 py-1 text-left text-sm text-teal-700 hover:bg-slate-100">{action}</button>}
       {extra}
     </section>
   )
@@ -235,11 +254,7 @@ function BlockNode({ block, depth, selectedId, onSelect }: { block: Block; depth
         <span className="truncate">{blockLabel(block, t)}</span>
         {info?.interactive && <span className="shrink-0 rounded bg-teal-50 px-1 text-xs text-teal-800">{t('block.puzzle')}</span>}
         {block.visibleWhen != null && (
-          <svg role="img" aria-label={t('scene.ws.hidden')} viewBox="0 0 24 24" className="ml-auto h-4 w-4 shrink-0 text-orange-500" fill="none" stroke="currentColor" strokeWidth="2">
-            <title>{t('scene.ws.hidden')}</title>
-            <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" />
-            <circle cx="12" cy="12" r="3" />
-          </svg>
+          <EyeIcon className="ml-auto h-4 w-4 shrink-0 text-orange-500" aria-hidden="true" aria-label={t('scene.ws.hidden')} />
         )}
       </button>
       {info?.areas && Object.values(block.children ?? {}).flat().map((child) => (

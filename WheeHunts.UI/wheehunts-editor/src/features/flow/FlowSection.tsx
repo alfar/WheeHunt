@@ -1,3 +1,4 @@
+import { XMarkIcon } from '@heroicons/react/24/outline'
 import { useState, type ReactNode } from 'react'
 import { useApi } from '../../api/ApiContext'
 import type { ApiError } from '../../api/ApiError'
@@ -9,6 +10,8 @@ import { useT } from '../../i18n/I18n'
 import type { Definitions } from '../plans/useDefinitions'
 import { planPath } from '../plans/usePlan'
 import { planRefs } from '../rules/refs'
+import { Tour, TourButton } from '../tour/Tour'
+import type { TourId } from '../tour/tourStore'
 import { ConnectionPanel } from './ConnectionPanel'
 import { ItemPanel } from './ItemPanel'
 import { NewSceneDialog } from './NewSceneDialog'
@@ -75,6 +78,13 @@ export function FlowSection({
   const itemIndex = selected?.kind === 'item' ? definitions.items.findIndex((i) => i.id === selected.id) : -1
   const role = roleIndex >= 0 ? definitions.characters[roleIndex] : undefined
   const item = itemIndex >= 0 ? definitions.items[itemIndex] : undefined
+
+  // Each kind of panel has its own tour, offered the first time that kind opens (the plan's own settings have none).
+  const panelTour: TourId | null = selected?.kind === 'rules' ? 'rulesPanel'
+    : connection ? 'connectionPanel'
+      : scene ? 'scenePanel'
+        : role ? 'rolePanel'
+          : item ? 'itemPanel' : null
 
   const stopConnecting = () => { setConnecting(false); setFrom(null) }
   const blank = (name: string) => ({ title: name, description: null, medium: 'Virtual' as const, place: null })
@@ -211,7 +221,7 @@ export function FlowSection({
 
   return (
     <div className="flex h-full min-h-0">
-      <div className="w-72 shrink-0">
+      <div data-tour="editor-outline" className="w-72 shrink-0">
         <PlanOutline
           basePath={planPath(plan)}
           title={title}
@@ -235,6 +245,7 @@ export function FlowSection({
 
       <section
         aria-label={t('flow.mapTitle')}
+        data-tour="editor-map"
         // A click on the empty background closes the panel, like clicking away from a selection.
         onClick={(e) => { if (e.target === e.currentTarget) choose(null) }}
         className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-5"
@@ -245,12 +256,12 @@ export function FlowSection({
             <HelpIcon topic={t('flow.mapTitle')}>{t('flow.help')}</HelpIcon>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant={connecting ? 'primary' : 'secondary'} aria-pressed={connecting} disabled={plan.scenes.length < 2}
+            <Button data-tour="editor-connect" variant={connecting ? 'primary' : 'secondary'} aria-pressed={connecting} disabled={plan.scenes.length < 2}
               onClick={() => (connecting ? stopConnecting() : setConnecting(true))}>
               {connecting ? t('flow.connect.stop') : t('flow.connect')}
             </Button>
-            {onOpenBlueprints && <Button onClick={onOpenBlueprints}>{t('workspace.bar.blueprints')}</Button>}
-            <Button variant="primary" onClick={openCreating}>{t('scene.new')}</Button>
+            {onOpenBlueprints && <Button data-tour="editor-blueprints" onClick={onOpenBlueprints}>{t('workspace.bar.blueprints')}</Button>}
+            <Button data-tour="editor-new-scene" variant="primary" onClick={openCreating}>{t('scene.new')}</Button>
           </div>
         </div>
 
@@ -285,9 +296,15 @@ export function FlowSection({
           // The rules editor is a wide form; everything else fits a narrow column.
           className={`shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-4 ${selected?.kind === 'rules' ? 'w-[36rem]' : 'w-96'}`}
         >
-          <div className="mb-2 flex justify-end">
+          <div className="mb-2 flex items-center justify-end gap-1">
+            {panelTour && (
+              <>
+                <TourButton id={panelTour} />
+                <Tour key={panelTour} id={panelTour} />
+              </>
+            )}
             <Button variant="ghost" aria-label={t('workspace.closePanel')} title={t('workspace.closePanel')} onClick={() => choose(null)}>
-              <span aria-hidden="true">✕</span>
+              <XMarkIcon className="size-4" aria-hidden="true" />
             </Button>
           </div>
           {panel}

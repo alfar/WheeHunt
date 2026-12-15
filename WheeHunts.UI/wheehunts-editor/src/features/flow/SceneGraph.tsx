@@ -1,3 +1,4 @@
+import { LockClosedIcon } from '@heroicons/react/24/outline'
 import type { KeyboardEvent } from 'react'
 import type { Connection } from '../../api/types'
 import { useT } from '../../i18n/I18n'
@@ -87,7 +88,12 @@ export function SceneGraph({ scenes, connections, startSceneId, selected, issueS
                 markerEnd={`url(#${isSelected ? 'arrow-selected' : locked ? 'arrow-locked' : 'arrow'})`}
               />
               {locked && (
-                <text x={middle.x} y={middle.y + 5} textAnchor="middle" fontSize="14" aria-hidden="true" className="select-none">🔒</text>
+                <>
+                  {/* A white disc under the padlock, so the arrow does not run through it. */}
+                  <circle cx={middle.x} cy={middle.y} r={9} fill="white" />
+                  {/* Heroicons are <svg> elements, so inside the graph's own <svg> one is placed with x, y, width and height. */}
+                  <LockClosedIcon x={middle.x - 7} y={middle.y - 7} width={14} height={14} strokeWidth={2} className="pointer-events-none text-slate-700" aria-hidden="true" />
+                </>
               )}
             </g>
           )

@@ -1,4 +1,4 @@
-import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { useId, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { ApiError } from '../api/ApiError'
 import type { SaveStatus } from '../hooks/useAutosave'
 import { useT } from '../i18n/I18n'
@@ -48,8 +48,8 @@ export function Select({ label, children, ...props }: SelectHTMLAttributes<HTMLS
   return <Field label={label}>{(id) => <select id={id} className={inputClass} {...props}>{children}</select>}</Field>
 }
 
-export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <section className={`rounded-lg border border-slate-200 bg-white p-4 shadow-sm ${className}`}>{children}</section>
+export function Card({ children, className = '', ...props }: HTMLAttributes<HTMLElement>) {
+  return <section className={`rounded-lg border border-slate-200 bg-white p-4 shadow-sm ${className}`} {...props}>{children}</section>
 }
 
 /** A section heading. `help` is the explanation of the section: it hides behind a "?" next to the title until asked for. */

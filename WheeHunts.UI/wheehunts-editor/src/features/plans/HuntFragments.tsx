@@ -43,7 +43,7 @@ export function LiftSection({ hunt, initialScene }: { hunt: Hunt; /** A scene to
     <div>
       <SectionTitle help={t('fragments.lift.help')}>{t('fragments.lift.title')}</SectionTitle>
       <Card className="flex flex-col gap-4">
-        <fieldset className="flex flex-col gap-1">
+        <fieldset data-tour="share-pick" className="flex flex-col gap-1">
           <legend className="mb-1 text-sm font-medium text-slate-700">{t('fragments.lift.pick')}</legend>
           {hunt.scenes.map((scene) => (
             <label key={scene.id} className="flex items-center gap-2 text-sm">
@@ -52,7 +52,7 @@ export function LiftSection({ hunt, initialScene }: { hunt: Hunt; /** A scene to
             </label>
           ))}
         </fieldset>
-        <form className="flex items-end gap-3" onSubmit={(e) => { e.preventDefault(); void lift() }}>
+        <form data-tour="share-lift" className="flex items-end gap-3" onSubmit={(e) => { e.preventDefault(); void lift() }}>
           <div className="max-w-md flex-1">
             <TextInput label={t('plans.titleLabel')} value={title} onChange={(e) => setTitle(e.target.value)} />
           </div>

@@ -1,3 +1,4 @@
+import { XMarkIcon } from '@heroicons/react/24/outline'
 import { useState } from 'react'
 import { Button, Select, TextInput } from '../../components/ui'
 import { useT } from '../../i18n/I18n'
@@ -112,7 +113,7 @@ export function AttributesField({ value, onChange }: Props) {
                 </div>
               </>
             )}
-            <Button variant="ghost" onClick={() => apply(rows.filter((_, i) => i !== index))} aria-label={t('common.delete')}>✕</Button>
+            <Button variant="ghost" onClick={() => apply(rows.filter((_, i) => i !== index))} aria-label={t('common.delete')}><XMarkIcon className="size-4" aria-hidden="true" /></Button>
           </div>
           {issues[index] && <p role="status" className="text-sm text-amber-800">{t(issues[index] as 'attribute.duplicate')}</p>}
         </div>

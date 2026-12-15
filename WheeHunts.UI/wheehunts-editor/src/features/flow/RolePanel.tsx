@@ -30,7 +30,7 @@ export function RolePanel({ role, otherIds, scenes, save, error, autoFocusName, 
           <h3 className="text-base font-semibold text-slate-900">{role.name || role.id}</h3>
           <HelpIcon topic={t('outline.group.roles')}>{t('plan.characters.help')}</HelpIcon>
         </div>
-        <SaveBar status={save.status} onSave={() => void save.saveNow()} />
+        <div data-tour="panel-role-save"><SaveBar status={save.status} onSave={() => void save.saveNow()} /></div>
       </div>
       <RoleFields role={role} onChange={onChange} scenes={scenes} otherIds={otherIds} autoFocusName={autoFocusName} />
       {error && <ErrorBanner error={error} />}

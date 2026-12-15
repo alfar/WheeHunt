@@ -1,3 +1,4 @@
+import { XMarkIcon } from '@heroicons/react/24/outline'
 import { useId, useState } from 'react'
 import type { ApiError } from '../../api/ApiError'
 import type { Interaction, RuleSet } from '../../api/types'
@@ -97,7 +98,7 @@ export function RulesEditor({ rules, onChange, refs, flags = [], error }: Props)
 
   return (
     <div className="flex flex-col gap-4">
-      <div role="group" aria-label={t('rules.mode')} className="flex gap-2">
+      <div role="group" aria-label={t('rules.mode')} data-tour="panel-rules-mode" className="flex gap-2">
         <Button variant={advanced ? 'secondary' : 'primary'} aria-pressed={!advanced} onClick={toSimple}>{t('rules.simple')}</Button>
         <Button variant={advanced ? 'primary' : 'secondary'} aria-pressed={advanced} onClick={toAdvanced}>{t('rules.advanced')}</Button>
       </div>
@@ -121,10 +122,10 @@ export function RulesEditor({ rules, onChange, refs, flags = [], error }: Props)
           {interactions.length === 0 && <p className="text-sm text-slate-500">{t('rules.empty')}</p>}
 
           {interactions.map((interaction, index) => (
-            <Card key={interaction.id} className="flex flex-col gap-4">
+            <Card key={interaction.id} data-tour={index === 0 ? 'panel-rules-rule' : undefined} className="flex flex-col gap-4">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-base font-semibold text-slate-900">{t('rules.rule', { n: index + 1 })}</h3>
-                <Button variant="ghost" aria-label={t('rules.delete')} onClick={() => setInteractions(interactions.filter((_, i) => i !== index))}>✕</Button>
+                <Button variant="ghost" aria-label={t('rules.delete')} onClick={() => setInteractions(interactions.filter((_, i) => i !== index))}><XMarkIcon className="size-4" aria-hidden="true" /></Button>
               </div>
 
               {isSimple(interaction)
@@ -142,7 +143,7 @@ export function RulesEditor({ rules, onChange, refs, flags = [], error }: Props)
             </Card>
           ))}
 
-          <div><Button onClick={() => setInteractions([...interactions, newInteraction()])}>+ {t('rules.add')}</Button></div>
+          <div><Button data-tour="panel-rules-add" onClick={() => setInteractions([...interactions, newInteraction()])}>+ {t('rules.add')}</Button></div>
           {error && errorIndex === null && <ErrorBanner error={error} />}
         </>
       )}
@@ -197,7 +198,7 @@ function SimpleRule({ interaction, refs, flags, onChange }: { interaction: Inter
                   {effectKinds.map((k) => <option key={k} value={k}>{t(effectLabels[k])}</option>)}
                 </Select>
               </div>
-              <Button variant="ghost" aria-label={t('rules.effect.remove')} onClick={() => set({ effects: interaction.effects.filter((_, i) => i !== index) })}>✕</Button>
+              <Button variant="ghost" aria-label={t('rules.effect.remove')} onClick={() => set({ effects: interaction.effects.filter((_, i) => i !== index) })}><XMarkIcon className="size-4" aria-hidden="true" /></Button>
             </div>
             <EffectFields effect={effect} refs={refs} flags={flags} onChange={(next) => setEffect(index, next)} />
           </div>

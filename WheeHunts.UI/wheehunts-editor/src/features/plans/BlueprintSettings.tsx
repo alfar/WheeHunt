@@ -30,7 +30,7 @@ function PublishSection({ blueprint, onChanged }: { blueprint: Blueprint; onChan
   }
 
   return (
-    <section aria-label={t('plan.publish.title')}>
+    <section data-tour="share-publish" aria-label={t('plan.publish.title')}>
       <SectionTitle help={t('plan.publish.help')}>{t('plan.publish.title')}</SectionTitle>
       <Card className="flex flex-col gap-3">
         <p className="text-sm text-slate-700">{isPublic ? t('plan.public') : t('plan.publish.private')}</p>
@@ -77,7 +77,7 @@ function DetailsSection({ blueprint, onChanged }: { blueprint: Blueprint; onChan
   }
 
   return (
-    <section aria-label={t('details.title')}>
+    <section data-tour="share-details" aria-label={t('details.title')}>
       <SectionTitle help={t('details.help')}>{t('details.title')}</SectionTitle>
       <Card className="flex flex-col gap-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

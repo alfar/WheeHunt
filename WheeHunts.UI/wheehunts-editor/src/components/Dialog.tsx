@@ -1,3 +1,4 @@
+import { XMarkIcon } from '@heroicons/react/24/outline'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { useT } from '../i18n/I18n'
 
@@ -52,7 +53,7 @@ export function Dialog({ open, onClose, title, children, size = 'md' }: Props) {
               aria-label={t('common.close')}
               className="-mr-2 -mt-1 rounded-md px-2 py-1 text-slate-500 hover:bg-slate-100 focus:outline-2 focus:outline-teal-600"
             >
-              ✕
+              <XMarkIcon className="size-5" aria-hidden="true" />
             </button>
           </div>
           {children}

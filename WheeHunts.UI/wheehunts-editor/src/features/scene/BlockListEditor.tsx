@@ -1,3 +1,4 @@
+import { ArrowDownIcon, ArrowUpIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import { useState, type ReactNode } from 'react'
 import type { ApiError } from '../../api/ApiError'
 import type { Block, Condition } from '../../api/types'
@@ -83,9 +84,9 @@ export function BlockListEditor<T extends BlockLike>({
                 {info?.interactive && <span className="ml-2 rounded bg-teal-50 px-1.5 py-0.5 text-xs font-medium text-teal-800">{t('block.puzzle')}</span>}
               </span>
               <div className="flex gap-1">
-                <Button variant="ghost" onClick={() => move(index, -1)} disabled={index === 0} aria-label={t('common.moveUp')}>↑</Button>
-                <Button variant="ghost" onClick={() => move(index, 1)} disabled={index === items.length - 1} aria-label={t('common.moveDown')}>↓</Button>
-                <Button variant="ghost" onClick={() => remove(index)} aria-label={t('common.delete')}>✕</Button>
+                <Button variant="ghost" onClick={() => move(index, -1)} disabled={index === 0} aria-label={t('common.moveUp')}><ArrowUpIcon className="size-4" aria-hidden="true" /></Button>
+                <Button variant="ghost" onClick={() => move(index, 1)} disabled={index === items.length - 1} aria-label={t('common.moveDown')}><ArrowDownIcon className="size-4" aria-hidden="true" /></Button>
+                <Button variant="ghost" onClick={() => remove(index)} aria-label={t('common.delete')}><XMarkIcon className="size-4" aria-hidden="true" /></Button>
               </div>
             </div>
 
@@ -181,7 +182,7 @@ export function VisibleWhenEditor({ condition, refs, flags, onChange }: {
           >
             {describeCondition(condition, refs, t)}
           </button>
-          <Button variant="ghost" aria-label={t('condition.remove')} onClick={() => onChange(null)}>✕</Button>
+          <Button variant="ghost" aria-label={t('condition.remove')} onClick={() => onChange(null)}><XMarkIcon className="size-4" aria-hidden="true" /></Button>
         </div>
       ) : (
         <>

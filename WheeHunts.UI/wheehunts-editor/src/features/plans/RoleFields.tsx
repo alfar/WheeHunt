@@ -28,7 +28,7 @@ export function RoleFields({ role, onChange, scenes, otherIds, autoFocusName }: 
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-start gap-3">
+      <div data-tour="panel-role-name" className="flex flex-wrap items-start gap-3">
         <div className="min-w-48 flex-1">
           <TextInput label={t('character.name')} value={role.name} maxLength={50} autoFocus={autoFocusName} onChange={(e) => onChange({ ...role, name: e.target.value })} />
         </div>
@@ -38,6 +38,7 @@ export function RoleFields({ role, onChange, scenes, otherIds, autoFocusName }: 
       </div>
 
       <Select
+        data-tour="panel-role-start"
         label={t('character.startScene')}
         value={role.startScene ?? ''}
         onChange={(e) => {
@@ -53,7 +54,9 @@ export function RoleFields({ role, onChange, scenes, otherIds, autoFocusName }: 
         {scenes.map((s) => <option key={s.id} value={s.id}>{s.title || t('common.untitled')}</option>)}
       </Select>
 
-      <AttributesField key={role.id} value={role.attributes} onChange={(attributes) => onChange(withAttributes(attributes))} />
+      <div data-tour="panel-role-attributes">
+        <AttributesField key={role.id} value={role.attributes} onChange={(attributes) => onChange(withAttributes(attributes))} />
+      </div>
     </div>
   )
 }

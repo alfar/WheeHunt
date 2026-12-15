@@ -31,7 +31,7 @@ export function ItemPanel({ item, otherIds, scenes, characters, save, error, aut
           <h3 className="text-base font-semibold text-slate-900">{item.name || item.id}</h3>
           <HelpIcon topic={t('outline.group.items')}>{t('plan.items.help')}</HelpIcon>
         </div>
-        <SaveBar status={save.status} onSave={() => void save.saveNow()} />
+        <div data-tour="panel-item-save"><SaveBar status={save.status} onSave={() => void save.saveNow()} /></div>
       </div>
       <ItemFields item={item} onChange={onChange} scenes={scenes} characters={characters} otherIds={otherIds} autoFocusName={autoFocusName} />
       {error && <ErrorBanner error={error} />}

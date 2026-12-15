@@ -1,3 +1,4 @@
+import { XMarkIcon } from '@heroicons/react/24/outline'
 import { useState } from 'react'
 import type { ItemPlacement } from '../../api/types'
 import { Button, Select, TextInput } from '../../components/ui'
@@ -73,7 +74,7 @@ export function StartingPlaces({ places, onChange, scenes, characters }: Props) 
           <div className="w-24">
             <CountInput label={t('item.start.count')} value={place.count} onChange={(count) => replace(index, { ...place, count })} />
           </div>
-          <Button variant="ghost" onClick={() => onChange(places.filter((_, i) => i !== index))} aria-label={t('common.delete')}>✕</Button>
+          <Button variant="ghost" onClick={() => onChange(places.filter((_, i) => i !== index))} aria-label={t('common.delete')}><XMarkIcon className="size-4" aria-hidden="true" /></Button>
         </div>
       ))}
       <div>
