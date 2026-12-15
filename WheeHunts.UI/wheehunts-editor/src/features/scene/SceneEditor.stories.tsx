@@ -51,7 +51,7 @@ const args = { draft, onChange: () => {} }
 
 export const Filled: Story = { args, render: () => <Stateful initial={draft} /> }
 
-/** Blocks that show only when something holds: one is open with its condition, the others are closed until asked. */
+/** Blocks that show only when something holds: one has a condition, shown as a sentence that opens the builder when clicked. */
 export const ShowOnlyWhen: Story = {
   args,
   render: () => (
@@ -74,6 +74,8 @@ export const ShowOnlyWhen: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    // The condition shows as a sentence until it is clicked.
+    await userEvent.click(canvas.getByRole('button', { name: /^(ret betingelsen|change the condition)$/i }))
     const where = canvas.getByLabelText(/^(hvor|where)$/i)
     await expect(where).toHaveValue('here')
     await userEvent.selectOptions(where, 'scene')
@@ -110,6 +112,8 @@ export const ShowOnlyForARole: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    // The conditions are sentences; clicking the thief's opens its builder.
+    await userEvent.click(canvas.getAllByRole('button', { name: /^(ret betingelsen|change the condition)$/i })[1])
     // Ticking "must be the role being played" adds `current` to the thief condition and nothing else.
     await userEvent.click(canvas.getByRole('checkbox', { name: /skal være den rolle, der spilles|must be the role being played/i }))
     await expect(JSON.parse(canvas.getByTestId('saved').textContent!)[1].visibleWhen).toEqual({
@@ -276,7 +280,7 @@ export const PickingABlockInColumnsAlsoShowsTheColumns: Story = {
     // One panel per level: the columns first (a button to pick it), then the text.
     await userEvent.click(canvas.getByRole('button', { name: /^(to kolonner|two columns)$/i }))
     await expect(canvas.queryByDisplayValue('On the left.')).toBeNull()
-    await expect(canvas.getByLabelText(/^(tilføj en blok til: venstre kolonne|add a block to: left column)$/i)).toBeInTheDocument()
+    await expect(canvas.getByRole('region', { name: /^(venstre kolonne|left column)$/i })).toBeInTheDocument()
   },
 }
 
@@ -288,7 +292,10 @@ export const AddingABlockToAColumn: Story = {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByText('On the left.'))
     await userEvent.click(canvas.getByRole('button', { name: /^(to kolonner|two columns)$/i }))
-    await userEvent.selectOptions(canvas.getByLabelText(/^(tilføj en blok til: venstre kolonne|add a block to: left column)$/i), 'divider')
+    // Each area lists its blocks and ends with an add button, which opens the palette of types.
+    const left = within(canvas.getByRole('region', { name: /^(venstre kolonne|left column)$/i }))
+    await userEvent.click(left.getByRole('button', { name: /^\+ (tilføj en blok|add a block)$/i }))
+    await userEvent.click(await within(await canvas.findByRole('dialog')).findByRole('button', { name: /^(skillelinje|divider line)$/i }))
     const saved = JSON.parse(canvas.getByTestId('saved').textContent!)
     await expect(saved[1].children.left.map((b: { type: string }) => b.type)).toEqual(['text', 'divider'])
   },

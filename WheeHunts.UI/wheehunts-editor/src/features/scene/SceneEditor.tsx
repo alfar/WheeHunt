@@ -3,7 +3,7 @@ import type { ApiError } from '../../api/ApiError'
 import type { Block, Scene, SceneInput, SceneMedium, SetupBlock, SetupSection } from '../../api/types'
 import { Button, Card, ErrorBanner, SectionTitle, Select, TextArea, TextInput } from '../../components/ui'
 import { useT } from '../../i18n/I18n'
-import { blockTypes, newBlock, setupBlockTypes } from '../blocks/blockTypes'
+import { handoutOnlyTypes, newBlock, playerBlockTypes, setupBlockTypes } from '../blocks/blockTypes'
 import type { PlanRefs } from '../rules/refs'
 import { BlockListEditor } from './BlockListEditor'
 import { SceneBlocksView } from './SceneBlocksView'
@@ -27,10 +27,10 @@ const sections: SetupSection[] = ['setup', 'runbook', 'reset', 'handout']
 
 const newSetupBlock = (type: string): SetupBlock => {
   const { id, config } = newBlock(type)
-  return { id, section: 'setup', type, config }
+  return { id, section: handoutOnlyTypes.includes(type) ? 'handout' : 'setup', type, config }
 }
 
-const playerTypes = blockTypes.map((b) => b.type)
+const playerTypes = playerBlockTypes
 
 interface Props {
   draft: SceneDraft

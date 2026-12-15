@@ -30,13 +30,15 @@ export function issueMessage(issue: ValidationIssue, t: Translate, sceneTitle: (
     case 'hunt.field.missing':
       return t('check.hunt.field.missing', { scene: sceneTitle(issue.parameters?.scene ?? ''), field: issue.parameters?.field ?? '' })
     case 'hunt.start.no-role-picker': return t('check.hunt.start.no-role-picker')
+    case 'qrpieces.part.unobtainable': return t('check.qrpieces.part.unobtainable', { scene: sceneTitle(subject), parts: issue.parameters?.parts ?? '' })
+    case 'qrpieces.pieces.differ': return t('check.qrpieces.pieces.differ', { scene: sceneTitle(subject) })
     default: return t('check.unknown', { code: issue.code })
   }
 }
 
 /** Whether the page can show what an issue is about. */
 export const canShow = (issue: ValidationIssue) =>
-  ['scene.unreachable', 'connection.lock.unsatisfiable', 'hunt.field.missing', 'hunt.start.no-role-picker'].includes(issue.code)
+  ['scene.unreachable', 'connection.lock.unsatisfiable', 'hunt.field.missing', 'hunt.start.no-role-picker', 'qrpieces.part.unobtainable', 'qrpieces.pieces.differ'].includes(issue.code)
 
 export function ValidationList({ issues, sceneTitle, emptyText, onShow }: Props) {
   const t = useT()

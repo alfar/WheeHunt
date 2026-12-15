@@ -138,6 +138,9 @@ internal sealed class FragmentNodes
 {
     public List<JsonNode?> Blocks { get; init; } = [];
 
+    /// <summary>The setup blocks of each scene, in the same order as <see cref="Blocks"/>.</summary>
+    public List<JsonNode?> Setup { get; init; } = [];
+
     public List<JsonNode?> Unlocks { get; init; } = [];
 
     public JsonNode? Characters { get; init; }
@@ -149,6 +152,7 @@ internal sealed class FragmentNodes
     public static FragmentNodes Parse(FragmentContent content) => new()
     {
         Blocks = content.Scenes.Select(s => JsonNode.Parse(s.BlocksJson)).ToList(),
+        Setup = content.Scenes.Select(s => JsonNode.Parse(s.SetupBlocksJson)).ToList(),
         Unlocks = content.Connections.Select(c => c.UnlockWhenJson is null ? null : JsonNode.Parse(c.UnlockWhenJson)).ToList(),
         Characters = JsonNode.Parse(content.CharactersJson),
         Items = JsonNode.Parse(content.ItemsJson),
@@ -162,6 +166,11 @@ internal sealed class FragmentNodes
         foreach (var blocks in Blocks)
         {
             FragmentRefs.Blocks(blocks, map);
+        }
+
+        foreach (var setup in Setup)
+        {
+            FragmentRefs.SetupBlocks(setup, map);
         }
 
         foreach (var unlock in Unlocks)

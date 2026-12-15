@@ -409,7 +409,7 @@ public abstract class Plan
 
             var scene = new Scene(sceneMap[source.SourceId], source.Title, source.Description, source.Medium, source.Place);
             scene.SetBlocks(blocksJson);
-            scene.SetSetupBlocks(source.SetupBlocksJson);
+            scene.SetSetupBlocks(incoming.Setup[i]!.ToJsonString());
             newScenes.Add(scene);
         }
 
@@ -488,7 +488,7 @@ public abstract class Plan
 
         // Setup blocks are not puzzles: their ids only have to be unique within the scene.
         var setup = (JsonNode.Parse(target.SetupBlocksJson) as JsonArray) ?? [];
-        var setupIncoming = (JsonNode.Parse(fragment.Scenes[0].SetupBlocksJson) as JsonArray) ?? [];
+        var setupIncoming = (incoming.Setup[0] as JsonArray) ?? [];
         var setupTaken = setup.OfType<JsonObject>().Select(o => FragmentRefs.Text(o["id"]) ?? "").ToHashSet(StringComparer.Ordinal);
         var setupIds = UniqueIds(setupIncoming.OfType<JsonObject>().Select(o => FragmentRefs.Text(o["id"]) ?? ""), setupTaken, []);
         foreach (var node in setupIncoming.OfType<JsonObject>().ToList())
@@ -544,6 +544,7 @@ public abstract class Plan
         string Map(RefKind kind, string id) => kind switch
         {
             RefKind.Scene => Guid.TryParseExact(id, "D", out var scene) && sceneMap.TryGetValue(scene, out var moved) ? moved.ToString() : id,
+            RefKind.PiecesScene => Guid.TryParseExact(id, "D", out var cut) && sceneMap.TryGetValue(cut, out var cutMoved) ? cutMoved.ToString() : string.Empty,
             RefKind.Puzzle => puzzles[id],
             RefKind.Item => items[id],
             RefKind.Character => characters[id],

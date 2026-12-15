@@ -208,7 +208,7 @@ function VisibilityIcon({ isPublic }: { isPublic: boolean }) {
 
 function PlayTabs({ tab, onTab }: { tab: PlayTab; onTab: (tab: PlayTab) => void }) {
   const t = useT()
-  const tabs: PlayTab[] = ['games', 'cards']
+  const tabs: PlayTab[] = ['games', 'print']
   return (
     <div role="tablist" className="flex gap-6 border-b border-slate-200">
       {tabs.map((name) => (
@@ -251,7 +251,7 @@ function PlanSettings({ plan, details }: { plan: Plan; details: Autosave<PlanInp
 
 /** What an issue points at on the map: the scene itself, or the connection a lock is on (found by its scenes). */
 function selectionFor(issue: ValidationIssue): Selection | null {
-  if (issue.code === 'scene.unreachable' && issue.subject) return { kind: 'scene', id: issue.subject }
+  if ((issue.code === 'scene.unreachable' || issue.code.startsWith('qrpieces.')) && issue.subject) return { kind: 'scene', id: issue.subject }
   if (issue.code === 'connection.lock.unsatisfiable' && issue.subject) return { kind: 'connection', id: issue.subject }
   return null
 }

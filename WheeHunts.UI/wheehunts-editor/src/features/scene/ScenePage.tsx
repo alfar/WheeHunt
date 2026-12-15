@@ -11,8 +11,9 @@ import { PlanKindProvider } from '../plans/PlanKindContext'
 import { planPath, usePlan } from '../plans/usePlan'
 import { flagNames } from '../rules/conditions'
 import { planRefs } from '../rules/refs'
-import { MergeBlueprint } from './MergeBlueprint'
-import { SceneEditor, toDraft, type SceneDraft } from './SceneEditor'
+import { MergeDialog, MergeNotice } from './MergeBlueprint'
+import { toDraft, type SceneDraft } from './SceneEditor'
+import { SceneWorkspace } from './SceneWorkspace'
 
 /** Both block lists report errors as `$[n]`, so say which list a failed save was about. */
 async function tagged(source: NonNullable<ApiError['source']>, save: () => Promise<unknown>) {
@@ -51,7 +52,6 @@ export function ScenePage({ kind, planId, sceneId, blockId }: PageProps) {
 
   return (
     <PlanKindProvider kind={kind}>
-      <Link to={planPath(plan)} className="text-sm text-teal-700 hover:underline">← {plan.title}</Link>
       <SceneForm
         key={`${scene.id}:${merged?.count ?? 0}`}
         scene={scene}
@@ -75,6 +75,7 @@ function SceneForm({ scene, plan, focusBlockId, merged, onMerged }: {
   const api = useApi()
   const t = useT()
   const remove = useAction()
+  const [merging, setMerging] = useState(false)
 
   // What the server has, so a save only sends the part that changed.
   const saved = useRef<SceneDraft>(toDraft(scene))
@@ -100,27 +101,46 @@ function SceneForm({ scene, plan, focusBlockId, merged, onMerged }: {
   const flags = flagNames(plan.rules, plan.connections.map((c) => c.unlockWhen))
 
   return (
-    <div className="mt-2 flex flex-col gap-4">
-      <div className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-4 border-b border-slate-200 bg-slate-50/95 px-4 py-3 backdrop-blur">
-        <h1 className="truncate text-2xl font-bold text-slate-900">{value.title || t('common.untitled')}</h1>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 py-2">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link to={planPath(plan)} className="shrink-0 text-sm text-teal-700 hover:underline">← {plan.title}</Link>
+          <h1 className="truncate text-lg font-bold text-slate-900">{value.title || t('common.untitled')}</h1>
+        </div>
         <SaveBar status={status} onSave={() => void saveNow()} />
       </div>
 
-      <SceneEditor draft={value} onChange={update} error={error} refs={refs} flags={flags} focusBlockId={focusBlockId} />
+      <MergeDialog plan={plan} sceneId={scene.id} open={merging} onClose={() => setMerging(false)} beforeMerge={saveNow} onMerged={onMerged} />
 
-      <MergeBlueprint plan={plan} sceneId={scene.id} beforeMerge={saveNow} leftOut={merged} onMerged={onMerged} />
-
-      <div className="border-t border-slate-200 pt-4">
-        {remove.error && <ErrorBanner error={remove.error} />}
-        <ConfirmButton
-          disabled={remove.busy}
-          onConfirm={() => void remove.run(async () => {
-            await api.removeScene(plan, scene.id)
-            navigate(planPath(plan))
-          })}
-        >
-          {t('scene.delete')}
-        </ConfirmButton>
+      <div className="min-h-0 flex-1">
+        <SceneWorkspace
+          plan={plan}
+          sceneId={scene.id}
+          draft={value}
+          onChange={update}
+          error={error}
+          refs={refs}
+          flags={flags}
+          focusBlockId={focusBlockId}
+          onMerge={() => setMerging(true)}
+          detailsFooter={(
+            <>
+              {merged && <MergeNotice leftOut={merged} />}
+              <div className="border-t border-slate-200 pt-4">
+                {remove.error && <ErrorBanner error={remove.error} />}
+                <ConfirmButton
+                  disabled={remove.busy}
+                  onConfirm={() => void remove.run(async () => {
+                    await api.removeScene(plan, scene.id)
+                    navigate(planPath(plan))
+                  })}
+                >
+                  {t('scene.delete')}
+                </ConfirmButton>
+              </div>
+            </>
+          )}
+        />
       </div>
     </div>
   )

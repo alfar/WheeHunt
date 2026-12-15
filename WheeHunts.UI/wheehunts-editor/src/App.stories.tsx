@@ -52,6 +52,24 @@ export const SceneAutosaves: Story = {
   render: () => <WithBlueprint>{(plan) => <ScenePage kind="blueprint" planId={plan.id} sceneId={plan.scenes[0].id} />}</WithBlueprint>,
 }
 
+/** The scene editor: a tree of what the scene holds, the phone preview in the middle, the picked thing's settings on the right. */
+export const SceneTreePreviewAndPanel: Story = {
+  parameters: { mockApi: { delay: 0 } },
+  render: () => <WithBlueprint>{(plan) => <ScenePage kind="blueprint" planId={plan.id} sceneId={plan.scenes[0].id} />}</WithBlueprint>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const tree = within(await canvas.findByRole('navigation', { name: /sceneens indhold|contents of the scene/i }))
+    // The details are what the panel shows to begin with.
+    await expect(await canvas.findByLabelText(/^(titel|title)$/i)).toBeInTheDocument()
+    // A block added from the palette is picked, and its panel offers a condition.
+    await userEvent.click(tree.getByRole('button', { name: /^(\+ tilføj en blok|\+ add a block)$/i }))
+    const palette = within(await within(canvasElement.ownerDocument.body).findByRole('dialog'))
+    await userEvent.click((await palette.findAllByRole('button', { name: /^(?!✕|luk|close)/i }))[0])
+    await expect(await canvas.findByText(/^(vises altid|always shown)$/i)).toBeInTheDocument()
+    await userEvent.click(canvas.getByRole('button', { name: /^(\+ tilføj en betingelse|\+ add a condition)$/i }))
+  },
+}
+
 /** The mock server rejects every block save, to see how an error appears next to the block. */
 export const SceneSaveFails: Story = {
   parameters: { mockApi: { failBlocks: true } },
@@ -193,15 +211,12 @@ export const MergeBlueprintIntoScene: Story = {
   render: () => <WithBlueprint>{(plan) => <ScenePage kind="blueprint" planId={plan.id} sceneId={plan.scenes[0].id} />}</WithBlueprint>,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const merge = within(await canvas.findByRole('region', { name: /flet en plan ind i scenen|merge a blueprint into this scene/i }))
-    // The select is there before its options have loaded, so wait for the option itself.
-    const blueprint = await merge.findByLabelText(/^(plan|blueprint)$/i)
-    await within(blueprint).findByRole('option', { name: 'Padlocked box' })
-    await userEvent.selectOptions(blueprint, 'Padlocked box')
-    const sceneOfBlueprint = await merge.findByLabelText(/^(scene i planen|scene of the blueprint)$/i)
-    await within(sceneOfBlueprint).findByRole('option', { name: 'Padlocked box' })
-    await userEvent.selectOptions(sceneOfBlueprint, 'Padlocked box')
-    await userEvent.click(merge.getByRole('button', { name: /^(flet ind|merge in)$/i }))
+    // The button is in the tree; it opens the catalogue of blueprints, then the scenes of the one chosen.
+    await userEvent.click(await canvas.findByRole('button', { name: /^(\+ flet en plan ind|\+ merge a blueprint in)$/i }))
+    const dialog = within(await canvas.findByRole('dialog'))
+    const row = (await dialog.findByText('Padlocked box')).closest('li')!
+    await userEvent.click(within(row).getByRole('button', { name: /^(vælg|choose)$/i }))
+    await userEvent.click((await dialog.findAllByRole('button', { name: /^(flet ind|merge in)$/i }))[0])
     await expect(await canvas.findByText(/flettet ind|merged\. the new content/i)).toBeInTheDocument()
   },
 }

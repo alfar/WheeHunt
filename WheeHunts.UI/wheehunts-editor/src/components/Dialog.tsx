@@ -40,7 +40,7 @@ export function Dialog({ open, onClose, title, children, size = 'md' }: Props) {
       onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onClose() } }}
       // The box has no padding of its own, so a click on the dialog itself is a click on the dim area around the content.
       onClick={(e) => { if (e.target === ref.current) onClose() }}
-      className={`${widths[size]} rounded-lg bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-900/50`}
+      className={`m-auto ${widths[size]} rounded-lg bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-900/50`}
     >
       {open && (
         <div className="flex max-h-[85vh] flex-col gap-4 overflow-y-auto p-6">

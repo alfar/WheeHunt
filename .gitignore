@@ -492,3 +492,6 @@ appsettings.*.local.json
 .env
 webdeploy_to_monster.bat
 /publish_site/
+access.sql
+media.sql
+wheehunts.sql

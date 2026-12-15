@@ -63,10 +63,10 @@ export function ScenePanel({ basePath, scene, isStart, busy, error, onSave, onMa
       </form>
 
       <form
-        className="flex items-end gap-2 border-t border-slate-200 pt-4"
+        className="flex flex-col items-start gap-2 border-t border-slate-200 pt-4"
         onSubmit={(e) => { e.preventDefault(); if (next.trim() !== '') { onAddAfter(next.trim()); setNext('') } }}
       >
-        <div className="flex-1">
+        <div className="w-full">
           <TextInput label={t('flow.addAfter')} hint={t('flow.addAfter.help')} value={next} onChange={(e) => setNext(e.target.value)} />
         </div>
         <Button type="submit" disabled={busy || next.trim() === ''}>{t('plan.addScene')}</Button>

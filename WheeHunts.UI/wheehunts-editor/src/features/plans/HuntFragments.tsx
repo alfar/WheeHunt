@@ -91,16 +91,8 @@ function leftOutMessage(t: ReturnType<typeof useT>, l: LeftOut) {
 /** The author's blueprints, each with an Add button. After adding, says where the new scenes should be connected. */
 export function AddBlueprintSection({ hunt, onChanged }: Props) {
   const api = useApi()
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const action = useAction()
-  // Blueprints in the editor's language first; the author can look in all of them.
-  const [language, setLanguage] = useState<string>(locale)
-  const mine = useLoad(() => api.listBlueprints({ scope: 'mine' }), 'blueprints')
-  const others = useLoad(
-    async () => (await api.listBlueprints({ scope: 'public', language: language || undefined })).filter((b) => b.mine === false),
-    `public-${language}`,
-  )
-  const blueprints = mine
   const [added, setAdded] = useState<{ blueprint: BlueprintSummary; result: AddedBlueprint } | null>(null)
 
   const add = async (blueprint: BlueprintSummary) => {
@@ -112,23 +104,7 @@ export function AddBlueprintSection({ hunt, onChanged }: Props) {
     <div>
       <SectionTitle help={t('fragments.add.help')}>{t('fragments.add.title')}</SectionTitle>
       <Card className="flex flex-col gap-3">
-        {blueprints.state === 'loading' && <Loading />}
-        {blueprints.state === 'error' && <ErrorBanner error={blueprints.error} onRetry={blueprints.reload} />}
-        {blueprints.state === 'ready' && (
-          blueprints.data.length === 0
-            ? <p className="text-sm text-slate-600">{t('fragments.add.none')}</p>
-            : <BlueprintGroup title={t('fragments.add.mine')} items={blueprints.data} busy={action.busy} onAdd={add} />
-        )}
-        {others.state === 'error' && <ErrorBanner error={others.error} onRetry={others.reload} />}
-        <BlueprintGroup
-          title={t('fragments.add.others')}
-          help={t('fragments.add.othersHelp')}
-          items={others.state === 'ready' ? others.data : []}
-          busy={action.busy}
-          onAdd={add}
-        >
-          <LanguageFilter value={language} onChange={setLanguage} />
-        </BlueprintGroup>
+        <BlueprintCatalogue actionLabel={t('fragments.add.button')} busy={action.busy} onPick={add} />
         {action.error && <ErrorBanner error={action.error} />}
         {added && <ConnectHints hunt={hunt} added={added.result} title={added.blueprint.title} />}
       </Card>
@@ -136,12 +112,59 @@ export function AddBlueprintSection({ hunt, onChanged }: Props) {
   )
 }
 
+/**
+ * The catalogue of blueprints to take from: the author's own, then the ones other authors published (in the editor's
+ * language first, or all). Each has a button that hands it to `onPick`. Used to add a blueprint to a hunt and to merge
+ * one into a scene. `exclude` leaves out a blueprint, such as the one being edited.
+ */
+export function BlueprintCatalogue({ actionLabel, busy, onPick, exclude }: {
+  actionLabel: string
+  busy: boolean
+  onPick: (blueprint: BlueprintSummary) => void
+  exclude?: string
+}) {
+  const api = useApi()
+  const { t, locale } = useI18n()
+  const [language, setLanguage] = useState<string>(locale)
+  const mine = useLoad(() => api.listBlueprints({ scope: 'mine' }), 'blueprints')
+  const others = useLoad(
+    async () => (await api.listBlueprints({ scope: 'public', language: language || undefined })).filter((b) => b.mine === false),
+    `public-${language}`,
+  )
+  const mineList = mine.state === 'ready' ? mine.data.filter((b) => b.id !== exclude) : []
+  const othersList = others.state === 'ready' ? others.data.filter((b) => b.id !== exclude) : []
+
+  return (
+    <>
+      {mine.state === 'loading' && <Loading />}
+      {mine.state === 'error' && <ErrorBanner error={mine.error} onRetry={mine.reload} />}
+      {mine.state === 'ready' && (
+        mineList.length === 0
+          ? <p className="text-sm text-slate-600">{t('fragments.add.none')}</p>
+          : <BlueprintGroup title={t('fragments.add.mine')} items={mineList} busy={busy} actionLabel={actionLabel} onAdd={onPick} />
+      )}
+      {others.state === 'error' && <ErrorBanner error={others.error} onRetry={others.reload} />}
+      <BlueprintGroup
+        title={t('fragments.add.others')}
+        help={t('fragments.add.othersHelp')}
+        items={othersList}
+        busy={busy}
+        actionLabel={actionLabel}
+        onAdd={onPick}
+      >
+        <LanguageFilter value={language} onChange={setLanguage} />
+      </BlueprintGroup>
+    </>
+  )
+}
+
 /** A list of blueprints with an Add button each; one that says what it suits and needs shows that too. Nothing is shown for an empty group. */
-function BlueprintGroup({ title, help, items, busy, onAdd, children }: {
+function BlueprintGroup({ title, help, items, busy, onAdd, actionLabel, children }: {
   title: string
   help?: string
   items: BlueprintSummary[]
   busy: boolean
+  actionLabel: string
   onAdd: (blueprint: BlueprintSummary) => void
   /** Shown under the title, for example the language filter. */
   children?: ReactNode
@@ -168,7 +191,7 @@ function BlueprintGroup({ title, help, items, busy, onAdd, children }: {
                 {b.description && <span className="block text-slate-600">{b.description}</span>}
                 {facts && <span className="block text-slate-500">{facts}</span>}
               </span>
-              <Button disabled={busy} onClick={() => onAdd(b)}>{t('fragments.add.button')}</Button>
+              <Button disabled={busy} onClick={() => onAdd(b)}>{actionLabel}</Button>
             </li>
           )
         })}

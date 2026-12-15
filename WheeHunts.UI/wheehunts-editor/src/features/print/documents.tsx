@@ -3,7 +3,6 @@ import { useApi } from '../../api/ApiContext'
 import type { MediaReference, MediaSource, Scene, SetupBlock, SetupSection } from '../../api/types'
 import { useT } from '../../i18n/I18n'
 import { startLink } from '../../playerUrl'
-import { Link } from '../../router'
 import { cardLink, cardOf, companionsOf, formatCode, gameOrder, kidsSee, MORSE, solutionOf, wireManual } from './derive'
 import { Paper, type PrintData } from './Paper'
 import { cutIntoPieces, PIECE_COUNTS, QrPiece, qrModules, QrSvg, shuffled, type PieceCount } from './qr'
@@ -81,7 +80,6 @@ export function CardsDocument({ data }: { data: PrintData }) {
   return (
     <Paper
       huntId={data.hunt.id}
-      backTo={`/hunts/${data.hunt.id}/print`}
       toolbar={<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hideNames} onChange={(e) => setHideNames(e.target.checked)} />{t('print.cards.hideNames')}</label>}
     >
       {cards.length === 0 && <p>{t('print.noCards')}</p>}
@@ -105,7 +103,7 @@ export function StartDocument({ data }: { data: PrintData }) {
   const t = useT()
   const link = startLink(data.playerUrl, data.hunt.startToken)
   return (
-    <Paper huntId={data.hunt.id} backTo={`/hunts/${data.hunt.id}/print`}>
+    <Paper huntId={data.hunt.id}>
       {!link && <Warning>{t('print.playerUrlInvalid')}</Warning>}
       {link && (
         <section className="flex h-[148mm] w-[105mm] break-inside-avoid flex-col items-center justify-center gap-4 border border-dashed border-slate-500 p-[8mm] text-center">
@@ -118,84 +116,89 @@ export function StartDocument({ data }: { data: PrintData }) {
   )
 }
 
-// ---- Fragmented QR ----
+// ---- The QR code of a scene, cut into pieces ----
 
 /** The width of the whole assembled code on paper. Big enough to scan, small enough for a sheet of pieces. */
 const ASSEMBLED_MM = 90
 
-export function FragmentsDocument({ data, sceneId }: { data: PrintData; sceneId?: string }) {
+interface PiecesConfig { scene: string; pieces: PieceCount; parts: number[] }
+
+/** What a `qr-pieces` handout block says, or null when it is not finished (no scene, or no pieces to hand out). */
+function piecesOf(block: SetupBlock): PiecesConfig | null {
+  const c = block.config
+  const pieces = (PIECE_COUNTS as readonly number[]).includes(c.pieces as number) ? (c.pieces as PieceCount) : null
+  if (block.type !== 'qr-pieces' || typeof c.scene !== 'string' || c.scene === '' || !pieces || !Array.isArray(c.parts)) return null
+  return { scene: c.scene, pieces, parts: (c.parts as number[]).filter((p) => p >= 1 && p <= pieces) }
+}
+
+/** The pieces one handout block hands out, drawn apart with dashed cut lines and shuffled; the number sits outside the cut line. */
+function PiecesHandout({ data, block }: { data: PrintData; block: SetupBlock }) {
   const t = useT()
-  const [count, setCount] = useState<PieceCount>(4)
-  const scene = data.hunt.scenes.find((s) => s.id === sceneId)
+  const config = piecesOf(block)
+  const scene = data.hunt.scenes.find((s) => s.id === config?.scene)
   const card = scene ? cardOf(data.hunt, scene.id) : undefined
   const link = card ? cardLink(data.playerUrl, card.token) : null
-  const back = `/hunts/${data.hunt.id}/print`
-
   // The code is cut at its own module borders, so the count of modules has to come from the code itself.
   const modules = useMemo(() => (link ? qrModules(link, 'M') : 0), [link])
-  const pieces = useMemo(() => (modules ? cutIntoPieces(modules, count) : []), [modules, count])
-  const onSheet = useMemo(() => shuffled(pieces, card?.token ?? ''), [pieces, card?.token])
+  const handed = useMemo(
+    () => shuffled(config && modules ? cutIntoPieces(modules, config.pieces).filter((p) => config.parts.includes(p.number)) : [], `${card?.token ?? ''}${block.id}`),
+    [config, modules, card?.token, block.id],
+  )
 
-  if (!scene || !card) {
-    return (
-      <Paper huntId={data.hunt.id} backTo={back}>
-        <h1 className="text-xl font-bold">{t('print.doc.fragments')}</h1>
-        <p className="mt-3">{t('print.fragments.pick')}</p>
-        <ul className="mt-2 flex flex-wrap gap-2">
-          {data.hunt.scenes.map((s) => (
-            <li key={s.id}><Link to={`/hunts/${data.hunt.id}/print/fragments/${s.id}`} className="inline-block rounded-md px-2 py-1 text-sm text-teal-800 ring-1 ring-teal-300 hover:bg-teal-50">{sceneTitle(s, t('print.sceneUntitled'))}</Link></li>
-          ))}
-        </ul>
-      </Paper>
-    )
-  }
-
-  const mmPerModule = ASSEMBLED_MM / (modules || 1)
+  if (!config || !scene || !card) return null
+  if (!link) return <Warning>{t('print.playerUrlInvalid')}</Warning>
   return (
-    <Paper
-      huntId={data.hunt.id}
-      backTo={back}
-      toolbar={
-        <label className="flex items-center gap-2 text-sm">
-          {t('print.fragments.pieces')}
-          <select className="rounded-md border border-slate-300 px-2 py-1" value={count} onChange={(e) => setCount(Number(e.target.value) as PieceCount)}>
-            {PIECE_COUNTS.map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
-        </label>
-      }
-    >
-      {!link && <Warning>{t('print.playerUrlInvalid')}</Warning>}
-      {link && (
-        <>
-          <section>
-            <p className="mb-4 text-sm text-slate-500">{t('print.forKids')}: {sceneTitle(scene, t('print.sceneUntitled'))}. {t('print.cut')}</p>
-            <div className="flex flex-wrap gap-x-[10mm] gap-y-[8mm]">
-              {onSheet.map((piece) => (
-                <figure key={piece.number} className="flex flex-col items-start gap-1">
-                  <div className="border border-dashed border-slate-600">
-                    <QrPiece value={link} level="M" modules={modules} piece={piece} mmPerModule={mmPerModule} />
-                  </div>
-                  <figcaption className="text-xs text-slate-500">{t('print.fragments.piece', { n: piece.number })}</figcaption>
-                </figure>
-              ))}
-            </div>
-          </section>
+    <div className="flex flex-wrap gap-x-[10mm] gap-y-[8mm]">
+      {handed.map((piece) => (
+        <figure key={piece.number} className="flex break-inside-avoid flex-col items-start gap-1">
+          <div className="border border-dashed border-slate-600">
+            <QrPiece value={link} level="M" modules={modules} piece={piece} mmPerModule={ASSEMBLED_MM / modules} />
+          </div>
+          <figcaption className="text-xs text-slate-500">{t('print.fragments.piece', { n: piece.number })}</figcaption>
+        </figure>
+      ))}
+    </div>
+  )
+}
 
-          <section className="break-before-page">
-            <h2 className="text-lg font-semibold">{t('print.forYou')}: {t('print.fragments.assembled')}</h2>
-            <p className="mt-1 text-sm text-slate-600">{sceneTitle(scene, t('print.sceneUntitled'))}</p>
-            <div className="mt-4 inline-block border border-slate-300"><QrSvg value={link} level="M" mm={ASSEMBLED_MM} /></div>
-            <p className="mt-3 text-sm">{t('print.fragments.fallback')}: <span className="font-mono text-lg font-bold tracking-widest">{formatCode(card.code)}</span></p>
-            <h3 className="mt-5 font-semibold">{t('print.fragments.map')}</h3>
-            <ul className="mt-1 text-sm">
-              {pieces.map((p) => <li key={p.number}>{t('print.fragments.mapRow', { n: p.number, row: p.row, column: p.column })}</li>)}
-            </ul>
-            <p className="mt-4 max-w-prose text-sm">{t('print.fragments.hide')}</p>
-            <p className="mt-2 max-w-prose text-sm">{t('print.fragments.lost')}</p>
-          </section>
-        </>
-      )}
-    </Paper>
+/** For the parent: the assembled code of a scene, its typed code, and where each piece is handed out. */
+function PiecesForYou({ data, sceneId, pieces }: { data: PrintData; sceneId: string; pieces: PieceCount }) {
+  const t = useT()
+  const untitled = t('print.sceneUntitled')
+  const scene = data.hunt.scenes.find((s) => s.id === sceneId)
+  const card = scene ? cardOf(data.hunt, sceneId) : undefined
+  const link = card ? cardLink(data.playerUrl, card.token) : null
+  const modules = useMemo(() => (link ? qrModules(link, 'M') : 0), [link])
+  if (!scene || !card || !link) return null
+
+  // Where each piece is handed out: the scenes whose handouts include it.
+  const places = data.hunt.scenes.flatMap((s) => s.setupBlocks.flatMap((b) => {
+    const c = piecesOf(b)
+    return c && c.scene === sceneId ? [{ scene: s, parts: c.parts }] : []
+  }))
+
+  return (
+    <section className="mt-6 break-before-page">
+      <h2 className="text-lg font-semibold">{t('print.forYou')}: {t('print.fragments.assembled')}</h2>
+      <p className="mt-1 text-sm text-slate-600">{sceneTitle(scene, untitled)}</p>
+      <div className="mt-4 inline-block border border-slate-300"><QrSvg value={link} level="M" mm={ASSEMBLED_MM} /></div>
+      <p className="mt-3 text-sm">{t('print.fragments.fallback')}: <span className="font-mono text-lg font-bold tracking-widest">{formatCode(card.code)}</span></p>
+      <h3 className="mt-5 font-semibold">{t('print.fragments.map')}</h3>
+      <ul className="mt-1 text-sm">
+        {cutIntoPieces(modules, pieces).map((p) => {
+          const where = places.filter((x) => x.parts.includes(p.number)).map((x) => sceneTitle(x.scene, untitled))
+          return (
+            <li key={p.number}>
+              {t('print.fragments.mapRow', { n: p.number, row: p.row, column: p.column })}
+              {' - '}
+              {where.length > 0 ? t('print.fragments.where', { scene: where.join(', ') }) : t('print.fragments.nowhere')}
+            </li>
+          )
+        })}
+      </ul>
+      <p className="mt-4 max-w-prose text-sm">{t('print.fragments.hide')}</p>
+      <p className="mt-2 max-w-prose text-sm">{t('print.fragments.lost')}</p>
+    </section>
   )
 }
 
@@ -207,7 +210,7 @@ export function TestDocument({ data }: { data: PrintData }) {
   const t = useT()
   const valid = cardLink(data.playerUrl, 'test') !== null
   return (
-    <Paper huntId={data.hunt.id} backTo={`/hunts/${data.hunt.id}/print`}>
+    <Paper huntId={data.hunt.id}>
       <h1 className="text-xl font-bold">{t('print.doc.test')}</h1>
       <ul className="mt-3 list-disc pl-5 text-sm">
         <li>{t('print.test.guide1')}</li>
@@ -244,7 +247,7 @@ export function SetupDocument({ data }: { data: PrintData }) {
   const building = scenes.filter((s) => blocksOf(s, 'setup').length > 0)
 
   return (
-    <Paper huntId={data.hunt.id} backTo={`/hunts/${data.hunt.id}/print`}>
+    <Paper huntId={data.hunt.id}>
       <h1 className="text-2xl font-bold">{t('print.setup.title', { name: data.hunt.title })}</h1>
       <p className="mt-1 text-sm text-slate-500">{t('print.setup.note')}</p>
 
@@ -293,7 +296,7 @@ export function RunbookDocument({ data }: { data: PrintData }) {
   const scenes = gameOrder(data.hunt)
 
   return (
-    <Paper huntId={data.hunt.id} backTo={`/hunts/${data.hunt.id}/print`}>
+    <Paper huntId={data.hunt.id}>
       <h1 className="text-2xl font-bold">{t('print.runbook.title', { name: data.hunt.title })}</h1>
       <p className="mt-1 text-sm font-medium text-red-700">{t('print.runbook.note')}</p>
 
@@ -358,7 +361,7 @@ export function ResetDocument({ data }: { data: PrintData }) {
   const scenes = gameOrder(data.hunt)
 
   return (
-    <Paper huntId={data.hunt.id} backTo={`/hunts/${data.hunt.id}/print`}>
+    <Paper huntId={data.hunt.id}>
       <h1 className="text-2xl font-bold">{t('print.reset.title', { name: data.hunt.title })}</h1>
 
       <H2>{t('print.reset.general')}</H2>
@@ -392,13 +395,15 @@ export function CompanionsDocument({ data }: { data: PrintData }) {
   const t = useT()
   const untitled = t('print.sceneUntitled')
   const { wireCuts, morse, handouts } = companionsOf(data.hunt, gameOrder(data.hunt))
+  // Each scene whose code is cut up, once, with the number of pieces of its first handout.
+  const cutCodes = [...new Map(handouts.flatMap(({ blocks }) => blocks.flatMap((b) => piecesOf(b) ?? [])).map((c) => [c.scene, c])).values()]
   const manuals = wireCuts.flatMap(({ scene, block }) => {
     const rules = wireManual(block, t)
     return rules ? [{ scene, block, rules }] : []
   })
 
   return (
-    <Paper huntId={data.hunt.id} backTo={`/hunts/${data.hunt.id}/print`}>
+    <Paper huntId={data.hunt.id}>
       <h1 className="text-2xl font-bold">{t('print.companions.title', { name: data.hunt.title })}</h1>
       {manuals.length === 0 && !morse && handouts.length === 0 && <p className="mt-4">{t('print.companions.none')}</p>}
 
@@ -427,10 +432,15 @@ export function CompanionsDocument({ data }: { data: PrintData }) {
           <h2 className="text-lg font-semibold">{t('print.companions.handout')}</h2>
           <p className="text-xs text-slate-500 print:hidden">{t('print.companions.handoutFor', { scene: sceneTitle(scene, untitled) })}</p>
           <div className="mt-3 flex flex-col gap-3">
-            {blocks.map((block) => <SetupBlockView key={block.id} block={block} />)}
+            {blocks.map((block) => (block.type === 'qr-pieces'
+              ? <PiecesHandout key={block.id} data={data} block={block} />
+              : <SetupBlockView key={block.id} block={block} />))}
           </div>
         </section>
       ))}
+
+      {/* The pieces are for the children; what the parent needs to assemble and check them is one page per code. */}
+      {cutCodes.map(({ scene, pieces }) => <PiecesForYou key={scene} data={data} sceneId={scene} pieces={pieces} />)}
     </Paper>
   )
 }

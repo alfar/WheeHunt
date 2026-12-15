@@ -1,0 +1,252 @@
+import { useState, type ReactNode } from 'react'
+import type { ApiError } from '../../api/ApiError'
+import type { Block, Plan, SceneMedium, SetupBlock, SetupSection } from '../../api/types'
+import { Button, Card, ErrorBanner, Select, TextArea, TextInput } from '../../components/ui'
+import { Dialog } from '../../components/Dialog'
+import { useT } from '../../i18n/I18n'
+import { Link } from '../../router'
+import { addBlock } from '../blocks/blockTree'
+import { blockTypes, findBlockType, handoutOnlyTypes, newBlock, playerBlockTypes, setupBlockTypes } from '../blocks/blockTypes'
+import { ConfigForm } from '../blocks/ConfigForm'
+import { planPath } from '../plans/usePlan'
+import type { PlanRefs } from '../rules/refs'
+import { QrPiecesForm } from './QrPiecesForm'
+import type { SceneDraft } from './SceneEditor'
+import { BlockPanels, ScenePreview, blockLabel } from './SceneBlocksView'
+
+type Picked = { kind: 'details' } | { kind: 'block'; id: string } | { kind: 'setup'; id: string }
+
+const sections: SetupSection[] = ['setup', 'runbook', 'reset', 'handout']
+const playerTypes = playerBlockTypes
+
+interface Props {
+  plan: Plan
+  sceneId: string
+  draft: SceneDraft
+  onChange: (draft: SceneDraft) => void
+  error?: ApiError | null
+  refs: PlanRefs
+  flags?: string[]
+  /** A block to have picked when the page opens (the to-do list links to the block that is empty). */
+  focusBlockId?: string | null
+  /** Under the details form: the delete control (and a note about the last merge), which belong to the scene rather than to the draft. */
+  detailsFooter?: ReactNode
+  /** Opens the catalogue to merge a blueprint's scene into this one. Without it the tree has no such button. */
+  onMerge?: () => void
+}
+
+/**
+ * The scene content editor: what the scene holds as a tree on the left, the scene as a phone draws it in the middle,
+ * and the settings of whatever is picked on the right. The pure part (no loading or saving), so it can be tried in Storybook.
+ */
+export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, flags, focusBlockId, detailsFooter, onMerge }: Props) {
+  const t = useT()
+  // A link from the to-do list names a block: one of the players' blocks, or one of the parent's own steps.
+  const [picked, setPicked] = useState<Picked>(() =>
+    !focusBlockId ? { kind: 'details' }
+      : draft.setupBlocks.some((b) => b.id === focusBlockId) ? { kind: 'setup', id: focusBlockId }
+        : { kind: 'block', id: focusBlockId })
+  // What the palette adds: a block for the players, or a step of the given kind.
+  const [palette, setPalette] = useState<null | 'blocks' | { section: SetupSection }>(null)
+  const set = (patch: Partial<SceneDraft>) => onChange({ ...draft, ...patch })
+  const aboutSetup = error?.source === 'setup'
+
+  const blockId = picked.kind === 'block' ? picked.id : null
+  const pickBlock = (id: string | null) => setPicked(id ? { kind: 'block', id } : { kind: 'details' })
+
+  const addPlayerBlock = (type: string) => {
+    const block = newBlock(type)
+    set({ blocks: addBlock(draft.blocks, null, 'top', block) })
+    setPicked({ kind: 'block', id: block.id })
+    setPalette(null)
+  }
+  const addSetupBlock = (type: string, section: SetupSection) => {
+    const { id, config } = newBlock(type)
+    set({ setupBlocks: [...draft.setupBlocks, { id, section, type, config }] })
+    setPicked({ kind: 'setup', id })
+    setPalette(null)
+  }
+
+  const roles = plan.characters.filter((r) => r.startScene === sceneId)
+  const items = plan.items.filter((i) => (i.start ?? []).some((p) => p.scene === sceneId))
+
+  return (
+    <div className="flex h-full min-h-0">
+      <nav aria-label={t('scene.ws.tree')} className="flex w-72 shrink-0 flex-col gap-3 overflow-y-auto border-r border-slate-200 bg-white px-2 py-3">
+        <button
+          type="button"
+          aria-pressed={picked.kind === 'details'}
+          onClick={() => setPicked({ kind: 'details' })}
+          className="rounded px-2 py-1 text-left text-sm font-bold text-slate-900 hover:bg-slate-50 aria-pressed:bg-teal-50"
+        >
+          {draft.title || t('common.untitled')}
+          <span className="block text-xs font-normal text-slate-500">{t('scene.ws.details')}</span>
+        </button>
+
+        <TreeSection
+          title={t('scene.ws.blocks')}
+          action={t('scene.ws.addBlock')}
+          onAction={() => setPalette('blocks')}
+          extra={onMerge && <button type="button" onClick={onMerge} className="rounded px-2 py-1 text-left text-sm text-teal-700 hover:bg-slate-100">{t('merge.open')}</button>}
+        >
+          {draft.blocks.length === 0 && <p className="px-2 text-sm text-slate-400">{t('scene.noBlocks')}</p>}
+          {draft.blocks.map((b) => <BlockNode key={b.id} block={b} depth={0} selectedId={blockId} onSelect={pickBlock} />)}
+        </TreeSection>
+
+        <TreeSection title={t('scene.ws.setup')}>
+          {sections.map((s) => (
+            <div key={s} role="group" aria-label={t(`setup.section.${s}`)} className="flex flex-col gap-0.5">
+              <h3 className="px-2 pt-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{t(`setup.section.${s}`)}</h3>
+              {draft.setupBlocks.filter((b) => b.section === s).map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  aria-pressed={picked.kind === 'setup' && picked.id === b.id}
+                  onClick={() => setPicked({ kind: 'setup', id: b.id })}
+                  className="rounded py-1 pl-5 pr-2 text-left text-sm text-slate-800 hover:bg-slate-100 aria-pressed:bg-teal-50 aria-pressed:text-teal-900"
+                >
+                  <span className="block truncate">{blockLabel(b, t)}</span>
+                </button>
+              ))}
+              <button
+                type="button"
+                aria-label={`${t('scene.ws.addSetup')}: ${t(`setup.section.${s}`)}`}
+                onClick={() => setPalette({ section: s })}
+                className="rounded py-1 pl-5 pr-2 text-left text-sm text-teal-700 hover:bg-slate-100"
+              >
+                {t('scene.ws.addSetup')}
+              </button>
+            </div>
+          ))}
+        </TreeSection>
+
+        <section aria-label={t('scene.ws.attached')} className="flex flex-col gap-1">
+          <h2 className="px-2 text-sm font-semibold text-slate-800">{t('scene.ws.attached')}</h2>
+          {roles.length + items.length === 0 && <p className="px-2 text-sm text-slate-400">{t('scene.ws.attached.none')}</p>}
+          {[...roles.map((r) => ({ key: `r${r.id}`, group: t('scene.ws.roles'), name: r.name || r.id })),
+            ...items.map((i) => ({ key: `i${i.id}`, group: t('scene.ws.items'), name: i.name || i.id }))].map((x) => (
+            <Link key={x.key} to={planPath(plan)} className="flex items-center gap-2 rounded px-2 py-1 text-sm text-slate-800 hover:bg-slate-100">
+              <span className="truncate">{x.name}</span>
+              <span className="ml-auto text-xs text-slate-400">{x.group}</span>
+            </Link>
+          ))}
+          <p className="px-2 text-xs text-slate-400">{t('scene.ws.attached.hint')}</p>
+        </section>
+      </nav>
+
+      <section aria-label={t('scene.ws.preview')} className="min-w-0 flex-1 overflow-y-auto bg-slate-100 p-6" onClick={(e) => { if (e.target === e.currentTarget) setPicked({ kind: 'details' }) }}>
+        <ScenePreview blocks={draft.blocks} selectedId={blockId} onSelect={pickBlock} refs={refs} className="mx-auto max-w-sm bg-white shadow-md" />
+      </section>
+
+      <aside className="flex w-96 shrink-0 flex-col gap-3 overflow-y-auto border-l border-slate-200 bg-white p-3">
+        {error && error.blockIndex === null && <ErrorBanner error={error} />}
+
+        {picked.kind === 'details' && (
+          <Card className="flex flex-col gap-4">
+            <TextInput label={t('scene.title')} value={draft.title} onChange={(e) => set({ title: e.target.value })} />
+            <Select label={t('scene.medium')} value={draft.medium} onChange={(e) => set({ medium: e.target.value as SceneMedium })}>
+              {(['Virtual', 'Physical', 'Hybrid'] as const).map((m) => <option key={m} value={m}>{t(`medium.${m}`)}</option>)}
+            </Select>
+            <TextInput label={t('scene.place')} value={draft.place ?? ''} onChange={(e) => set({ place: e.target.value === '' ? null : e.target.value })} />
+            <TextArea label={t('scene.description')} rows={3} value={draft.description ?? ''} onChange={(e) => set({ description: e.target.value === '' ? null : e.target.value })} />
+          </Card>
+        )}
+        {picked.kind === 'details' && detailsFooter}
+
+        {picked.kind === 'block' && (
+          <BlockPanels
+            blocks={draft.blocks}
+            onChange={(blocks) => set({ blocks })}
+            selectedId={blockId}
+            onSelect={pickBlock}
+            allowedTypes={playerTypes}
+            error={aboutSetup ? null : error}
+            refs={refs}
+            flags={flags}
+          />
+        )}
+
+        {picked.kind === 'setup' && (() => {
+          const index = draft.setupBlocks.findIndex((b) => b.id === picked.id)
+          const block = draft.setupBlocks[index]
+          if (!block) return <p className="text-sm text-slate-500">{t('scene.ws.pick')}</p>
+          const info = findBlockType(block.type)
+          const replace = (next: SetupBlock) => set({ setupBlocks: draft.setupBlocks.map((b) => (b.id === block.id ? next : b)) })
+          return (
+            <Card className="flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-slate-700">{info ? t(info.label) : block.type}</span>
+                <Button
+                  variant="ghost"
+                  aria-label={t('common.delete')}
+                  onClick={() => { set({ setupBlocks: draft.setupBlocks.filter((b) => b.id !== block.id) }); setPicked({ kind: 'details' }) }}
+                >
+                  ✕
+                </Button>
+              </div>
+              <Select label={t('setup.section')} value={block.section} onChange={(e) => replace({ ...block, section: e.target.value as SetupSection })}>
+                {sections.filter((s) => s === 'handout' || !handoutOnlyTypes.includes(block.type)).map((s) => <option key={s} value={s}>{t(`setup.section.${s}`)}</option>)}
+              </Select>
+              {block.type === 'qr-pieces' && <QrPiecesForm config={block.config} onChange={(config) => replace({ ...block, config })} refs={refs} />}
+              {info && info.fields.length > 0 && <ConfigForm fields={info.fields} config={block.config} onChange={(config) => replace({ ...block, config })} />}
+              {aboutSetup && error && error.blockIndexIn('$') === index && <ErrorBanner error={error} />}
+            </Card>
+          )
+        })()}
+      </aside>
+
+      <Dialog open={palette !== null} onClose={() => setPalette(null)} title={t('scene.ws.palette')}>
+        <div className="grid grid-cols-2 gap-2">
+          {blockTypes.filter((b) => (typeof palette === 'object' && palette
+            ? setupBlockTypes.filter((type) => palette.section === 'handout' || !handoutOnlyTypes.includes(type))
+            : playerTypes).includes(b.type)).map((b) => (
+            <Button key={b.type} onClick={() => (typeof palette === 'object' && palette ? addSetupBlock(b.type, palette.section) : addPlayerBlock(b.type))}>{t(b.label)}</Button>
+          ))}
+        </div>
+      </Dialog>
+    </div>
+  )
+}
+
+function TreeSection({ title, action, onAction, extra, children }: { title: string; action?: string; onAction?: () => void; extra?: ReactNode; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-1">
+      <h2 className="px-2 text-sm font-semibold text-slate-800">{title}</h2>
+      {children}
+      {action && <button type="button" onClick={onAction} className="rounded px-2 py-1 text-left text-sm text-teal-700 hover:bg-slate-100">{action}</button>}
+      {extra}
+    </section>
+  )
+}
+
+/** A row of the tree for one block, and under it the blocks inside it, indented. */
+function BlockNode({ block, depth, selectedId, onSelect }: { block: Block; depth: number; selectedId: string | null; onSelect: (id: string) => void }) {
+  const t = useT()
+  const info = findBlockType(block.type)
+  return (
+    <>
+      <button
+        type="button"
+        aria-pressed={block.id === selectedId}
+        onClick={() => onSelect(block.id)}
+        style={{ paddingLeft: `${0.5 + depth * 0.9}rem` }}
+        className="flex items-center gap-2 rounded py-1 pr-2 text-left text-sm text-slate-800 hover:bg-slate-100 aria-pressed:bg-teal-50 aria-pressed:text-teal-900"
+      >
+        <span className="truncate">{blockLabel(block, t)}</span>
+        {info?.interactive && <span className="shrink-0 rounded bg-teal-50 px-1 text-xs text-teal-800">{t('block.puzzle')}</span>}
+        {block.visibleWhen != null && (
+          <svg role="img" aria-label={t('scene.ws.hidden')} viewBox="0 0 24 24" className="ml-auto h-4 w-4 shrink-0 text-orange-500" fill="none" stroke="currentColor" strokeWidth="2">
+            <title>{t('scene.ws.hidden')}</title>
+            <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        )}
+      </button>
+      {info?.areas && Object.values(block.children ?? {}).flat().map((child) => (
+        <BlockNode key={child.id} block={child} depth={depth + 1} selectedId={selectedId} onSelect={onSelect} />
+      ))}
+    </>
+  )
+}
+
+

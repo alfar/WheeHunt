@@ -43,18 +43,18 @@ function Editor() {
   }
 
   // The print pages are plain paper: no navigation around them. Not signed in, they fall back to the sign-in page.
-  const [first, id, third, doc, extra] = useRoute()
+  const [first, id, third, doc] = useRoute()
   if (user && first === 'hunts' && id && third === 'print') {
     return (
       <ApiProvider api={api}>
-        <PrintRoutes huntId={id} doc={doc} extra={extra} />
+        <PrintRoutes huntId={id} doc={doc} />
       </ApiProvider>
     )
   }
 
   return (
     <ApiProvider api={api}>
-      <AppShell user={user ?? null} onSignOut={() => void signOut()} wide={!!user && (first === 'hunts' || first === 'blueprints') && !!id && third !== 'scenes'}>
+      <AppShell user={user ?? null} onSignOut={() => void signOut()} wide={!!user && (first === 'hunts' || first === 'blueprints') && !!id}>
         {user === undefined ? <Loading /> : user === null ? <AuthPage onSignedIn={() => void refreshUser()} /> : <Routes />}
       </AppShell>
     </ApiProvider>

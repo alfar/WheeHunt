@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { ApiError } from '../../api/ApiError'
 import type { Block, Condition } from '../../api/types'
 import { Button, Card, ErrorBanner, Select } from '../../components/ui'
@@ -7,6 +7,8 @@ import { destinationKey, destinationsFor, maxDepth, moveBlock } from '../blocks/
 import { blockTypes, findBlockType, newBlock } from '../blocks/blockTypes'
 import { ConfigForm } from '../blocks/ConfigForm'
 import { ConditionEditor } from '../rules/ConditionEditor'
+import { readCondition } from '../rules/conditions'
+import { describeCondition } from '../rules/describe'
 import type { PlanRefs } from '../rules/refs'
 
 /** What a scene's blocks and a scene's setup blocks have in common. */
@@ -156,17 +158,38 @@ export function VisibleWhenEditor({ condition, refs, flags, onChange }: {
   onChange: (condition: Condition | null) => void
 }) {
   const t = useT()
+  // The sentence says what the condition is; clicking it opens the builder. Nothing is set until a condition is added.
+  const [editing, setEditing] = useState(false)
+  const open = editing || !!condition && readCondition(condition) === null
   return (
-    <details open={!!condition} className="rounded-md border border-slate-200 p-2">
-      <summary className="cursor-pointer text-sm font-medium text-slate-700">
-        {t('block.showWhen')}
-        {condition && <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">{t('block.showWhen.set')}</span>}
-      </summary>
-      <div className="mt-2 flex flex-col gap-2">
-        <p className="text-xs text-slate-500">{t('block.showWhen.help')}</p>
-        <ConditionEditor label={t('block.showWhen')} value={condition} onChange={onChange} refs={refs} flags={flags} />
-      </div>
-    </details>
+    <div className="flex flex-col gap-2 rounded-md border border-slate-200 p-2">
+      <span className="text-sm font-medium text-slate-700">{t('block.showWhen')}</span>
+      <p className="text-xs text-slate-500">{t('block.showWhen.help')}</p>
+      {/* One or the other: the sentence, or the builder that changes it. */}
+      {open ? (
+        <>
+          <ConditionEditor label={t('block.showWhen')} hideLabel startWithPart value={condition} onChange={onChange} refs={refs} flags={flags} />
+          {editing && <div><Button variant="ghost" onClick={() => setEditing(false)}>{t('condition.done')}</Button></div>}
+        </>
+      ) : condition ? (
+        <div className="flex items-start gap-1">
+          <button
+            type="button"
+            aria-label={t('condition.edit')}
+            onClick={() => setEditing(true)}
+            className="flex-1 rounded-md bg-amber-50 px-2 py-1.5 text-left text-sm text-amber-900 hover:bg-amber-100"
+          >
+            {describeCondition(condition, refs, t)}
+          </button>
+          <Button variant="ghost" aria-label={t('condition.remove')} onClick={() => onChange(null)}>✕</Button>
+        </div>
+      ) : (
+        <>
+          <p className="text-sm text-slate-600">{t('condition.say.none')}</p>
+          <Button variant="secondary" onClick={() => setEditing(true)}>{t('condition.add')}</Button>
+        </>
+      )}
+    </div>
   )
 }
 

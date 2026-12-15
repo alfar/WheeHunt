@@ -8,6 +8,8 @@ export function sceneOfIssue(issue: ValidationIssue, connections: Connection[]):
   switch (issue.code) {
     case 'scene.unreachable':
     case 'hunt.start.no-role-picker':
+    case 'qrpieces.part.unobtainable':
+    case 'qrpieces.pieces.differ':
       return issue.subject ?? null
     case 'hunt.field.missing':
       return issue.parameters?.scene ?? null

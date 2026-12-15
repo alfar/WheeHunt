@@ -1,84 +1,93 @@
 import { useState } from 'react'
 import { useApi } from '../../api/ApiContext'
-import type { LeftOut, MergeResult, Plan } from '../../api/types'
-import { Button, Card, ErrorBanner, SectionTitle, Select } from '../../components/ui'
+import type { BlueprintSummary, LeftOut, MergeResult, Plan } from '../../api/types'
+import { Dialog } from '../../components/Dialog'
+import { Button, ErrorBanner, Loading } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
 import { useLoad } from '../../hooks/useLoad'
-import { useI18n } from '../../i18n/I18n'
-import { LanguageFilter } from '../plans/HuntFragments'
+import { useT } from '../../i18n/I18n'
+import { BlueprintCatalogue } from '../plans/HuntFragments'
 
 interface Props {
   plan: Plan
   sceneId: string
+  open: boolean
+  onClose: () => void
   /** Saves what the author has typed in the scene, so the merge lands after it. */
   beforeMerge: () => Promise<void>
   onMerged: (result: MergeResult) => void
-  /** What the last merge left out, or null if none has been done. The page keeps it, because the scene form starts over after a merge. */
-  leftOut: LeftOut[] | null
 }
 
-/** Brings one scene of a blueprint (own or published) into this scene: its content goes at the end of the lists. */
-export function MergeBlueprint({ plan, sceneId, beforeMerge, onMerged, leftOut }: Props) {
-  const api = useApi()
-  const { t, locale } = useI18n()
-  const action = useAction()
-  const [language, setLanguage] = useState<string>(locale)
-  const [blueprintId, setBlueprintId] = useState('')
-  const [sourceSceneId, setSourceSceneId] = useState('')
-
-  const list = useLoad(
-    async () => (await api.listBlueprints({ language: language || undefined })).filter((b) => b.id !== plan.id),
-    `merge-list-${language}`,
+/**
+ * Brings one scene of a blueprint (own or published) into this scene: its content goes at the end of the lists.
+ * First the blueprint is picked from the catalogue, then the scene of it to bring in.
+ */
+export function MergeDialog({ plan, sceneId, open, onClose, beforeMerge, onMerged }: Props) {
+  const t = useT()
+  return (
+    <Dialog open={open} onClose={onClose} title={t('merge.title')} size="xl">
+      <MergeSteps plan={plan} sceneId={sceneId} beforeMerge={beforeMerge} onMerged={onMerged} />
+    </Dialog>
   )
-  const source = useLoad(async () => (blueprintId ? api.getBlueprint(blueprintId) : null), `merge-source-${blueprintId}`)
-  const blueprints = list.state === 'ready' ? list.data : []
-  const scenes = source.state === 'ready' && source.data ? source.data.scenes : []
+}
 
-  const merge = () => void action.run(async () => {
+function MergeSteps({ plan, sceneId, beforeMerge, onMerged }: Omit<Props, 'open' | 'onClose'>) {
+  const api = useApi()
+  const t = useT()
+  const action = useAction()
+  const [blueprint, setBlueprint] = useState<BlueprintSummary | null>(null)
+  const source = useLoad(async () => (blueprint ? api.getBlueprint(blueprint.id) : null), `merge-source-${blueprint?.id ?? ''}`)
+
+  const merge = (sourceSceneId: string) => void action.run(async () => {
     await beforeMerge()
-    const result = await api.mergeScene(plan, sceneId, { blueprintId, sceneId: sourceSceneId })
-    onMerged(result)
+    onMerged(await api.mergeScene(plan, sceneId, { blueprintId: blueprint!.id, sceneId: sourceSceneId }))
   })
 
   return (
-    <section aria-label={t('merge.title')}>
-      <SectionTitle help={t('merge.help')}>{t('merge.title')}</SectionTitle>
-      <Card className="flex flex-col gap-3">
-        <LanguageFilter value={language} onChange={(l) => { setLanguage(l); setBlueprintId(''); setSourceSceneId('') }} />
-        {list.state === 'ready' && blueprints.length === 0
-          ? <p className="text-sm text-slate-600">{t('merge.none')}</p>
-          : (
-            <Select label={t('merge.blueprint')} value={blueprintId} onChange={(e) => { setBlueprintId(e.target.value); setSourceSceneId('') }}>
-              <option value="">{t('merge.choose')}</option>
-              {blueprints.map((b) => <option key={b.id} value={b.id}>{b.title || t('common.untitled')}</option>)}
-            </Select>
-          )}
-        {blueprintId && (
-          <Select label={t('merge.scene')} value={sourceSceneId} onChange={(e) => setSourceSceneId(e.target.value)}>
-            <option value="">{t('merge.choose')}</option>
-            {scenes.map((s) => <option key={s.id} value={s.id}>{s.title || t('common.untitled')}</option>)}
-          </Select>
-        )}
-        <div>
-          <Button variant="primary" disabled={action.busy || !blueprintId || !sourceSceneId} onClick={merge}>{t('merge.button')}</Button>
-        </div>
-        {action.error && <ErrorBanner error={action.error} />}
-        {leftOut && (
-          <div role="status" className="flex flex-col gap-1 text-sm text-slate-700">
-            <p>{t('merge.done')}</p>
-            {leftOut.length > 0 && (
-              <>
-                <p>{t('merge.leftOut')}</p>
-                <ul className="list-disc pl-5">
-                  {leftOut.map((l) => (
-                    <li key={`${l.kind}:${l.id}`}>{t(l.kind === 'condition' ? 'merge.leftOut.condition' : 'merge.leftOut.rule', { id: l.id })}</li>
-                  ))}
-                </ul>
-              </>
-            )}
+    <div className="flex flex-col gap-3">
+      <p className="text-sm text-slate-600">{t('merge.help')}</p>
+      {!blueprint && <BlueprintCatalogue actionLabel={t('merge.pick')} busy={false} exclude={plan.id} onPick={setBlueprint} />}
+      {blueprint && (
+        <section aria-label={t('merge.scene')} className="flex flex-col gap-2">
+          <div className="flex items-center gap-3">
+            <Button variant="ghost" onClick={() => setBlueprint(null)}>← {t('merge.back')}</Button>
+            <h3 className="text-sm font-semibold text-slate-700">{t('merge.scene')}: {blueprint.title || t('common.untitled')}</h3>
           </div>
-        )}
-      </Card>
-    </section>
+          {source.state === 'loading' && <Loading />}
+          {source.state === 'error' && <ErrorBanner error={source.error} onRetry={source.reload} />}
+          {source.state === 'ready' && (
+            <ul className="flex flex-col gap-2">
+              {(source.data?.scenes ?? []).map((s) => (
+                <li key={s.id} className="flex items-center justify-between gap-3 text-sm">
+                  <span className="font-medium">{s.title || t('common.untitled')}</span>
+                  <Button variant="primary" disabled={action.busy} onClick={() => merge(s.id)}>{t('merge.button')}</Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      {action.error && <ErrorBanner error={action.error} />}
+    </div>
+  )
+}
+
+/** What the last merge did, and what it left out. Shown in the scene after the merge, because the scene form starts over. */
+export function MergeNotice({ leftOut }: { leftOut: LeftOut[] }) {
+  const t = useT()
+  return (
+    <div role="status" className="flex flex-col gap-1 rounded-md bg-teal-50 p-3 text-sm text-slate-700">
+      <p>{t('merge.done')}</p>
+      {leftOut.length > 0 && (
+        <>
+          <p>{t('merge.leftOut')}</p>
+          <ul className="list-disc pl-5">
+            {leftOut.map((l) => (
+              <li key={`${l.kind}:${l.id}`}>{t(l.kind === 'condition' ? 'merge.leftOut.condition' : 'merge.leftOut.rule', { id: l.id })}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   )
 }

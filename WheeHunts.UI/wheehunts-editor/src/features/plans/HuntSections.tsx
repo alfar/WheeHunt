@@ -8,7 +8,7 @@ import { useLoad } from '../../hooks/useLoad'
 import { useT } from '../../i18n/I18n'
 import { joinLink, readPlayerUrl, savePlayerUrl, startLink } from '../../playerUrl'
 import { Link } from '../../router'
-import { formatCode } from '../print/derive'
+import { DOCUMENTS } from '../print/documentList'
 
 interface Props {
   hunt: Hunt
@@ -16,23 +16,16 @@ interface Props {
   onChanged: () => void
 }
 
-export type PlayTab = 'games' | 'cards'
+export type PlayTab = 'games' | 'print'
 
 /**
- * What is needed to play a hunt, in two groups. `games`: the start code and the games that run. `cards`: the printables
- * and the scene cards. They are the two tabs of the Play dialog.
+ * What is needed to play a hunt, in two groups. `games`: the start code and the games that run. `print`: everything
+ * to print, including the QR card of each scene. They are the two tabs of the Play dialog.
  */
 export function HuntPlaySections({ hunt, onChanged, tab }: Props & { tab: PlayTab }) {
   // One address for every QR on the page; it is remembered in the browser.
   const [playerUrl, setPlayerUrl] = useState(readPlayerUrl)
-  if (tab === 'cards') {
-    return (
-      <div className="flex flex-col gap-8">
-        <PrintSection hunt={hunt} />
-        <CardsSection hunt={hunt} onChanged={onChanged} />
-      </div>
-    )
-  }
+  if (tab === 'print') return <PrintablesSection hunt={hunt} />
   return (
     <div className="grid gap-8 md:grid-cols-2">
       <StartSection hunt={hunt} playerUrl={playerUrl} onPlayerUrl={(url) => { setPlayerUrl(url); savePlayerUrl(url) }} onChanged={onChanged} />
@@ -142,58 +135,24 @@ function SessionsSection({ hunt, playerUrl }: { hunt: Hunt; playerUrl: string })
   )
 }
 
-function PrintSection({ hunt }: { hunt: Hunt }) {
+/** Everything to print, as cards to click: each opens its document on a paper page. */
+function PrintablesSection({ hunt }: { hunt: Hunt }) {
   const t = useT()
   return (
-    <div>
-      <SectionTitle
-        help={t('hunt.printHelp')}
-        action={<Link to={`/hunts/${hunt.id}/print`} className="rounded-md bg-teal-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-800">{t('common.open')}</Link>}
-      >
-        {t('hunt.print')}
-      </SectionTitle>
-    </div>
-  )
-}
-
-/** One QR code per scene, to place in the real world. The cards follow the scenes by themselves; this only shows them. */
-function CardsSection({ hunt, onChanged }: Props) {
-  const api = useApi()
-  const t = useT()
-  const action = useAction()
-  return (
-    <div>
-      <SectionTitle
-        help={t('hunt.cardsHelp')}
-        action={
-          <Button disabled={action.busy} onClick={() => void action.run(async () => { await api.syncEntryPoints(hunt.id); onChanged() })}>
-            {t('hunt.sync')}
-          </Button>
-        }
-      >
-        {t('hunt.cards')}
-      </SectionTitle>
-      {action.error && <div className="mb-3"><ErrorBanner error={action.error} /></div>}
-      <Card className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-slate-200 text-slate-500">
-              <th className="py-1 pr-4 font-medium">{t('plan.scenes')}</th>
-              <th className="py-1 pr-4 font-medium">{t('hunt.code')}</th>
-              <th className="py-1 font-medium">{t('hunt.token')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {hunt.entryPoints.map((card) => (
-              <tr key={card.id} className="border-b border-slate-100 last:border-0">
-                <td className="py-1.5 pr-4">{card.sceneTitle}</td>
-                <td className="py-1.5 pr-4 font-mono text-xs font-bold tracking-widest">{formatCode(card.code)}</td>
-                <td className="py-1.5 font-mono text-xs">{card.token}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Card>
+    <div className="flex flex-col gap-4">
+      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        {DOCUMENTS.map((d) => (
+          <li key={d.id}>
+            <Link
+              to={`/hunts/${hunt.id}/print/${d.id}`}
+              className="flex aspect-5/4 flex-col gap-2 rounded-lg border border-slate-200 bg-white p-4 hover:border-teal-600 hover:bg-teal-50 focus:outline-2 focus:outline-teal-600"
+            >
+              <span className="font-semibold text-slate-900">{t(d.title)}</span>
+              <span className="text-sm text-slate-600">{t(d.help)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

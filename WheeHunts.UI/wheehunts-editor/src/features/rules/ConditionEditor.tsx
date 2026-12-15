@@ -18,6 +18,10 @@ interface Props {
   /** Flag names the plan already uses, offered while typing one. */
   flags?: string[]
   disabled?: boolean
+  /** The caller already shows the label as a heading, so it is only kept for screen readers. */
+  hideLabel?: boolean
+  /** With no condition yet, begin with one empty part instead of an empty list (the caller's "add a condition" was just pressed). */
+  startWithPart?: boolean
 }
 
 const kindLabels: Record<ConditionKind, MessageKey> = {
@@ -35,9 +39,12 @@ const kindLabels: Record<ConditionKind, MessageKey> = {
  * rewritten by it; the author can still change it there. Used for the unlock condition of a connection and for the
  * "only if" of a rule, so both mean the same thing.
  */
-export function ConditionEditor({ label, value, onChange, refs, flags = [], disabled }: Props) {
+export function ConditionEditor({ label, value, onChange, refs, flags = [], disabled, hideLabel, startWithPart }: Props) {
   const t = useT()
-  const [draft, setDraft] = useState<ConditionDraft | null>(() => readCondition(value))
+  const [draft, setDraft] = useState<ConditionDraft | null>(() => {
+    const read = readCondition(value)
+    return startWithPart && read && read.parts.length === 0 ? { ...read, parts: [newCondition('puzzleSolved')] } : read
+  })
   const [jsonMode, setJsonMode] = useState(() => draft === null)
   const [text, setText] = useState(() => (value ? JSON.stringify(value, null, 2) : ''))
   const [problem, setProblem] = useState<MessageKey | null>(null)
@@ -123,7 +130,7 @@ export function ConditionEditor({ label, value, onChange, refs, flags = [], disa
 
   return (
     <fieldset className="flex flex-col gap-3" disabled={disabled}>
-      <legend className="mb-1 text-sm font-medium text-slate-700">{label}</legend>
+      <legend className={hideLabel ? 'sr-only' : 'mb-1 text-sm font-medium text-slate-700'}>{label}</legend>
 
       {draft.parts.length === 0 && <p className="text-sm text-slate-500">{t('cond.none')}</p>}
 

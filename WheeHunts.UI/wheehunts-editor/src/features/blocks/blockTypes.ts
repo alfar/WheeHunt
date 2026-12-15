@@ -30,6 +30,8 @@ export interface BlockTypeInfo {
   areas?: { name: string; label: MessageKey }[]
   /** Types a container refuses to hold, such as columns inside columns. */
   cannotHold?: string[]
+  /** Only for the parent's handouts: never offered among the blocks the players see. Its form is its own (see QrPiecesForm). */
+  setupOnly?: boolean
 }
 
 const prompt: Field = { kind: 'text', name: 'prompt', label: 'block.prompt', multiline: true, maxLength: 500 }
@@ -177,12 +179,20 @@ export const blockTypes: BlockTypeInfo[] = [
   { type: 'character-picker', label: 'block.type.character-picker', interactive: false, create: () => ({}), fields: [] },
   { type: 'inventory', label: 'block.type.inventory', interactive: false, create: () => ({}), fields: [] },
   { type: 'room-items', label: 'block.type.room-items', interactive: false, create: () => ({}), fields: [] },
+  // A handout: the QR code of one scene cut into pieces, of which this block hands out some. The scene is chosen in the form.
+  { type: 'qr-pieces', label: 'block.type.qr-pieces', interactive: false, setupOnly: true, create: () => ({ scene: '', pieces: 4, parts: [] }), fields: [] },
 ]
 
 export const findBlockType = (type: string): BlockTypeInfo | undefined => blockTypes.find((b) => b.type === type)
 
+/** The types the players can be shown. */
+export const playerBlockTypes = blockTypes.filter((b) => !b.setupOnly).map((b) => b.type)
+
 /** The types a parent's setup documents can hold (the server allows only these). */
-export const setupBlockTypes = ['text', 'image']
+export const setupBlockTypes = ['text', 'image', 'qr-pieces']
+
+/** The setup section a type may only be used in (none: any), as the server says. */
+export const handoutOnlyTypes = ['qr-pieces']
 
 /** A new block of a type. Block ids are unique across the plan and only use letters, digits, "-" and "_". */
 export const newBlock = (type: string): Block => ({

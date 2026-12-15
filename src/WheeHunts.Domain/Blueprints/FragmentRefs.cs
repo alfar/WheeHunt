@@ -23,6 +23,12 @@ internal enum RefKind
 
     /// <summary>The id of an interaction (rule).</summary>
     Interaction,
+
+    /// <summary>
+    /// The scene whose QR code a <c>qr-pieces</c> setup block cuts up. Like <see cref="Scene"/>, but a scene that did not come
+    /// along becomes empty (an unfinished field) instead of keeping an id that means nothing in the new plan.
+    /// </summary>
+    PiecesScene,
 }
 
 /// <summary>Gives the id to write in place of <paramref name="id"/> (the same id to leave it alone).</summary>
@@ -271,6 +277,23 @@ internal static class FragmentRefs
                 {
                     Blocks(area.Value, map, ids);
                 }
+            }
+        }
+    }
+
+    /// <summary>The setup blocks of a scene: only the pieces of a QR code point at anything (a scene).</summary>
+    public static void SetupBlocks(JsonNode? blocks, RefMap map)
+    {
+        if (blocks is not JsonArray list)
+        {
+            return;
+        }
+
+        foreach (var block in list.OfType<JsonObject>().Where(b => Text(b["type"]) == QrPieces.Type))
+        {
+            if (block["config"] is JsonObject config)
+            {
+                Set(config, "scene", RefKind.PiecesScene, map);
             }
         }
     }

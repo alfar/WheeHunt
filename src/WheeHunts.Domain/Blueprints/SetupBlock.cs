@@ -23,8 +23,8 @@ public static class SetupSections
 /// <summary>
 /// One piece of content for the parent, never for the players: a step in the setup manual, a line in the run
 /// book or an item on the reset checklist. A Scene keeps these apart from its player-facing blocks, so nothing
-/// here can reach a phone. Only static text and images are allowed; there is nothing to play and no State to
-/// evaluate a condition against.
+/// here can reach a phone. Only static text and images are allowed, and in the handout section the pieces of a QR
+/// code (<see cref="QrPieces"/>); there is nothing to play and no State to evaluate a condition against.
 /// </summary>
 public sealed record SetupBlock(string Id, string Section, string Type, JsonElement Config);
 
@@ -33,7 +33,7 @@ public static class SetupBlockParser
     public const int MaxBlocksPerScene = 100;
 
     /// <summary>The block types a parent document can hold.</summary>
-    public static IReadOnlyList<string> AllowedTypes { get; } = ["text", "image"];
+    public static IReadOnlyList<string> AllowedTypes { get; } = ["text", "image", QrPieces.Type];
 
     public static IReadOnlyList<SetupBlock> Parse(string json)
     {
@@ -98,7 +98,7 @@ public static class SetupBlockParser
         }
 
         var typeName = o.String("type");
-        var type = BlockTypes.Find(typeName)
+        var type = typeName == QrPieces.Type ? null : BlockTypes.Find(typeName)
             ?? throw new RuleParseException("rules.unknown-type", $"{path}.type", $"Unknown block type '{typeName}'.");
         if (!AllowedTypes.Contains(typeName))
         {
@@ -106,7 +106,20 @@ public static class SetupBlockParser
         }
 
         var config = o.Required("config");
-        type.ValidateConfig(config, $"{path}.config");
+        if (type is null)
+        {
+            // The pieces of a QR code are a sheet to hand out, so they only make sense there.
+            if (section != SetupSections.Handout)
+            {
+                throw new RuleParseException("rules.not-allowed", $"{path}.section", $"A {QrPieces.Type} block belongs in the {SetupSections.Handout} section.");
+            }
+
+            QrPieces.Validate(config, $"{path}.config");
+        }
+        else
+        {
+            type.ValidateConfig(config, $"{path}.config");
+        }
 
         // A "visibleWhen" is an unknown property here and is rejected by Finish: nothing is evaluated for a parent.
         o.Finish();

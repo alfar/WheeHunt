@@ -3,7 +3,8 @@ import { BlockRenderer, type BlockView } from 'wheehunts-blocks'
 import { useApi } from '../../api/ApiContext'
 import type { ApiError } from '../../api/ApiError'
 import type { Block, Condition } from '../../api/types'
-import { Button, Card, ErrorBanner, Select } from '../../components/ui'
+import { Dialog } from '../../components/Dialog'
+import { Button, Card, ErrorBanner } from '../../components/ui'
 import { useT } from '../../i18n/I18n'
 import { addBlock, chainTo, maxDepth, removeBlock, shiftBlock, updateBlock, type Placement } from '../blocks/blockTree'
 import { blockTypes, findBlockType, newBlock } from '../blocks/blockTypes'
@@ -31,21 +32,43 @@ interface Props {
  * then the block itself, so a container with no settings of its own, such as the columns, is easy to reach.
  */
 export function SceneBlocksView({ blocks, onChange, allowedTypes, error, refs, flags, focusBlockId }: Props) {
-  const api = useApi()
   const t = useT()
   const [selectedId, setSelectedId] = useState<string | null>(focusBlockId ?? null)
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
+      <div className="flex flex-col gap-3">
+        <ScenePreview blocks={blocks} selectedId={selectedId} onSelect={setSelectedId} refs={refs} />
+        <AddBlock
+          label={t('scene.blocks.add')}
+          types={allowedTypes}
+          onAdd={(type) => { const block = newBlock(type); onChange(addBlock(blocks, null, 'top', block)); setSelectedId(block.id) }}
+        />
+      </div>
+
+      <aside className="flex flex-col gap-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto">
+        <BlockPanels blocks={blocks} onChange={onChange} selectedId={selectedId} onSelect={setSelectedId} allowedTypes={allowedTypes} error={error} refs={refs} flags={flags} />
+      </aside>
+    </div>
+  )
+}
+
+/** The scene as the phone draws it. A click picks the block under it (or the container, between the blocks inside one). */
+export function ScenePreview({ blocks, selectedId, onSelect, refs, className = '' }: {
+  blocks: Block[]
+  selectedId: string | null
+  onSelect: (id: string) => void
+  refs?: PlanRefs
+  className?: string
+}) {
+  const api = useApi()
+  const t = useT()
 
   const context: PreviewContext = {
     mediaUrl: (id) => api.mediaUrl(id, 'display'),
     refs: refs ?? noRefs,
     sampleRole: (n) => t('scene.preview.sampleRole', { n }),
   }
-
-  const chain = selectedId ? chainTo(blocks, selectedId) : null
-
-  // The path of the list each block of the chain is in, to find the server's error for it (`$[0].children.left`).
-  const listPaths: string[] = []
-  chain?.forEach((p, i) => listPaths.push(i === 0 ? '$' : `${listPaths[i - 1]}[${chain[i - 1].index}].children.${p.area}`))
 
   // Every drawn block gets a wrapper that says which block it is. The click is read once, at the top (below), so
   // the controls inside a puzzle never act: this is a picture of the scene, not a game.
@@ -62,71 +85,104 @@ export function SceneBlocksView({ blocks, onChange, allowedTypes, error, refs, f
     e.preventDefault()
     e.stopPropagation()
     const id = (e.target as HTMLElement).closest<HTMLElement>('[data-block-id]')?.dataset.blockId
-    if (id) setSelectedId(id)
-  }
-
-  const addTo = (parentId: string | null, area: string, type: string) => {
-    const block = newBlock(type)
-    onChange(addBlock(blocks, parentId, area, block))
-    setSelectedId(block.id)
-  }
-
-  const remove = (p: Placement) => {
-    onChange(removeBlock(blocks, p.block.id))
-    setSelectedId(p.parent?.id ?? null)
+    if (id) onSelect(id)
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
-      <div className="flex flex-col gap-3">
-        <div
-          onMouseDownCapture={(e) => e.preventDefault()}
-          onClickCapture={pick}
-          onSubmitCapture={(e) => e.preventDefault()}
-          // Controls get no pointer events, so a click on a puzzle's button (even a disabled one, which browsers do not
-          // report) lands on the block around it.
-          className="flex flex-col gap-4 rounded-xl bg-slate-50 p-4 ring-1 ring-slate-300 [&_:is(button,input,textarea,select,label)]:pointer-events-none"
-        >
-          {blocks.length === 0 && <p className="text-sm text-slate-500">{t('scene.noBlocks')}</p>}
-          {blocks.map((block) => (
-            <BlockRenderer key={block.id} block={toBlockView(block, context)} onAttempt={async () => null} attemptChild={async () => null} wrap={wrap} />
-          ))}
-        </div>
-        <AddBlock label={t('scene.blocks.add')} types={allowedTypes} onAdd={(type) => addTo(null, 'top', type)} />
-      </div>
-
-      <aside className="flex flex-col gap-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto">
-        {!chain && <p className="rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-500">{t('scene.preview.pick')}</p>}
-        {chain?.map((p, i) => (
-          <BlockPanel
-            key={p.block.id}
-            placement={p}
-            depth={i + 1}
-            selected={i === chain.length - 1}
-            root={blocks}
-            onChange={onChange}
-            onSelect={setSelectedId}
-            onAdd={addTo}
-            onRemove={() => remove(p)}
-            allowedTypes={allowedTypes}
-            error={error && error.blockIndexIn(listPaths[i]) === p.index ? error : null}
-            refs={refs}
-            flags={flags}
-          />
-        ))}
-      </aside>
+    <div
+      onMouseDownCapture={(e) => e.preventDefault()}
+      onClickCapture={pick}
+      onSubmitCapture={(e) => e.preventDefault()}
+      // Controls get no pointer events, so a click on a puzzle's button (even a disabled one, which browsers do not
+      // report) lands on the block around it.
+      className={`flex flex-col gap-4 rounded-xl bg-slate-50 p-4 ring-1 ring-slate-300 [&_:is(button,input,textarea,select,label)]:pointer-events-none ${className}`}
+    >
+      {blocks.length === 0 && <p className="text-sm text-slate-500">{t('scene.noBlocks')}</p>}
+      {blocks.map((block) => (
+        <BlockRenderer key={block.id} block={toBlockView(block, context)} onAttempt={async () => null} attemptChild={async () => null} wrap={wrap} />
+      ))}
     </div>
   )
 }
 
-/** A list of the block types to add, as a drop-down that adds the chosen one and goes back to empty. */
-function AddBlock({ label, types, onAdd }: { label: string; types: string[]; onAdd: (type: string) => void }) {
+/** The settings of the picked block: its parents from the outside in, then the block itself. */
+export function BlockPanels({ blocks, onChange, selectedId, onSelect, allowedTypes, error, refs, flags, empty }: {
+  blocks: Block[]
+  onChange: (blocks: Block[]) => void
+  selectedId: string | null
+  onSelect: (id: string | null) => void
+  allowedTypes: string[]
+  error?: ApiError | null
+  refs?: PlanRefs
+  flags?: string[]
+  /** Shown when no block is picked. */
+  empty?: ReactNode
+}) {
   const t = useT()
+  const chain = selectedId ? chainTo(blocks, selectedId) : null
+
+  // The path of the list each block of the chain is in, to find the server's error for it (`$[0].children.left`).
+  const listPaths: string[] = []
+  chain?.forEach((p, i) => listPaths.push(i === 0 ? '$' : `${listPaths[i - 1]}[${chain[i - 1].index}].children.${p.area}`))
+
+  const addTo = (parentId: string, area: string, type: string) => {
+    const block = newBlock(type)
+    onChange(addBlock(blocks, parentId, area, block))
+    onSelect(block.id)
+  }
+
+  const remove = (p: Placement) => {
+    onChange(removeBlock(blocks, p.block.id))
+    onSelect(p.parent?.id ?? null)
+  }
+
   return (
-    <Select label={label} value="" onChange={(e) => e.target.value && onAdd(e.target.value)}>
-      <option value="" />
-      {blockTypes.filter((b) => types.includes(b.type)).map((b) => <option key={b.type} value={b.type}>{t(b.label)}</option>)}
-    </Select>
+    <>
+      {!chain && (empty ?? <p className="rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-500">{t('scene.preview.pick')}</p>)}
+      {chain?.map((p, i) => (
+        <BlockPanel
+          key={p.block.id}
+          placement={p}
+          depth={i + 1}
+          selected={i === chain.length - 1}
+          root={blocks}
+          onChange={onChange}
+          onSelect={onSelect}
+          onAdd={addTo}
+          onRemove={() => remove(p)}
+          allowedTypes={allowedTypes}
+          error={error && error.blockIndexIn(listPaths[i]) === p.index ? error : null}
+          refs={refs}
+          flags={flags}
+        />
+      ))}
+    </>
+  )
+}
+
+/** What to call a block in a list: its kind, with the start of what it says when it says something. */
+export function blockLabel(block: { type: string; config: Record<string, unknown> }, t: ReturnType<typeof useT>): string {
+  const info = findBlockType(block.type)
+  const kind = info ? t(info.label) : block.type
+  const text = [block.config.text, block.config.prompt, block.config.title].find((v): v is string => typeof v === 'string' && v.trim() !== '')
+  return text ? `${kind}: ${text.slice(0, 24)}` : kind
+}
+
+/** A button that opens the palette of block types to add; the chosen type is handed to `onAdd`. */
+function AddBlock({ label, title = label, types, onAdd }: { label: string; title?: string; types: string[]; onAdd: (type: string) => void }) {
+  const t = useT()
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button className="self-start" onClick={() => setOpen(true)}>+ {label}</Button>
+      <Dialog open={open} onClose={() => setOpen(false)} title={title}>
+        <div className="grid grid-cols-2 gap-2">
+          {blockTypes.filter((b) => types.includes(b.type)).map((b) => (
+            <Button key={b.type} onClick={() => { setOpen(false); onAdd(b.type) }}>{t(b.label)}</Button>
+          ))}
+        </div>
+      </Dialog>
+    </>
   )
 }
 
@@ -194,12 +250,26 @@ function BlockPanel({ placement, depth, selected, root, onChange, onSelect, onAd
         depth >= maxDepth
           ? <p className="text-sm text-slate-500">{t('block.area.maxDepth')}</p>
           : info.areas.map((area) => (
-            <AddBlock
-              key={area.name}
-              label={t('scene.blocks.addTo', { area: t(area.label) })}
-              types={allowedTypes.filter((type) => !info.cannotHold?.includes(type))}
-              onAdd={(type) => onAdd(block.id, area.name, type)}
-            />
+            <section key={area.name} aria-label={t(area.label)} className="flex flex-col gap-1 rounded-md border border-dashed border-slate-300 p-2">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t(area.label)}</h4>
+              {(block.children?.[area.name] ?? []).length === 0 && <p className="text-sm text-slate-400">{t('block.area.empty')}</p>}
+              {(block.children?.[area.name] ?? []).map((child) => (
+                <button
+                  key={child.id}
+                  type="button"
+                  onClick={() => onSelect(child.id)}
+                  className="truncate rounded px-2 py-1 text-left text-sm text-slate-800 hover:bg-slate-100"
+                >
+                  {blockLabel(child, t)}
+                </button>
+              ))}
+              <AddBlock
+                label={t('scene.blocks.add')}
+                title={t('scene.blocks.addTo', { area: t(area.label) })}
+                types={allowedTypes.filter((type) => !info.cannotHold?.includes(type))}
+                onAdd={(type) => onAdd(block.id, area.name, type)}
+              />
+            </section>
           ))
       )}
 

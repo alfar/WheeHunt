@@ -47,9 +47,46 @@ public static class PlanValidator
         if (plan is Hunts.Hunt hunt)
         {
             Unfinished(hunt, issues);
+            QrPiecesHandedOut(hunt, issues);
         }
 
         return issues;
+    }
+
+    /// <summary>
+    /// A scene's QR code that is cut into pieces is only useful when every piece is handed out somewhere in the hunt: the
+    /// handout blocks that cut the same scene's code are put together, and a piece none of them hands out is reported once
+    /// per scene. Blocks that cut one code into different numbers of pieces cannot be put together, which is reported too.
+    /// </summary>
+    private static void QrPiecesHandedOut(Hunts.Hunt hunt, List<ValidationIssue> issues)
+    {
+        var bySceneCut = hunt.Scenes
+            .SelectMany(s => s.SetupBlocks.Where(b => b.Type == QrPieces.Type))
+            .Select(b => QrPieces.Read(b.Config))
+            .Where(c => c.Scene is { } scene && hunt.Scenes.Any(s => s.Id == scene))
+            .GroupBy(c => c.Scene!.Value);
+
+        foreach (var group in bySceneCut)
+        {
+            var subject = group.Key.ToString();
+            var counts = group.Select(c => c.Pieces).Distinct().ToList();
+            if (counts.Count > 1)
+            {
+                issues.Add(new ValidationIssue(ValidationIssue.Warning, "qrpieces.pieces.differ", subject));
+                continue;
+            }
+
+            var handedOut = group.SelectMany(c => c.Parts).ToHashSet();
+            var missing = Enumerable.Range(1, counts[0]).Where(p => !handedOut.Contains(p)).ToList();
+            if (missing.Count > 0)
+            {
+                issues.Add(new ValidationIssue(
+                    ValidationIssue.Warning,
+                    "qrpieces.part.unobtainable",
+                    subject,
+                    new Dictionary<string, string> { ["scene"] = subject, ["parts"] = string.Join(", ", missing) }));
+            }
+        }
     }
 
     /// <summary>
@@ -76,6 +113,30 @@ public static class PlanValidator
                 }
 
                 foreach (var field in type.Missing(block.Config))
+                {
+                    found = true;
+                    issues.Add(new ValidationIssue(
+                        ValidationIssue.Warning,
+                        "hunt.field.missing",
+                        block.Id,
+                        new Dictionary<string, string> { ["scene"] = scene.Id.ToString(), ["field"] = field }));
+                }
+            }
+        }
+
+        // The pieces of a QR code: the scene it is cut from, and which pieces to hand out. A scene that is gone counts as not chosen.
+        foreach (var scene in hunt.Scenes)
+        {
+            foreach (var block in scene.SetupBlocks.Where(b => b.Type == QrPieces.Type))
+            {
+                var config = QrPieces.Read(block.Config);
+                var fields = QrPieces.Missing(config).ToList();
+                if (config.Scene is { } cut && hunt.Scenes.All(s => s.Id != cut) && !fields.Contains("scene"))
+                {
+                    fields.Insert(0, "scene");
+                }
+
+                foreach (var field in fields)
                 {
                     found = true;
                     issues.Add(new ValidationIssue(
