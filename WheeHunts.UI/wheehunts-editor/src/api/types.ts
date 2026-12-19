@@ -243,10 +243,13 @@ export interface PlanInput {
   language: string | null
 }
 
-/** A new hunt: blank, or a copy of one of the author's blueprints. */
+/** A new hunt: blank, or a copy of a blueprint the author may read. */
 export interface HuntInput extends PlanInput {
   blueprintId?: string
 }
+
+/** A new blueprint: empty, or a copy of a blueprint the author may read. */
+export type NewBlueprintInput = HuntInput
 
 /** Something a lift could not take along: a `rule` or `condition` that reaches outside the chosen scenes (`outside`) or belongs to none (`unattached`). */
 export interface LeftOut {
@@ -314,13 +317,14 @@ export interface Api {
   listBlueprints(filter?: BlueprintFilter): Promise<BlueprintSummary[]>
   /** The material and tool catalogue, to name what a blueprint needs. */
   listMaterials(): Promise<Material[]>
-  createBlueprint(input: PlanInput): Promise<Blueprint>
+  /** Empty, or (with `blueprintId`) a private copy of a blueprint the author may read (their own or a public one). */
+  createBlueprint(input: NewBlueprintInput): Promise<Blueprint>
   /** Publishes a blueprint (every author can then list, read, add and merge it) or makes it private again. Owner only. */
   setVisibility(blueprintId: string, isPublic: boolean): Promise<Blueprint>
   /** Replaces what a blueprint says about itself. Owner only. */
   setDetails(blueprintId: string, details: DetailsInput): Promise<Blueprint>
   listHunts(): Promise<HuntSummary[]>
-  /** Blank, or (with `blueprintId`) a copy of one of the author's blueprints. */
+  /** Blank, or (with `blueprintId`) a copy of a blueprint the author may read (their own or a public one). */
   createHunt(input: HuntInput): Promise<Hunt>
   getHunt(id: string): Promise<Hunt>
   getBlueprint(id: string): Promise<Blueprint>

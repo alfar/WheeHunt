@@ -8,7 +8,7 @@ namespace WheeHunts.Api.Contracts;
 // ---- Parent (signed in) ----
 
 /// <summary>
-/// A new hunt: blank, or (with <see cref="BlueprintId"/>, one of the author's own) starting from a copy of a blueprint.
+/// A new hunt: blank, or (with <see cref="BlueprintId"/>, one the author may read: their own or a public one) starting from a copy of a blueprint.
 /// </summary>
 public sealed record HuntRequest(string Title, string? Description, string? Language, Guid? BlueprintId = null);
 

@@ -57,7 +57,7 @@ public static class HuntEndpoints
         return Results.Ok(items);
     }
 
-    /// <summary>A new hunt: blank, or starting from a copy of one of the author's blueprints.</summary>
+    /// <summary>A new hunt: blank, or starting from a copy of one the author may read (their own or a public one).</summary>
     private static async Task<IResult> Create(
         HuntRequest request, ClaimsPrincipal user, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct)
     {
@@ -138,7 +138,7 @@ public static class HuntEndpoints
             new LiftResponse(PlanDto.From(lifted.Blueprint), lifted.LeftOut.Select(l => new LeftOutDto(l.Kind, l.Id, l.Reason)).ToList()));
     }
 
-    /// <summary>Adds a copy of one of the author's blueprints to the hunt. The same blueprint can be added again.</summary>
+    /// <summary>Adds a copy of one the author may read (their own or a public one) to the hunt. The same blueprint can be added again.</summary>
     private static async Task<IResult> AddBlueprint(
         Guid id, AddBlueprintRequest request, ClaimsPrincipal user, WheeHuntsDbContext db, TimeProvider clock,
         CancellationToken ct)

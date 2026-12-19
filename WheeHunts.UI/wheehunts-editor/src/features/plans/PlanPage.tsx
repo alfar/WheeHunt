@@ -182,7 +182,7 @@ function PlanBar({ plan, title, status, issueCount, canShare, onOpen }: {
   const hunt = plan.kind === 'hunt'
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-slate-200 bg-white px-4 py-2">
-      <Link to="/" className="inline-flex items-center gap-1 text-sm text-teal-700 hover:underline"><ArrowLeftIcon className="size-4" aria-hidden="true" />{t('plan.back')}</Link>
+      <Link to={hunt ? '/hunts' : '/blueprints'} className="inline-flex items-center gap-1 text-sm text-teal-700 hover:underline"><ArrowLeftIcon className="size-4" aria-hidden="true" />{t(hunt ? 'plan.back' : 'plan.back.blueprints')}</Link>
       <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-slate-900">{title || t('common.untitled')}</h1>
       <SaveBar status={status.status} onSave={() => void status.saveNow()} />
       <TourButton id="editor" />
@@ -318,7 +318,7 @@ function DeletePlan({ plan }: { plan: Plan }) {
         disabled={action.busy}
         onConfirm={() => void action.run(async () => {
           await api.deletePlan(plan)
-          navigate('/')
+          navigate(plan.kind === 'hunt' ? '/hunts' : '/blueprints')
         })}
       >
         {t(plan.kind === 'hunt' ? 'hunt.delete' : 'plan.delete')}

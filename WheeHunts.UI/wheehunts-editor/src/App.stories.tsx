@@ -5,7 +5,7 @@ import { useApi } from './api/ApiContext'
 import { AppShell } from './components/AppShell'
 import { Loading } from './components/ui'
 import { AuthPage } from './features/auth/AuthPage'
-import { HomePage } from './features/plans/HomePage'
+import { BlueprintsPage, HuntsPage } from './features/plans/PlanListPages'
 import { PlanPage } from './features/plans/PlanPage'
 import { ScenePage } from './features/scene/ScenePage'
 import { sampleUser } from './api/mockApi'
@@ -32,8 +32,11 @@ function Walkthrough() {
 
 export const SignIn: Story = { render: () => <AuthPage onSignedIn={() => {}} /> }
 
-/** Hunts first, the blueprint library below. */
-export const Home: Story = { render: () => <HomePage /> }
+/** The author's hunts. */
+export const Hunts: Story = { render: () => <HuntsPage /> }
+
+/** The author's own blueprints. */
+export const Blueprints: Story = { render: () => <BlueprintsPage /> }
 
 function WithBlueprint({ children }: { children: (plan: Blueprint) => ReactNode }) {
   const api = useApi()

@@ -134,10 +134,23 @@ public static class BlueprintEndpoints
     }
 
     private static async Task<IResult> Create(
-        BlueprintRequest request, ClaimsPrincipal user, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct)
+        NewBlueprintRequest request, ClaimsPrincipal user, WheeHuntsDbContext db, TimeProvider clock, CancellationToken ct)
     {
-        var blueprint = Blueprint.Create(
-            user.GetAuthorId(), request.Title, request.Description, request.Language, clock.GetUtcNow());
+        var now = clock.GetUtcNow();
+        var blueprint = Blueprint.Create(user.GetAuthorId(), request.Title, request.Description, request.Language, now);
+        if (request.BlueprintId is { } sourceId)
+        {
+            // Someone else's private blueprint and a missing one are the same "not found". The copy is always private.
+            var source = await LoadReadable(db, sourceId, user, ct)
+                ?? throw new DomainException("blueprint.not-found", "There is no such blueprint.", kind: DomainErrorKind.NotFound);
+            var added = blueprint.AddFragment(source, now);
+            blueprint.SetEntryAndExit(
+                source.EntrySceneId is { } entry ? added.Scenes.GetValueOrDefault(entry) : null,
+                source.ExitSceneId is { } exit ? added.Scenes.GetValueOrDefault(exit) : null,
+                now);
+            blueprint.SetDetails(source.Details, now);
+        }
+
         db.Blueprints.Add(blueprint);
         await db.SaveChangesAsync(ct);
         return Results.Created($"{Path}/{blueprint.Id}", PlanDto.From(blueprint));

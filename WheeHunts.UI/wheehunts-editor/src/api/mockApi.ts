@@ -228,9 +228,17 @@ export function createMockApi(options: MockApiOptions = {}): Api {
     },
     async createBlueprint(input) {
       await wait()
+      const { blueprintId, ...own } = input
+      const source = blueprintId ? (plan({ kind: 'blueprint', id: blueprintId }) as Blueprint) : null
+      // A copy: new scene ids, private, and nothing links back to the original.
+      const sceneIds = new Map((source?.scenes ?? []).map((s) => [s.id, id()]))
+      const scenes = structuredClone(source?.scenes ?? []).map((s) => ({ ...s, id: sceneIds.get(s.id)! }))
       const b: Blueprint = {
-        id: id(), kind: 'blueprint', ...input, startSceneId: null, scenes: [], connections: [], characters: [], items: [], rules: {},
-        entrySceneId: null, exitSceneId: null, createdAt: now(), updatedAt: now(),
+        id: id(), kind: 'blueprint', ...own, startSceneId: null, scenes, connections: [],
+        characters: structuredClone(source?.characters ?? []), items: structuredClone(source?.items ?? []), rules: structuredClone(source?.rules ?? {}),
+        entrySceneId: source?.entrySceneId ? sceneIds.get(source.entrySceneId) ?? null : null,
+        exitSceneId: source?.exitSceneId ? sceneIds.get(source.exitSceneId) ?? null : null,
+        details: structuredClone(source?.details ?? null), isPublic: false, mine: true, createdAt: now(), updatedAt: now(),
       }
       plans.set(b.id, b)
       return structuredClone(b)

@@ -6,6 +6,12 @@ namespace WheeHunts.Api.Contracts;
 
 public sealed record BlueprintRequest(string Title, string? Description, string? Language);
 
+/// <summary>
+/// A new blueprint: empty, or (with <see cref="BlueprintId"/>, one the author may read: their own or a public one) starting
+/// from a copy of it. The copy keeps nothing but the content and the details; it is private and has no link back to speak of.
+/// </summary>
+public sealed record NewBlueprintRequest(string Title, string? Description, string? Language, Guid? BlueprintId = null);
+
 public sealed record SceneRequest(string Title, string? Description, SceneMedium Medium, string? Place);
 
 /// <summary><see cref="UnlockWhen"/> is a condition in the rules language; it needs <see cref="Enforced"/>.</summary>

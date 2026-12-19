@@ -321,6 +321,72 @@ public class PublicBlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFact
         Assert.Contains("unobtainium", (await Json(response)).GetProperty("detail").GetString());
     }
 
+    // ---- A blueprint based on another ----
+
+    [Fact]
+    public async Task A_blueprint_can_be_based_on_a_public_one_as_a_someonesPrivatecopy_with_its_content_and_details()
+    {
+        var owner = await factory.CreateAuthorClientAsync("Owner");
+        var other = await factory.CreateAuthorClientAsync("Other");
+        var (source, _) = await ChartBlueprint(owner);
+        Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync($"/api/blueprints/{source}/details", new
+        {
+            ageMin = 8, ageMax = 14, prepMinutes = 25, materials = new object[] { new { id = "paper", quantity = 2 } },
+        }, Ct)).StatusCode);
+        await Publish(owner, source);
+
+        var response = await other.PostAsJsonAsync("/api/blueprints", new { title = "Min udgave", language = "da", blueprintId = source }, Ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var copy = await Json(response);
+        var copyId = copy.GetProperty("id").GetGuid();
+        Assert.Equal("Min udgave", copy.GetProperty("title").GetString());
+        Assert.Equal(1, copy.GetProperty("scenes").GetArrayLength());
+        Assert.NotEqual(source, copyId);
+        Assert.False(copy.GetProperty("isPublic").GetBoolean());
+        Assert.True(copy.GetProperty("mine").GetBoolean());
+        Assert.Equal(25, copy.GetProperty("details").GetProperty("prepMinutes").GetInt32());
+        Assert.Single(copy.GetProperty("items").EnumerateArray());
+
+        // It is a copy: changing it leaves the original alone, and it shows in the author's own list only.
+        await Put(other, $"/api/blueprints/{copyId}/items", "[]");
+        Assert.Single((await Json(await owner.GetAsync($"/api/blueprints/{source}", Ct))).GetProperty("items").EnumerateArray());
+        Assert.DoesNotContain(await List(owner, "?scope=mine"), b => b.GetProperty("id").GetGuid() == copyId);
+        Assert.Contains(await List(other, "?scope=mine"), b => b.GetProperty("id").GetGuid() == copyId);
+    }
+
+    [Fact]
+    public async Task A_blueprint_can_be_based_on_the_authors_own_someonesPrivateone()
+    {
+        var owner = await factory.CreateAuthorClientAsync("Owner");
+        var (source, _) = await ChartBlueprint(owner);
+
+        var response = await owner.PostAsJsonAsync("/api/blueprints", new { title = "Kopi", blueprintId = source }, Ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(1, (await Json(response)).GetProperty("scenes").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_blueprint_cannot_be_based_on_someone_elses_someonesPrivateone_or_a_missing_one_or_a_hunt()
+    {
+        var owner = await factory.CreateAuthorClientAsync("Owner");
+        var stranger = await factory.CreateAuthorClientAsync("Stranger");
+        var (source, _) = await ChartBlueprint(owner);
+        var hunt = await CreateHunt(owner);
+
+        var someonesPrivate = await stranger.PostAsJsonAsync("/api/blueprints", new { title = "Spion", blueprintId = source }, Ct);
+        var missing = await stranger.PostAsJsonAsync("/api/blueprints", new { title = "Spion", blueprintId = Guid.NewGuid() }, Ct);
+        var aHunt = await owner.PostAsJsonAsync("/api/blueprints", new { title = "Jagt", blueprintId = hunt }, Ct);
+
+        // The same answer for a private one and a missing one, so ids cannot be probed.
+        Assert.Equal(HttpStatusCode.NotFound, someonesPrivate.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, aHunt.StatusCode);
+        // Nothing was left behind by the refused requests.
+        Assert.DoesNotContain(await List(stranger, "?scope=mine"), b => b.GetProperty("title").GetString() == "Spion");
+    }
+
     // ---- Merging a scene ----
 
     [Fact]
@@ -354,7 +420,7 @@ public class PublicBlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFact
     }
 
     [Fact]
-    public async Task A_scene_can_be_merged_into_a_blueprint_too_and_ones_own_private_blueprint_is_a_valid_source()
+    public async Task A_scene_can_be_merged_into_a_blueprint_too_and_ones_own_someonesPrivateblueprint_is_a_valid_source()
     {
         var owner = await factory.CreateAuthorClientAsync("Owner");
         var (source, chart) = await ChartBlueprint(owner);
@@ -368,7 +434,7 @@ public class PublicBlueprintApiTests(ApiFactory factory) : IClassFixture<ApiFact
     }
 
     [Fact]
-    public async Task Someone_elses_private_blueprint_cannot_be_merged_and_looks_like_a_missing_one()
+    public async Task Someone_elses_someonesPrivateblueprint_cannot_be_merged_and_looks_like_a_missing_one()
     {
         var owner = await factory.CreateAuthorClientAsync("Owner");
         var stranger = await factory.CreateAuthorClientAsync("Stranger");

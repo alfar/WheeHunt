@@ -6,7 +6,7 @@ import { AppShell } from './components/AppShell'
 import { Loading } from './components/ui'
 import { AuthPage } from './features/auth/AuthPage'
 import { PrintRoutes } from './features/print/PrintApp'
-import { HomePage } from './features/plans/HomePage'
+import { BlueprintsPage, HuntsPage } from './features/plans/PlanListPages'
 import { PlanPage } from './features/plans/PlanPage'
 import { ScenePage } from './features/scene/ScenePage'
 import { I18nProvider, useI18n } from './i18n/I18n'
@@ -62,7 +62,7 @@ function Editor() {
 }
 
 /**
- * Routes: / (hunts, then blueprints), /hunts/:id and /blueprints/:id, each with /scenes/:sceneId[/blocks/:blockId]
+ * Routes: / and /hunts (the author's hunts), /blueprints (their own blueprints), /hunts/:id and /blueprints/:id, each with /scenes/:sceneId[/blocks/:blockId]
  * under it (and /hunts/:id/print[/:doc[/:sceneId]], see Editor)
  */
 export function Routes() {
@@ -73,5 +73,6 @@ export function Routes() {
     return <ScenePage kind={kind} planId={id} sceneId={sceneId} blockId={fourth === 'blocks' ? blockId : null} />
   }
   if (kind && id) return <PlanPage kind={kind} planId={id} />
-  return <HomePage />
+  if (first === 'blueprints') return <BlueprintsPage />
+  return <HuntsPage />
 }
