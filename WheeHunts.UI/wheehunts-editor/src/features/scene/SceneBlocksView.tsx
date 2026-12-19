@@ -107,7 +107,7 @@ export function ScenePreview({ blocks, selectedId, onSelect, refs, className = '
 }
 
 /** The settings of the picked block: its parents from the outside in, then the block itself. */
-export function BlockPanels({ blocks, onChange, selectedId, onSelect, allowedTypes, error, refs, flags, empty }: {
+export function BlockPanels({ blocks, onChange, selectedId, onSelect, allowedTypes, error, refs, flags, empty, blockExtra }: {
   blocks: Block[]
   onChange: (blocks: Block[]) => void
   selectedId: string | null
@@ -118,6 +118,8 @@ export function BlockPanels({ blocks, onChange, selectedId, onSelect, allowedTyp
   flags?: string[]
   /** Shown when no block is picked. */
   empty?: ReactNode
+  /** Extra content under the settings of a block, such as a button that belongs to one block type. */
+  blockExtra?: (block: Block) => ReactNode
 }) {
   const t = useT()
   const chain = selectedId ? chainTo(blocks, selectedId) : null
@@ -155,6 +157,7 @@ export function BlockPanels({ blocks, onChange, selectedId, onSelect, allowedTyp
           error={error && error.blockIndexIn(listPaths[i]) === p.index ? error : null}
           refs={refs}
           flags={flags}
+          extra={blockExtra?.(p.block)}
         />
       ))}
     </>
@@ -188,7 +191,7 @@ function AddBlock({ label, title = label, types, onAdd }: { label: string; title
 }
 
 /** The settings of one block: what the block card of the list view has, for a block picked in the preview. */
-function BlockPanel({ placement, depth, selected, root, onChange, onSelect, onAdd, onRemove, allowedTypes, error, refs, flags }: {
+function BlockPanel({ placement, depth, selected, root, onChange, onSelect, onAdd, onRemove, allowedTypes, error, refs, flags, extra }: {
   placement: Placement
   /** How many levels down the block is (a top-level block is level 1). */
   depth: number
@@ -203,6 +206,7 @@ function BlockPanel({ placement, depth, selected, root, onChange, onSelect, onAd
   error: ApiError | null
   refs?: PlanRefs
   flags?: string[]
+  extra?: ReactNode
 }) {
   const t = useT()
   const { block, index, siblings } = placement
@@ -239,6 +243,8 @@ function BlockPanel({ placement, depth, selected, root, onChange, onSelect, onAd
           <ConfigForm fields={info.fields} config={block.config} onChange={(config) => replace({ ...block, config })} />
         </div>
       )}
+
+      {extra}
 
       {refs && (
         <div data-tour={selected ? 'panel-block-visible' : undefined}>

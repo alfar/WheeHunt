@@ -289,11 +289,20 @@ internal static class FragmentRefs
             return;
         }
 
-        foreach (var block in list.OfType<JsonObject>().Where(b => Text(b["type"]) == QrPieces.Type))
+        foreach (var block in list.OfType<JsonObject>())
         {
-            if (block["config"] is JsonObject config)
+            if (Text(block["type"]) == QrPieces.Type && block["config"] is JsonObject config)
             {
                 Set(config, "scene", RefKind.PiecesScene, map);
+            }
+
+            // The blocks inside a columns block.
+            if (block["children"] is JsonObject areas)
+            {
+                foreach (var area in areas)
+                {
+                    SetupBlocks(area.Value, map);
+                }
             }
         }
     }

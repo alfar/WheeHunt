@@ -51,6 +51,8 @@ export interface SetupBlock {
   section: SetupSection
   type: string
   config: Record<string, unknown>
+  /** For a `columns` block (handouts only): the blocks inside it, by area (`left`, `right`). They share its section. */
+  children?: Record<string, SetupBlock[]>
 }
 
 export interface Scene {

@@ -11,7 +11,12 @@ import { ConfigForm } from '../blocks/ConfigForm'
 import { planPath } from '../plans/usePlan'
 import { Tour, TourButton } from '../tour/Tour'
 import type { PlanRefs } from '../rules/refs'
+import { ChessDiagramForm } from '../chess/ChessDiagramForm'
+import { CipherForm } from '../ciphers/CipherForm'
+import { CoordinateGridForm } from '../grid/CoordinateGridForm'
+import { cipherConfig, defaultAlphabet, newCipher } from '../ciphers/tables'
 import { QrPiecesForm } from './QrPiecesForm'
+import { addSetupChild, findSetup, flattenSetup, isTopLevel, removeSetup, SETUP_AREAS, updateSetup } from './setupTree'
 import type { SceneDraft } from './SceneEditor'
 import { BlockPanels, ScenePreview, blockLabel } from './SceneBlocksView'
 import { EyeIcon, XMarkIcon } from '@heroicons/react/24/outline'
@@ -49,7 +54,8 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
       : draft.setupBlocks.some((b) => b.id === focusBlockId) ? { kind: 'setup', id: focusBlockId }
         : { kind: 'block', id: focusBlockId })
   // What the palette adds: a block for the players, or a step of the given kind.
-  const [palette, setPalette] = useState<null | 'blocks' | { section: SetupSection }>(null)
+  // With a `parent`, the step goes into one column of that columns block.
+  const [palette, setPalette] = useState<null | 'blocks' | { section: SetupSection; parent?: { id: string; area: string } }>(null)
   const set = (patch: Partial<SceneDraft>) => onChange({ ...draft, ...patch })
   const aboutSetup = error?.source === 'setup'
 
@@ -62,11 +68,22 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
     setPicked({ kind: 'block', id: block.id })
     setPalette(null)
   }
-  const addSetupBlock = (type: string, section: SetupSection) => {
+  const addSetupBlock = (type: string, section: SetupSection, parent?: { id: string; area: string }) => {
     const { id, config } = newBlock(type)
-    set({ setupBlocks: [...draft.setupBlocks, { id, section, type, config }] })
+    // A cipher starts with the letters of the hunt's language.
+    const start = type === 'cipher' ? cipherConfig(newCipher(plan.language ?? 'da')) : config
+    const block: SetupBlock = { id, section, type, config: start }
+    set({ setupBlocks: parent ? addSetupChild(draft.setupBlocks, parent.id, parent.area, block) : [...draft.setupBlocks, block] })
     setPicked({ kind: 'setup', id })
     setPalette(null)
+  }
+
+  const hasMorseChart = flattenSetup(draft.setupBlocks).some((b) => b.type === 'cipher' && b.section === 'handout' && b.config.cipher === 'morse')
+  /** Adds the Morse chart (key only) to this scene's handouts, so the lamp's message can be decoded. */
+  const addMorseChart = () => {
+    const id = `cipher-${crypto.randomUUID().slice(0, 8)}`
+    const config = cipherConfig({ ...newCipher(plan.language ?? 'da'), cipher: 'morse', alphabet: defaultAlphabet('morse', plan.language ?? 'da'), showMessage: false })
+    set({ setupBlocks: [...draft.setupBlocks, { id, section: 'handout', type: 'cipher', config }] })
   }
 
   const roles = plan.characters.filter((r) => r.startScene === sceneId)
@@ -101,15 +118,7 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
             <div key={s} role="group" aria-label={t(`setup.section.${s}`)} className="flex flex-col gap-0.5">
               <h3 className="px-2 pt-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{t(`setup.section.${s}`)}</h3>
               {draft.setupBlocks.filter((b) => b.section === s).map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  aria-pressed={picked.kind === 'setup' && picked.id === b.id}
-                  onClick={() => setPicked({ kind: 'setup', id: b.id })}
-                  className="rounded py-1 pl-5 pr-2 text-left text-sm text-slate-800 hover:bg-slate-100 aria-pressed:bg-teal-50 aria-pressed:text-teal-900"
-                >
-                  <span className="block truncate">{blockLabel(b, t)}</span>
-                </button>
+                <SetupNode key={b.id} block={b} depth={0} selectedId={picked.kind === 'setup' ? picked.id : null} onSelect={(id) => setPicked({ kind: 'setup', id })} />
               ))}
               <button
                 type="button"
@@ -173,15 +182,23 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
             error={aboutSetup ? null : error}
             refs={refs}
             flags={flags}
+            blockExtra={(block) => block.type === 'morse-lamp' && (
+              <div className="flex flex-col gap-1">
+                <Button onClick={addMorseChart} disabled={hasMorseChart}>{t('morse.addChart')}</Button>
+                <p className="text-xs text-slate-500">{hasMorseChart ? t('morse.addChart.done') : t('morse.addChart.help')}</p>
+              </div>
+            )}
           />
         )}
 
         {picked.kind === 'setup' && (() => {
-          const index = draft.setupBlocks.findIndex((b) => b.id === picked.id)
-          const block = draft.setupBlocks[index]
+          const block = findSetup(draft.setupBlocks, picked.id)
           if (!block) return <p className="text-sm text-slate-500">{t('scene.ws.pick')}</p>
+          // An error is reported against the top-level block that holds the broken one.
+          const index = draft.setupBlocks.findIndex((b) => flattenSetup([b]).some((x) => x.id === block.id))
+          const top = isTopLevel(draft.setupBlocks, block.id)
           const info = findBlockType(block.type)
-          const replace = (next: SetupBlock) => set({ setupBlocks: draft.setupBlocks.map((b) => (b.id === block.id ? next : b)) })
+          const replace = (next: SetupBlock) => set({ setupBlocks: updateSetup(draft.setupBlocks, block.id, () => next) })
           return (
             <Card className="flex flex-col gap-3">
               <div className="flex items-center justify-between">
@@ -190,17 +207,33 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
                   data-tour="panel-setup-delete"
                   variant="ghost"
                   aria-label={t('common.delete')}
-                  onClick={() => { set({ setupBlocks: draft.setupBlocks.filter((b) => b.id !== block.id) }); setPicked({ kind: 'details' }) }}
+                  onClick={() => { set({ setupBlocks: removeSetup(draft.setupBlocks, block.id) }); setPicked({ kind: 'details' }) }}
                 >
                   <XMarkIcon className="size-4" aria-hidden="true" />
                 </Button>
               </div>
-              <Select data-tour="panel-setup-section" label={t('setup.section')} value={block.section} onChange={(e) => replace({ ...block, section: e.target.value as SetupSection })}>
-                {sections.filter((s) => s === 'handout' || !handoutOnlyTypes.includes(block.type)).map((s) => <option key={s} value={s}>{t(`setup.section.${s}`)}</option>)}
-              </Select>
-              {(block.type === 'qr-pieces' || (info && info.fields.length > 0)) && (
+              {/* A block inside columns is in the section of the columns block. */}
+              {top && (
+                <Select data-tour="panel-setup-section" label={t('setup.section')} value={block.section} onChange={(e) => replace({ ...block, section: e.target.value as SetupSection })}>
+                  {sections.filter((s) => s === 'handout' || !handoutOnlyTypes.includes(block.type)).map((s) => <option key={s} value={s}>{t(`setup.section.${s}`)}</option>)}
+                </Select>
+              )}
+              {block.type === 'columns' && (
+                <div className="flex flex-col gap-2">
+                  <p className="text-xs text-slate-500">{t('setup.columns.help')}</p>
+                  {SETUP_AREAS.map((area) => (
+                    <Button key={area} onClick={() => setPalette({ section: block.section, parent: { id: block.id, area } })}>
+                      {t(`setup.columns.add.${area}`)}
+                    </Button>
+                  ))}
+                </div>
+              )}
+              {(block.type === 'qr-pieces' || block.type === 'chess-diagram' || block.type === 'cipher' || block.type === 'coordinate-grid' || (info && info.fields.length > 0)) && (
                 <div data-tour="panel-setup-fields" className="flex flex-col gap-3">
                   {block.type === 'qr-pieces' && <QrPiecesForm config={block.config} onChange={(config) => replace({ ...block, config })} refs={refs} />}
+                  {block.type === 'cipher' && <CipherForm config={block.config} onChange={(config) => replace({ ...block, config })} language={plan.language ?? 'da'} />}
+                  {block.type === 'coordinate-grid' && <CoordinateGridForm config={block.config} onChange={(config) => replace({ ...block, config })} />}
+                  {block.type === 'chess-diagram' && <ChessDiagramForm config={block.config} onChange={(config) => replace({ ...block, config })} />}
                   {info && info.fields.length > 0 && <ConfigForm fields={info.fields} config={block.config} onChange={(config) => replace({ ...block, config })} />}
                 </div>
               )}
@@ -213,9 +246,10 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
       <Dialog open={palette !== null} onClose={() => setPalette(null)} title={t('scene.ws.palette')}>
         <div className="grid grid-cols-2 gap-2">
           {blockTypes.filter((b) => (typeof palette === 'object' && palette
-            ? setupBlockTypes.filter((type) => palette.section === 'handout' || !handoutOnlyTypes.includes(type))
+            // Columns do not nest, so a column offers everything but columns.
+            ? setupBlockTypes.filter((type) => (palette.section === 'handout' || !handoutOnlyTypes.includes(type)) && !(palette.parent && type === 'columns'))
             : playerTypes).includes(b.type)).map((b) => (
-            <Button key={b.type} onClick={() => (typeof palette === 'object' && palette ? addSetupBlock(b.type, palette.section) : addPlayerBlock(b.type))}>{t(b.label)}</Button>
+            <Button key={b.type} onClick={() => (typeof palette === 'object' && palette ? addSetupBlock(b.type, palette.section, palette.parent) : addPlayerBlock(b.type))}>{t(b.label)}</Button>
           ))}
         </div>
       </Dialog>
@@ -235,6 +269,27 @@ function TreeSection({ title, action, actionTour, onAction, extra, tour, childre
       {action && <button type="button" data-tour={actionTour} onClick={onAction} className="rounded px-2 py-1 text-left text-sm text-teal-700 hover:bg-slate-100">{action}</button>}
       {extra}
     </section>
+  )
+}
+
+/** A row of the setup tree for one step, and under it the steps inside a columns block, indented and named by column. */
+function SetupNode({ block, depth, selectedId, onSelect }: { block: SetupBlock; depth: number; selectedId: string | null; onSelect: (id: string) => void }) {
+  const t = useT()
+  return (
+    <>
+      <button
+        type="button"
+        aria-pressed={block.id === selectedId}
+        onClick={() => onSelect(block.id)}
+        style={{ paddingLeft: `${1.25 + depth * 0.9}rem` }}
+        className="rounded py-1 pr-2 text-left text-sm text-slate-800 hover:bg-slate-100 aria-pressed:bg-teal-50 aria-pressed:text-teal-900"
+      >
+        <span className="block truncate">{blockLabel(block, t)}</span>
+      </button>
+      {SETUP_AREAS.flatMap((area) => (block.children?.[area] ?? []).map((child) => (
+        <SetupNode key={child.id} block={child} depth={depth + 1} selectedId={selectedId} onSelect={onSelect} />
+      )))}
+    </>
   )
 }
 

@@ -1,5 +1,6 @@
 import type { Block, MediaReference } from '../../api/types'
 import type { MessageKey } from '../../i18n/I18n'
+import { cipherConfig, newCipher } from '../ciphers/tables'
 
 /** One input in a block's form. The form for a block type is just a list of these (see ConfigForm). */
 export type Field =
@@ -181,6 +182,12 @@ export const blockTypes: BlockTypeInfo[] = [
   { type: 'room-items', label: 'block.type.room-items', interactive: false, create: () => ({}), fields: [] },
   // A handout: the QR code of one scene cut into pieces, of which this block hands out some. The scene is chosen in the form.
   { type: 'qr-pieces', label: 'block.type.qr-pieces', interactive: false, setupOnly: true, create: () => ({ scene: '', pieces: 4, parts: [] }), fields: [] },
+  // A handout: an 8 x 8 chess board with pieces and highlighted squares. Its form is its own (see ChessDiagramForm).
+  { type: 'chess-diagram', label: 'block.type.chess-diagram', interactive: false, setupOnly: true, create: () => ({ pieces: [], highlights: [], limit: false, coordinates: true }), fields: [] },
+  // A handout: a message in a code (braille, A1Z26, shift, ASCII, pigpen, Cistercian, Morse) and its key chart. Its form is its own (see CipherForm).
+  { type: 'cipher', label: 'block.type.cipher', interactive: false, setupOnly: true, create: () => cipherConfig(newCipher('da')), fields: [] },
+  // A handout: a grid of hints addressed like battleship squares (D3), optionally chained. Its form is its own (see CoordinateGridForm).
+  { type: 'coordinate-grid', label: 'block.type.coordinate-grid', interactive: false, setupOnly: true, create: () => ({ columns: 8, rows: 8, cells: {}, chain: [] }), fields: [] },
 ]
 
 export const findBlockType = (type: string): BlockTypeInfo | undefined => blockTypes.find((b) => b.type === type)
@@ -189,10 +196,10 @@ export const findBlockType = (type: string): BlockTypeInfo | undefined => blockT
 export const playerBlockTypes = blockTypes.filter((b) => !b.setupOnly).map((b) => b.type)
 
 /** The types a parent's setup documents can hold (the server allows only these). */
-export const setupBlockTypes = ['text', 'image', 'qr-pieces']
+export const setupBlockTypes = ['text', 'image', 'columns', 'qr-pieces', 'chess-diagram', 'cipher', 'coordinate-grid']
 
 /** The setup section a type may only be used in (none: any), as the server says. */
-export const handoutOnlyTypes = ['qr-pieces']
+export const handoutOnlyTypes = ['columns', 'qr-pieces', 'chess-diagram', 'cipher', 'coordinate-grid']
 
 /** A new block of a type. Block ids are unique across the plan and only use letters, digits, "-" and "_". */
 export const newBlock = (type: string): Block => ({

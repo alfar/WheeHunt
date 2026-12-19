@@ -61,7 +61,7 @@ public static class PlanValidator
     private static void QrPiecesHandedOut(Hunts.Hunt hunt, List<ValidationIssue> issues)
     {
         var bySceneCut = hunt.Scenes
-            .SelectMany(s => s.SetupBlocks.Where(b => b.Type == QrPieces.Type))
+            .SelectMany(s => s.SetupBlocks.Flatten().Where(b => b.Type == QrPieces.Type))
             .Select(b => QrPieces.Read(b.Config))
             .Where(c => c.Scene is { } scene && hunt.Scenes.Any(s => s.Id == scene))
             .GroupBy(c => c.Scene!.Value);
@@ -124,10 +124,32 @@ public static class PlanValidator
             }
         }
 
+        // Generated handouts (a chess diagram, ...): each says which of its fields are still empty.
+        foreach (var scene in hunt.Scenes)
+        {
+            foreach (var block in scene.SetupBlocks.Flatten())
+            {
+                if (HandoutTypes.Find(block.Type) is not { } handout)
+                {
+                    continue;
+                }
+
+                foreach (var field in handout.Missing(block.Config))
+                {
+                    found = true;
+                    issues.Add(new ValidationIssue(
+                        ValidationIssue.Warning,
+                        "hunt.field.missing",
+                        block.Id,
+                        new Dictionary<string, string> { ["scene"] = scene.Id.ToString(), ["field"] = field }));
+                }
+            }
+        }
+
         // The pieces of a QR code: the scene it is cut from, and which pieces to hand out. A scene that is gone counts as not chosen.
         foreach (var scene in hunt.Scenes)
         {
-            foreach (var block in scene.SetupBlocks.Where(b => b.Type == QrPieces.Type))
+            foreach (var block in scene.SetupBlocks.Flatten().Where(b => b.Type == QrPieces.Type))
             {
                 var config = QrPieces.Read(block.Config);
                 var fields = QrPieces.Missing(config).ToList();

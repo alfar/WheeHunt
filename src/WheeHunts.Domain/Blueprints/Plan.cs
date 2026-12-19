@@ -489,13 +489,22 @@ public abstract class Plan
         // Setup blocks are not puzzles: their ids only have to be unique within the scene.
         var setup = (JsonNode.Parse(target.SetupBlocksJson) as JsonArray) ?? [];
         var setupIncoming = (incoming.Setup[0] as JsonArray) ?? [];
-        var setupTaken = setup.OfType<JsonObject>().Select(o => FragmentRefs.Text(o["id"]) ?? "").ToHashSet(StringComparer.Ordinal);
-        var setupIds = UniqueIds(setupIncoming.OfType<JsonObject>().Select(o => FragmentRefs.Text(o["id"]) ?? ""), setupTaken, []);
-        foreach (var node in setupIncoming.OfType<JsonObject>().ToList())
+        // The ids inside a columns block count too: every setup block id is unique within the scene.
+        static IEnumerable<JsonObject> SetupFlat(JsonArray list) =>
+            list.OfType<JsonObject>().SelectMany(b => new[] { b }.Concat(
+                b["children"] is JsonObject areas ? areas.SelectMany(a => a.Value is JsonArray nested ? SetupFlat(nested) : []) : []));
+        var setupTaken = SetupFlat(setup).Select(o => FragmentRefs.Text(o["id"]) ?? "").ToHashSet(StringComparer.Ordinal);
+        var setupIds = UniqueIds(SetupFlat(setupIncoming).Select(o => FragmentRefs.Text(o["id"]) ?? ""), setupTaken, []);
+        var setupCopy = (JsonArray)setupIncoming.DeepClone();
+        foreach (var node in SetupFlat(setupCopy))
         {
-            var copy = (JsonObject)node.DeepClone();
-            copy["id"] = setupIds[FragmentRefs.Text(node["id"]) ?? ""];
-            setup.Add(copy);
+            node["id"] = setupIds[FragmentRefs.Text(node["id"]) ?? ""];
+        }
+
+        foreach (var node in setupCopy.ToList())
+        {
+            setupCopy.Remove(node);
+            setup.Add(node);
         }
 
         var setupJson = setup.ToJsonString();

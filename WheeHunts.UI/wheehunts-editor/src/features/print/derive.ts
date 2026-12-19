@@ -121,26 +121,15 @@ export function wireManual(block: Block, t: Translate): string[] | null {
   return shuffled([...rules, ...never], block.id)
 }
 
-/** The Morse code for letters (with the Danish ones) and digits. Kept in step with the server's `MorseLamp`. */
-export const MORSE: readonly (readonly [string, string])[] = [
-  ['A', '.-'], ['B', '-...'], ['C', '-.-.'], ['D', '-..'], ['E', '.'], ['F', '..-.'], ['G', '--.'], ['H', '....'],
-  ['I', '..'], ['J', '.---'], ['K', '-.-'], ['L', '.-..'], ['M', '--'], ['N', '-.'], ['O', '---'], ['P', '.--.'],
-  ['Q', '--.-'], ['R', '.-.'], ['S', '...'], ['T', '-'], ['U', '..-'], ['V', '...-'], ['W', '.--'], ['X', '-..-'],
-  ['Y', '-.--'], ['Z', '--..'], ['Æ', '.-.-'], ['Ø', '---.'], ['Å', '.--.-'],
-  ['0', '-----'], ['1', '.----'], ['2', '..---'], ['3', '...--'], ['4', '....-'],
-  ['5', '.....'], ['6', '-....'], ['7', '--...'], ['8', '---..'], ['9', '----.'],
-]
-
 /**
- * The sheets the children need: the ones generated from the plan (a manual per `wire-cut`, one Morse table) and the
+ * The sheets the children need: the ones generated from the plan (a manual per `wire-cut`) and the
  * handouts the author wrote, which are the `handout` setup blocks of each scene (one sheet per scene, in game order).
  */
 export function companionsOf(plan: Pick<Hunt, 'scenes'>, order: Scene[] = plan.scenes) {
   const wireCuts = order.flatMap((scene) => scene.blocks.filter((b) => b.type === 'wire-cut').map((block) => ({ scene, block })))
-  const morse = order.some((scene) => scene.blocks.some((b) => b.type === 'morse-lamp'))
   const handouts = order.flatMap((scene) => {
     const blocks = scene.setupBlocks.filter((b) => b.section === 'handout')
     return blocks.length > 0 ? [{ scene, blocks }] : []
   })
-  return { wireCuts, morse, handouts }
+  return { wireCuts, handouts }
 }
