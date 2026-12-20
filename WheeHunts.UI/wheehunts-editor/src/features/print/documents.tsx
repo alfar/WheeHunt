@@ -13,6 +13,8 @@ import { readCipher, shiftedAlphabet } from '../ciphers/tables'
 import { readDiagram } from '../chess/position'
 import { CoordinateGridSheet } from '../grid/CoordinateGridSheet'
 import { readGrid } from '../grid/model'
+import { LetterGridHandout } from '../letters/LetterGridSheet'
+import { readLetterGrid } from '../letters/model'
 import { cutIntoPieces, PIECE_COUNTS, QrPiece, qrModules, QrSvg, shuffled, type PieceCount } from './qr'
 
 // The printed documents. Every one is laid out for A4 with 10 mm of paper margin; sizes are in mm.
@@ -55,6 +57,7 @@ export function SetupBlockView({ block, data }: { block: SetupBlock; data?: Prin
   if (block.type === 'qr-pieces') return data ? <PiecesHandout data={data} block={block} /> : null
   if (block.type === 'cipher') return <CipherHandout config={c} />
   if (block.type === 'coordinate-grid') return <CoordinateGridSheet config={c} />
+  if (block.type === 'letter-grid') return <LetterGridHandout config={c} />
   if (block.type === 'chess-diagram') {
     const d = readDiagram(c)
     return <ChessBoard pieces={d.pieces} highlights={d.highlights} coordinates={d.coordinates} className="w-[100mm] break-inside-avoid" />
@@ -209,6 +212,25 @@ function CiphersForYou({ ciphers }: { ciphers: { scene: Scene; block: SetupBlock
             </div>
           )
         })}
+      </dl>
+    </section>
+  )
+}
+
+/** For the parent: the word each letter grid hides, which is the password for the text box. */
+function WordsForYou({ grids }: { grids: { scene: Scene; block: SetupBlock }[] }) {
+  const t = useT()
+  const untitled = t('print.sceneUntitled')
+  return (
+    <section className="mt-6 break-before-page">
+      <h2 className="text-lg font-semibold">{t('print.companions.words')}</h2>
+      <dl className="mt-3 flex flex-col gap-3">
+        {grids.map(({ scene, block }) => (
+          <div key={block.id} className="break-inside-avoid border-b border-slate-300 pb-2">
+            <dt className="text-sm text-slate-600">{sceneTitle(scene, untitled)}</dt>
+            <dd className="text-lg font-semibold">{readLetterGrid(block.config).word || t('print.companions.words.empty')}</dd>
+          </div>
+        ))}
       </dl>
     </section>
   )
@@ -474,6 +496,7 @@ export function CompanionsDocument({ data }: { data: PrintData }) {
   // The blocks inside a columns block count as well.
   const ciphers = handouts.flatMap(({ scene, blocks }) => flattenSetup(blocks).filter((b) => b.type === 'cipher').map((block) => ({ scene, block })))
   const grids = handouts.flatMap(({ scene, blocks }) => flattenSetup(blocks).filter((b) => b.type === 'coordinate-grid' && readGrid(b.config).chain.length > 0).map((block) => ({ scene, block })))
+  const words = handouts.flatMap(({ scene, blocks }) => flattenSetup(blocks).filter((b) => b.type === 'letter-grid').map((block) => ({ scene, block })))
   // Each scene whose code is cut up, once, with the number of pieces of its first handout.
   const cutCodes = [...new Map(handouts.flatMap(({ blocks }) => flattenSetup(blocks).flatMap((b) => piecesOf(b) ?? [])).map((c) => [c.scene, c])).values()]
   const manuals = wireCuts.flatMap(({ scene, block }) => {
@@ -511,6 +534,7 @@ export function CompanionsDocument({ data }: { data: PrintData }) {
       {/* The messages in code are for the children; the parent gets what they say and how to read them, on one page. */}
       {ciphers.length > 0 && <CiphersForYou ciphers={ciphers} />}
       {grids.length > 0 && <GridsForYou grids={grids} />}
+      {words.length > 0 && <WordsForYou grids={words} />}
     </Paper>
   )
 }

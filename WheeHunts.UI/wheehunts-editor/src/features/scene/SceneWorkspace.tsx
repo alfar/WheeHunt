@@ -14,6 +14,8 @@ import type { PlanRefs } from '../rules/refs'
 import { ChessDiagramForm } from '../chess/ChessDiagramForm'
 import { CipherForm } from '../ciphers/CipherForm'
 import { CoordinateGridForm } from '../grid/CoordinateGridForm'
+import { LetterGridForm } from '../letters/LetterGridForm'
+import { letterGridConfig, makeGrid } from '../letters/model'
 import { cipherConfig, defaultAlphabet, newCipher } from '../ciphers/tables'
 import { QrPiecesForm } from './QrPiecesForm'
 import { addSetupChild, findSetup, flattenSetup, isTopLevel, removeSetup, SETUP_AREAS, updateSetup } from './setupTree'
@@ -71,7 +73,9 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
   const addSetupBlock = (type: string, section: SetupSection, parent?: { id: string; area: string }) => {
     const { id, config } = newBlock(type)
     // A cipher starts with the letters of the hunt's language.
-    const start = type === 'cipher' ? cipherConfig(newCipher(plan.language ?? 'da')) : config
+    const start = type === 'cipher'
+      ? cipherConfig(newCipher(plan.language ?? 'da'))
+      : type === 'letter-grid' ? letterGridConfig(makeGrid('', 6, 6, 'cutout', plan.language ?? 'da')) : config
     const block: SetupBlock = { id, section, type, config: start }
     set({ setupBlocks: parent ? addSetupChild(draft.setupBlocks, parent.id, parent.area, block) : [...draft.setupBlocks, block] })
     setPicked({ kind: 'setup', id })
@@ -228,10 +232,11 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
                   ))}
                 </div>
               )}
-              {(block.type === 'qr-pieces' || block.type === 'chess-diagram' || block.type === 'cipher' || block.type === 'coordinate-grid' || (info && info.fields.length > 0)) && (
+              {(block.type === 'qr-pieces' || block.type === 'chess-diagram' || block.type === 'cipher' || block.type === 'coordinate-grid' || block.type === 'letter-grid' || (info && info.fields.length > 0)) && (
                 <div data-tour="panel-setup-fields" className="flex flex-col gap-3">
                   {block.type === 'qr-pieces' && <QrPiecesForm config={block.config} onChange={(config) => replace({ ...block, config })} refs={refs} />}
                   {block.type === 'cipher' && <CipherForm config={block.config} onChange={(config) => replace({ ...block, config })} language={plan.language ?? 'da'} />}
+                  {block.type === 'letter-grid' && <LetterGridForm config={block.config} onChange={(config) => replace({ ...block, config })} language={plan.language ?? 'da'} />}
                   {block.type === 'coordinate-grid' && <CoordinateGridForm config={block.config} onChange={(config) => replace({ ...block, config })} />}
                   {block.type === 'chess-diagram' && <ChessDiagramForm config={block.config} onChange={(config) => replace({ ...block, config })} />}
                   {info && info.fields.length > 0 && <ConfigForm fields={info.fields} config={block.config} onChange={(config) => replace({ ...block, config })} />}

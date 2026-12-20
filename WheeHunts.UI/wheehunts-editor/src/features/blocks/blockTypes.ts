@@ -1,6 +1,7 @@
 import type { Block, MediaReference } from '../../api/types'
 import type { MessageKey } from '../../i18n/I18n'
 import { cipherConfig, newCipher } from '../ciphers/tables'
+import { letterGridConfig, makeGrid } from '../letters/model'
 
 /** One input in a block's form. The form for a block type is just a list of these (see ConfigForm). */
 export type Field =
@@ -188,6 +189,8 @@ export const blockTypes: BlockTypeInfo[] = [
   { type: 'cipher', label: 'block.type.cipher', interactive: false, setupOnly: true, create: () => cipherConfig(newCipher('da')), fields: [] },
   // A handout: a grid of hints addressed like battleship squares (D3), optionally chained. Its form is its own (see CoordinateGridForm).
   { type: 'coordinate-grid', label: 'block.type.coordinate-grid', interactive: false, setupOnly: true, create: () => ({ columns: 8, rows: 8, cells: {}, chain: [] }), fields: [] },
+  // A handout: a grid of letters with a word in it, and a mask that shows the word. Its form is its own (see LetterGridForm).
+  { type: 'letter-grid', label: 'block.type.letter-grid', interactive: false, setupOnly: true, create: () => letterGridConfig(makeGrid('', 6, 6, 'cutout', 'da')), fields: [] },
 ]
 
 export const findBlockType = (type: string): BlockTypeInfo | undefined => blockTypes.find((b) => b.type === type)
@@ -196,10 +199,10 @@ export const findBlockType = (type: string): BlockTypeInfo | undefined => blockT
 export const playerBlockTypes = blockTypes.filter((b) => !b.setupOnly).map((b) => b.type)
 
 /** The types a parent's setup documents can hold (the server allows only these). */
-export const setupBlockTypes = ['text', 'image', 'columns', 'qr-pieces', 'chess-diagram', 'cipher', 'coordinate-grid']
+export const setupBlockTypes = ['text', 'image', 'columns', 'qr-pieces', 'chess-diagram', 'cipher', 'coordinate-grid', 'letter-grid']
 
 /** The setup section a type may only be used in (none: any), as the server says. */
-export const handoutOnlyTypes = ['columns', 'qr-pieces', 'chess-diagram', 'cipher', 'coordinate-grid']
+export const handoutOnlyTypes = ['columns', 'qr-pieces', 'chess-diagram', 'cipher', 'coordinate-grid', 'letter-grid']
 
 /** A new block of a type. Block ids are unique across the plan and only use letters, digits, "-" and "_". */
 export const newBlock = (type: string): Block => ({
