@@ -1,6 +1,9 @@
 import { useId } from 'react'
 import { PIECE_SVG } from './pieceSvg'
-import { FILES, type PlacedPiece } from './position'
+
+export interface PlacedPiece { square: string; piece: string }
+
+export const FILES = 'abcdefgh'
 
 const SQUARE = 45
 const MARGIN = 16

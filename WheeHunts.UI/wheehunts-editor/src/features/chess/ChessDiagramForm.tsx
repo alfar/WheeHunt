@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { Button } from '../../components/ui'
 import { useT, type MessageKey } from '../../i18n/I18n'
-import { ChessBoard } from './ChessBoard'
+import { ChessBoard, PIECE_SVG } from 'wheehunts-blocks'
 import { countPieces, PIECE_KINDS, readDiagram, STARTING_COUNTS, withinLimit } from './position'
-import { PIECE_SVG } from './pieceSvg'
 
 type Config = Record<string, unknown>
 /** What a click on a square does: put the chosen piece there, take a piece off, or toggle the square's highlight. */

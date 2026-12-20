@@ -1,12 +1,14 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useContext, useMemo, useState, type ReactNode } from 'react'
+import { HandoutSelection } from './handoutSelection'
+import { ScissorsIcon } from '@heroicons/react/24/outline'
 import { useApi } from '../../api/ApiContext'
 import type { MediaReference, MediaSource, Scene, SetupBlock, SetupSection } from '../../api/types'
 import { useT, type MessageKey } from '../../i18n/I18n'
 import { startLink } from '../../playerUrl'
 import { cardLink, cardOf, companionsOf, formatCode, gameOrder, kidsSee, solutionOf, wireManual } from './derive'
 import { Paper, type PrintData } from './Paper'
-import { ChessBoard } from '../chess/ChessBoard'
-import { flattenSetup } from '../scene/setupTree'
+import { ChessBoard } from 'wheehunts-blocks'
+import { flattenSetup, handoutPages } from '../scene/setupTree'
 import { CipherHandout } from '../ciphers/CipherSheet'
 import { plainMessage } from '../ciphers/encode'
 import { readCipher, shiftedAlphabet } from '../ciphers/tables'
@@ -37,9 +39,45 @@ function Warning({ children }: { children: ReactNode }) {
   return <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 print:hidden">{children}</p>
 }
 
-/** A parent-only block: text, images, the generated sheets and columns of them. An unknown kind is skipped, not guessed at. */
+/** A parent-only block: text, images, the generated sheets and columns and boxes of them. An unknown kind is skipped, not guessed at. */
 export function SetupBlockView({ block, data }: { block: SetupBlock; data?: PrintData }) {
+  const selection = useContext(HandoutSelection)
+  const body = <SetupBlockBody block={block} data={data} />
+  if (!selection) return body
+  const selected = selection.selectedId === block.id
+  // The innermost block under the pointer is the one picked, so a click does not also pick the block that holds it.
+  return (
+    <div
+      onClick={(e) => { e.stopPropagation(); selection.onSelect(block.id) }}
+      className={`cursor-pointer rounded-sm ${selected ? 'outline outline-2 outline-offset-2 outline-teal-500' : 'hover:outline hover:outline-1 hover:outline-offset-2 hover:outline-teal-300'}`}
+    >
+      {body}
+    </div>
+  )
+}
+
+/** What a box looks like on a handout. `cut` is dashed with a pair of scissors on the border, for a part to cut out. */
+function HandoutBox({ block, data }: { block: SetupBlock; data?: PrintData }) {
+  const style = block.config.style
+  const title = typeof block.config.title === 'string' ? block.config.title : ''
+  const look = style === 'cut' ? 'border-2 border-dashed border-slate-500 p-[5mm]'
+    : style === 'card' ? 'border border-slate-400 p-[4mm]'
+      : style === 'machine' ? 'border border-slate-500 bg-slate-200 p-[4mm]'
+        : ''
+  return (
+    <div className={`relative break-inside-avoid rounded-md ${look}`}>
+      {style === 'cut' && <ScissorsIcon aria-hidden className="absolute -top-[3.2mm] left-[8mm] size-[6mm] -rotate-90 bg-white text-slate-600" />}
+      {title && <p className="mb-1 font-semibold">{title}</p>}
+      <div className="flex flex-col gap-3">
+        {(block.children?.default ?? []).map((child) => <SetupBlockView key={child.id} block={child} data={data} />)}
+      </div>
+    </div>
+  )
+}
+
+function SetupBlockBody({ block, data }: { block: SetupBlock; data?: PrintData }) {
   const api = useApi()
+  const t = useT()
   const c = block.config
   // Two columns side by side, each with its blocks one under the other. Only the sheets for the children have them.
   if (block.type === 'columns') {
@@ -53,8 +91,11 @@ export function SetupBlockView({ block, data }: { block: SetupBlock; data?: Prin
       </div>
     )
   }
+  if (block.type === 'box') return <HandoutBox block={block} data={data} />
   // The pieces of a QR code need the plan (the scene's card), which the setup documents do not have.
-  if (block.type === 'qr-pieces') return data ? <PiecesHandout data={data} block={block} /> : null
+  if (block.type === 'qr-pieces') {
+    return data ? <PiecesHandout data={data} block={block} /> : <p className="border border-dashed border-slate-400 p-3 text-sm text-slate-500">{t('handout.preview.qr')}</p>
+  }
   if (block.type === 'cipher') return <CipherHandout config={c} />
   if (block.type === 'coordinate-grid') return <CoordinateGridSheet config={c} />
   if (block.type === 'letter-grid') return <LetterGridHandout config={c} />
@@ -517,16 +558,15 @@ export function CompanionsDocument({ data }: { data: PrintData }) {
         </section>
       ))}
 
-      {/* Sheets the author made: the handout blocks of a scene, one sheet per scene, in game order. */}
-      {handouts.map(({ scene, blocks }) => (
-        <section key={scene.id} className="mt-6 break-before-page">
-          <h2 className="text-lg font-semibold">{t('print.companions.handout')}</h2>
-          <p className="text-xs text-slate-500 print:hidden">{t('print.companions.handoutFor', { scene: sceneTitle(scene, untitled) })}</p>
-          <div className="mt-3 flex flex-col gap-3">
-            {blocks.map((block) => <SetupBlockView key={block.id} block={block} data={data} />)}
+      {/* Sheets the author made, in game order: every handout starts a new page, and only runs onto the next when it is long. It has no title of its own. */}
+      {handouts.flatMap(({ scene, blocks }) => handoutPages(blocks).map((page) => (
+        <section key={`${scene.id}/${page.key}`} className="mt-6 break-before-page">
+          <p className="mb-2 text-xs text-slate-500 print:hidden">{t('print.companions.handoutFor', { scene: sceneTitle(scene, untitled) })}</p>
+          <div className="flex flex-col gap-3">
+            {page.blocks.map((block) => <SetupBlockView key={block.id} block={block} data={data} />)}
           </div>
         </section>
-      ))}
+      )))}
 
       {/* The pieces are for the children; what the parent needs to assemble and check them is one page per code. */}
       {cutCodes.map(({ scene, pieces }) => <PiecesForYou key={scene} data={data} sceneId={scene} pieces={pieces} />)}

@@ -74,6 +74,8 @@ public static class BlockTypes
         new BoxBlock(),
         new ColumnsBlock(),
         new DividerBlock(),
+        new ChessDiagramBlock(),
+        new CipherBlock(),
         new CurrentCharacterBlock(),
         new CharacterPickerBlock(),
         new InventoryBlock(),

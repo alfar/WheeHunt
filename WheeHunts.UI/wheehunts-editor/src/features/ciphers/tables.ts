@@ -1,10 +1,12 @@
 // The codes of the `cipher` handout block and their standard tables. The server only checks that a config can be
 // drawn (CipherHandout.cs); everything here is how it is drawn. Keep the allowed characters in step with the server.
+import type { PigpenStyle } from 'wheehunts-blocks'
 
 export const CIPHERS = ['braille', 'a1z26', 'shift', 'ascii', 'pigpen', 'cistercian', 'morse'] as const
 export type CipherKind = (typeof CIPHERS)[number]
 export type AsciiBase = 'decimal' | 'hex' | 'binary'
-export type PigpenStyle = 'grid' | 'crosses'
+// The pigpen figures are drawn by the blocks package, which the phone uses too.
+export type { PigpenStyle }
 
 export interface CipherConfig {
   cipher: CipherKind
@@ -135,19 +137,6 @@ export function shiftedAlphabet(alphabet: string, keyword: string, shift: number
 }
 
 // ---- Pigpen ----
-
-export type PigpenShape =
-  | { kind: 'cell'; row: number; col: number; dots: number }
-  | { kind: 'wedge'; side: 'top' | 'left' | 'right' | 'bottom'; dots: number }
-
-/** Where a letter sits in the pigpen figure, by its place in the alphabet. */
-export function pigpenShape(index: number, style: PigpenStyle): PigpenShape {
-  if (style === 'crosses' && index >= 18) {
-    const j = index - 18
-    return { kind: 'wedge', side: (['top', 'left', 'right', 'bottom'] as const)[j % 4], dots: j >= 4 ? 1 : 0 }
-  }
-  return { kind: 'cell', row: Math.floor((index % 9) / 3), col: index % 3, dots: Math.floor(index / 9) }
-}
 
 /** The figures of a pigpen key: three grids, or two grids and two crosses. A figure is the indexes of its letters. */
 export function pigpenFigures(letterCount: number, style: PigpenStyle) {

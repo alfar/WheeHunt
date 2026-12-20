@@ -32,7 +32,7 @@ export interface BlockTypeInfo {
   areas?: { name: string; label: MessageKey }[]
   /** Types a container refuses to hold, such as columns inside columns. */
   cannotHold?: string[]
-  /** Only for the parent's handouts: never offered among the blocks the players see. Its form is its own (see QrPiecesForm). */
+  /** Only for the parent's handouts: never offered among the blocks the players see. */
   setupOnly?: boolean
 }
 
@@ -162,6 +162,7 @@ export const blockTypes: BlockTypeInfo[] = [
           { value: 'plain', label: 'block.style.plain' },
           { value: 'card', label: 'block.style.card' },
           { value: 'machine', label: 'block.style.machine' },
+          { value: 'cut', label: 'block.style.cut' },
         ],
       },
     ],
@@ -181,12 +182,15 @@ export const blockTypes: BlockTypeInfo[] = [
   { type: 'character-picker', label: 'block.type.character-picker', interactive: false, create: () => ({}), fields: [] },
   { type: 'inventory', label: 'block.type.inventory', interactive: false, create: () => ({}), fields: [] },
   { type: 'room-items', label: 'block.type.room-items', interactive: false, create: () => ({}), fields: [] },
+  // A handout: one page for the children. Its blocks go one under the other, and two handouts never share a page. No settings, no title.
+  { type: 'handout', label: 'block.type.handout', interactive: false, setupOnly: true, create: () => ({}), areas: [{ name: 'default', label: 'block.area.default' }], fields: [] },
   // A handout: the QR code of one scene cut into pieces, of which this block hands out some. The scene is chosen in the form.
   { type: 'qr-pieces', label: 'block.type.qr-pieces', interactive: false, setupOnly: true, create: () => ({ scene: '', pieces: 4, parts: [] }), fields: [] },
-  // A handout: an 8 x 8 chess board with pieces and highlighted squares. Its form is its own (see ChessDiagramForm).
-  { type: 'chess-diagram', label: 'block.type.chess-diagram', interactive: false, setupOnly: true, create: () => ({ pieces: [], highlights: [], limit: false, coordinates: true }), fields: [] },
-  // A handout: a message in a code (braille, A1Z26, shift, ASCII, pigpen, Cistercian, Morse) and its key chart. Its form is its own (see CipherForm).
-  { type: 'cipher', label: 'block.type.cipher', interactive: false, setupOnly: true, create: () => cipherConfig(newCipher('da')), fields: [] },
+  // An 8 x 8 chess board with pieces and highlighted squares: a handout, and a hint in a virtual scene. Its form is its own (see ChessDiagramForm).
+  { type: 'chess-diagram', label: 'block.type.chess-diagram', interactive: false, create: () => ({ pieces: [], highlights: [], limit: false, coordinates: true }), fields: [] },
+  // A message in a code (braille, A1Z26, shift, ASCII, pigpen, Cistercian, Morse) and its key chart: a handout, and in a virtual scene the
+  // message as a hint (the phone is sent only the written signs, never the key chart). Its form is its own (see CipherForm).
+  { type: 'cipher', label: 'block.type.cipher', interactive: false, create: () => cipherConfig(newCipher('da')), fields: [] },
   // A handout: a grid of hints addressed like battleship squares (D3), optionally chained. Its form is its own (see CoordinateGridForm).
   { type: 'coordinate-grid', label: 'block.type.coordinate-grid', interactive: false, setupOnly: true, create: () => ({ columns: 8, rows: 8, cells: {}, chain: [] }), fields: [] },
   // A handout: a grid of letters with a word in it, and a mask that shows the word. Its form is its own (see LetterGridForm).
@@ -199,10 +203,10 @@ export const findBlockType = (type: string): BlockTypeInfo | undefined => blockT
 export const playerBlockTypes = blockTypes.filter((b) => !b.setupOnly).map((b) => b.type)
 
 /** The types a parent's setup documents can hold (the server allows only these). */
-export const setupBlockTypes = ['text', 'image', 'columns', 'qr-pieces', 'chess-diagram', 'cipher', 'coordinate-grid', 'letter-grid']
+export const setupBlockTypes = ['text', 'image', 'columns', 'box', 'handout', 'qr-pieces', 'chess-diagram', 'cipher', 'coordinate-grid', 'letter-grid']
 
 /** The setup section a type may only be used in (none: any), as the server says. */
-export const handoutOnlyTypes = ['columns', 'qr-pieces', 'chess-diagram', 'cipher', 'coordinate-grid', 'letter-grid']
+export const handoutOnlyTypes = ['columns', 'box', 'handout', 'qr-pieces', 'chess-diagram', 'cipher', 'coordinate-grid', 'letter-grid']
 
 /** A new block of a type. Block ids are unique across the plan and only use letters, digits, "-" and "_". */
 export const newBlock = (type: string): Block => ({

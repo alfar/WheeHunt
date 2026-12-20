@@ -1,6 +1,9 @@
 import type { BlockView, ItemStack } from 'wheehunts-blocks'
 import type { Block, MediaReference, MediaSource } from '../../api/types'
 import type { PlanRefs } from '../rules/refs'
+import { encodeMessage } from '../ciphers/encode'
+import { readCipher } from '../ciphers/tables'
+import { readDiagram } from '../chess/position'
 import { findBlockType } from './blockTypes'
 
 /**
@@ -137,6 +140,16 @@ export function toBlockView(block: Block, ctx: PreviewContext): BlockView {
       return { ...view({ title: str(c.title), style: str(c.style) ?? 'plain' }), children: { default: area('default'), output: area('output') } }
     case 'columns':
       return { ...view({}), children: { left: area('left'), right: area('right') } }
+    case 'chess-diagram': {
+      const { pieces, highlights, coordinates } = readDiagram(c)
+      return view({ pieces, highlights, coordinates })
+    }
+    case 'cipher': {
+      // Only the written signs, as the server sends them: what each stands for is left out.
+      const cipher = readCipher(c)
+      const lines = cipher.showMessage ? encodeMessage(cipher).map((line) => line.map((word) => word.map(({ source: _source, ...sign }) => sign))) : []
+      return view({ cipher: cipher.cipher, style: cipher.style, lines })
+    }
     case 'current-character': {
       const role = ctx.refs.roles[0]
       return view({ character: { id: role?.id ?? 'sample-1', name: role?.name ?? ctx.sampleRole(1) } })

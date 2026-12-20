@@ -159,12 +159,14 @@ public class ChessDiagramTests
     }
 
     [Fact]
-    public void Players_cannot_be_given_the_diagram()
+    public void A_virtual_scene_may_hold_the_diagram_as_a_hint_and_its_config_is_checked_as_on_a_handout()
     {
         var (hunt, scene) = HuntWithScene();
 
+        hunt.SetSceneBlocks(scene.Id, J("""[ { "id": "board", "type": "chess-diagram", "config": { "pieces": [], "highlights": [] } } ]"""), T0);
+
         Assert.Throws<RuleParseException>(() => hunt.SetSceneBlocks(
-            scene.Id, J("""[ { "id": "board", "type": "chess-diagram", "config": { "pieces": [], "highlights": [] } } ]"""), T0));
+            scene.Id, J("""[ { "id": "board", "type": "chess-diagram", "config": { "pieces": [ { "square": "z9", "piece": "wK" } ], "highlights": [] } } ]"""), T0));
     }
 
     // ---- What a hunt still has to do ----

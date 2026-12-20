@@ -1,5 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import { useT } from './i18n/I18n'
+import { ChessDiagramBlock } from './ChessDiagramBlock'
+import { CipherBlock } from './CipherBlock'
 import { CodeWordBlock } from './CodeWordBlock'
 import { ColourMatchBlock } from './ColourMatchBlock'
 import { HintCardBlock } from './HintCardBlock'
@@ -27,6 +29,8 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   box: BoxBlock,
   columns: ColumnsBlock,
   divider: DividerBlock,
+  'chess-diagram': ChessDiagramBlock,
+  cipher: CipherBlock,
   'current-character': CurrentCharacterBlock,
   'character-picker': CharacterPickerBlock,
   inventory: InventoryBlock,

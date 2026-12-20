@@ -36,6 +36,8 @@ export const en: Record<keyof typeof da, string> = {
   'colour.black': 'Black',
   'colour.white': 'White',
 
+  'chess.label': 'Chess board',
+  'cipher.label': 'Message in code',
   'block.unsupported': 'This puzzle cannot be shown in this version of the app yet.',
   'morse.lamp': 'Lamp',
 }

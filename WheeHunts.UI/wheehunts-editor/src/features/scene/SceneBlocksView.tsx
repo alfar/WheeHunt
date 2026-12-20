@@ -107,7 +107,7 @@ export function ScenePreview({ blocks, selectedId, onSelect, refs, className = '
 }
 
 /** The settings of the picked block: its parents from the outside in, then the block itself. */
-export function BlockPanels({ blocks, onChange, selectedId, onSelect, allowedTypes, error, refs, flags, empty, blockExtra }: {
+export function BlockPanels({ blocks, onChange, selectedId, onSelect, allowedTypes, error, refs, flags, empty, blockExtra, blockForm }: {
   blocks: Block[]
   onChange: (blocks: Block[]) => void
   selectedId: string | null
@@ -120,6 +120,8 @@ export function BlockPanels({ blocks, onChange, selectedId, onSelect, allowedTyp
   empty?: ReactNode
   /** Extra content under the settings of a block, such as a button that belongs to one block type. */
   blockExtra?: (block: Block) => ReactNode
+  /** The settings of a block type that has a form of its own (a chess board, a cipher), given the way to save the new config; null for any other. */
+  blockForm?: (block: Block, setConfig: (config: Record<string, unknown>) => void) => ReactNode
 }) {
   const t = useT()
   const chain = selectedId ? chainTo(blocks, selectedId) : null
@@ -157,7 +159,12 @@ export function BlockPanels({ blocks, onChange, selectedId, onSelect, allowedTyp
           error={error && error.blockIndexIn(listPaths[i]) === p.index ? error : null}
           refs={refs}
           flags={flags}
-          extra={blockExtra?.(p.block)}
+          extra={(
+            <>
+              {blockForm?.(p.block, (config) => onChange(updateBlock(blocks, p.block.id, (b) => ({ ...b, config }))))}
+              {blockExtra?.(p.block)}
+            </>
+          )}
         />
       ))}
     </>

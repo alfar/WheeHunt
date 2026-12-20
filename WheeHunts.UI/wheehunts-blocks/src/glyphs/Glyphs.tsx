@@ -1,4 +1,17 @@
-import { pigpenShape, type PigpenStyle } from './tables'
+export type PigpenStyle = 'grid' | 'crosses'
+
+export type PigpenShape =
+  | { kind: 'cell'; row: number; col: number; dots: number }
+  | { kind: 'wedge'; side: 'top' | 'left' | 'right' | 'bottom'; dots: number }
+
+/** Where a letter sits in the pigpen figure, by its place in the alphabet. */
+export function pigpenShape(index: number, style: PigpenStyle): PigpenShape {
+  if (style === 'crosses' && index >= 18) {
+    const j = index - 18
+    return { kind: 'wedge', side: (['top', 'left', 'right', 'bottom'] as const)[j % 4], dots: j >= 4 ? 1 : 0 }
+  }
+  return { kind: 'cell', row: Math.floor((index % 9) / 3), col: index % 3, dots: Math.floor(index / 9) }
+}
 
 const STROKE = { stroke: '#000', strokeWidth: 1.6, strokeLinecap: 'round', fill: 'none' } as const
 

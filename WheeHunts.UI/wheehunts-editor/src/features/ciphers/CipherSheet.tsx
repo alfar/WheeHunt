@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { useT, type MessageKey } from '../../i18n/I18n'
-import { encodeMessage, type Written } from './encode'
-import { BrailleGlyph, CistercianGlyph, MorseGlyph, PigpenGlyph } from './Glyphs'
+import { BrailleGlyph, CipherLines, CistercianGlyph, MorseGlyph } from 'wheehunts-blocks'
+import { encodeMessage } from './encode'
 import {
   asciiCode, brailleDigit, brailleOf, BRAILLE_NUMBER_SIGN, DIGITS, morseOf, MORSE_CH, MORSE_SIGNS, pigpenFigures, PRINTABLE,
   readCipher, shiftedAlphabet, type CipherConfig,
@@ -9,37 +9,9 @@ import {
 
 const upper = (s: string) => s.toLocaleUpperCase()
 
-function Sign({ w }: { w: Written }) {
-  switch (w.kind) {
-    case 'braille': return <BrailleGlyph dots={w.dots} />
-    case 'morse': return <span className="inline-flex items-center" aria-label={w.code}><MorseGlyph code={w.code} className="h-4" /></span>
-    case 'pigpen': return null
-    case 'cistercian': return <CistercianGlyph digits={w.digits} />
-    default: return <span>{w.text}</span>
-  }
-}
-
-/** The encoded message: words separated by wide gaps, lines kept. Letter substitutions are set close together, numbers and glyphs apart. */
+/** The encoded message, drawn by the same component as on a phone. */
 export function CipherMessage({ config }: { config: CipherConfig }) {
-  const encoded = encodeMessage(config)
-  const compact = config.cipher === 'shift'
-  return (
-    <div className="flex flex-col gap-3">
-      {encoded.map((line, l) => (
-        <div key={l} className="flex flex-wrap items-end gap-x-7 gap-y-3">
-          {line.map((word, w) => (
-            compact
-              ? <span key={w} className="font-mono text-2xl font-semibold tracking-[0.18em]">{word.map((s) => (s.kind === 'text' ? s.text : '')).join('')}</span>
-              : (
-                  <span key={w} className="inline-flex flex-wrap items-end gap-x-2 gap-y-1 font-mono text-xl">
-                    {word.map((s, i) => (s.kind === 'pigpen' ? <PigpenGlyph key={i} index={s.index} style={config.style} className="h-10" /> : <Sign key={i} w={s} />))}
-                  </span>
-                )
-          ))}
-        </div>
-      ))}
-    </div>
-  )
+  return <CipherLines lines={encodeMessage(config)} cipher={config.cipher} style={config.style} />
 }
 
 function Chart({ title, children }: { title?: string; children: ReactNode }) {

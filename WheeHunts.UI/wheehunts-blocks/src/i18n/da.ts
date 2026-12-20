@@ -36,6 +36,8 @@ export const da = {
   'colour.black': 'Sort',
   'colour.white': 'Hvid',
 
+  'chess.label': 'Skakbræt',
+  'cipher.label': 'Besked i kode',
   'block.unsupported': 'Denne opgave kan ikke vises i denne version af appen endnu.',
   'morse.lamp': 'Lampe',
 } as const

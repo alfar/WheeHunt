@@ -186,12 +186,14 @@ public class CipherHandoutTests
     public void The_cipher_is_a_handout_and_belongs_nowhere_else(string section) => Refused(Block("morse", "sos", section: section), ".section");
 
     [Fact]
-    public void Players_cannot_be_given_the_cipher()
+    public void A_virtual_scene_may_hold_the_cipher_as_a_hint_and_its_config_is_checked_as_on_a_handout()
     {
         var (hunt, scene) = HuntWithScene();
 
+        hunt.SetSceneBlocks(scene.Id, J($$"""[ { "id": "code", "type": "cipher", "config": { "cipher": "morse", "message": "sos", "alphabet": "{{Danish}}" } } ]"""), T0);
+
         Assert.Throws<RuleParseException>(() => hunt.SetSceneBlocks(
-            scene.Id, J($$"""[ { "id": "code", "type": "cipher", "config": { "cipher": "morse", "message": "sos", "alphabet": "{{Danish}}" } } ]"""), T0));
+            scene.Id, J($$"""[ { "id": "code", "type": "cipher", "config": { "cipher": "morse", "message": "sos?", "alphabet": "{{Danish}}" } } ]"""), T0));
     }
 
     // ---- What a hunt still has to do ----

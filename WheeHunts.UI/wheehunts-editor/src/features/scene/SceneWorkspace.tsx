@@ -18,7 +18,8 @@ import { LetterGridForm } from '../letters/LetterGridForm'
 import { letterGridConfig, makeGrid } from '../letters/model'
 import { cipherConfig, defaultAlphabet, newCipher } from '../ciphers/tables'
 import { QrPiecesForm } from './QrPiecesForm'
-import { addSetupChild, findSetup, flattenSetup, isTopLevel, removeSetup, SETUP_AREAS, updateSetup } from './setupTree'
+import { addSetupChild, ancestorTypes, areasOf, findSetup, flattenSetup, handoutOf, isTopLevel, removeSetup, updateSetup } from './setupTree'
+import { HandoutPreview } from './HandoutPreview'
 import type { SceneDraft } from './SceneEditor'
 import { BlockPanels, ScenePreview, blockLabel } from './SceneBlocksView'
 import { EyeIcon, XMarkIcon } from '@heroicons/react/24/outline'
@@ -62,10 +63,14 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
   const aboutSetup = error?.source === 'setup'
 
   const blockId = picked.kind === 'block' ? picked.id : null
+  // The handout the picked step is on, if it is in the handout section.
+  const pickedHandout = picked.kind === 'setup' ? handoutOf(draft.setupBlocks, picked.id) : undefined
   const pickBlock = (id: string | null) => setPicked(id ? { kind: 'block', id } : { kind: 'details' })
 
   const addPlayerBlock = (type: string) => {
     const block = newBlock(type)
+    // A cipher starts with the letters of the hunt's language, as it does on a handout.
+    if (type === 'cipher') block.config = cipherConfig(newCipher(plan.language ?? 'da'))
     set({ blocks: addBlock(draft.blocks, null, 'top', block) })
     setPicked({ kind: 'block', id: block.id })
     setPalette(null)
@@ -73,9 +78,11 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
   const addSetupBlock = (type: string, section: SetupSection, parent?: { id: string; area: string }) => {
     const { id, config } = newBlock(type)
     // A cipher starts with the letters of the hunt's language.
+    // A box on a handout is most often a part to cut out.
     const start = type === 'cipher'
       ? cipherConfig(newCipher(plan.language ?? 'da'))
-      : type === 'letter-grid' ? letterGridConfig(makeGrid('', 6, 6, 'cutout', plan.language ?? 'da')) : config
+      : type === 'letter-grid' ? letterGridConfig(makeGrid('', 6, 6, 'cutout', plan.language ?? 'da'))
+        : type === 'box' ? { ...config, style: 'cut' } : config
     const block: SetupBlock = { id, section, type, config: start }
     set({ setupBlocks: parent ? addSetupChild(draft.setupBlocks, parent.id, parent.area, block) : [...draft.setupBlocks, block] })
     setPicked({ kind: 'setup', id })
@@ -87,7 +94,10 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
   const addMorseChart = () => {
     const id = `cipher-${crypto.randomUUID().slice(0, 8)}`
     const config = cipherConfig({ ...newCipher(plan.language ?? 'da'), cipher: 'morse', alphabet: defaultAlphabet('morse', plan.language ?? 'da'), showMessage: false })
-    set({ setupBlocks: [...draft.setupBlocks, { id, section: 'handout', type: 'cipher', config }] })
+    // The chart is a page of its own: a handout holding it.
+    const chart: SetupBlock = { id, section: 'handout', type: 'cipher', config }
+    const page: SetupBlock = { id: `handout-${crypto.randomUUID().slice(0, 8)}`, section: 'handout', type: 'handout', config: {}, children: { default: [chart] } }
+    set({ setupBlocks: [...draft.setupBlocks, page] })
   }
 
   const roles = plan.characters.filter((r) => r.startScene === sceneId)
@@ -126,11 +136,11 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
               ))}
               <button
                 type="button"
-                aria-label={`${t('scene.ws.addSetup')}: ${t(`setup.section.${s}`)}`}
+                aria-label={`${s === 'handout' ? t('setup.handout.add') : t('scene.ws.addSetup')}: ${t(`setup.section.${s}`)}`}
                 onClick={() => setPalette({ section: s })}
                 className="rounded py-1 pl-5 pr-2 text-left text-sm text-teal-700 hover:bg-slate-100"
               >
-                {t('scene.ws.addSetup')}
+                {s === 'handout' ? t('setup.handout.add') : t('scene.ws.addSetup')}
               </button>
             </div>
           ))}
@@ -150,9 +160,18 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
         </section>
       </nav>
 
-      <section aria-label={t('scene.ws.preview')} data-tour="scene-preview" className="min-w-0 flex-1 overflow-y-auto bg-slate-100 p-6" onClick={(e) => { if (e.target === e.currentTarget) setPicked({ kind: 'details' }) }}>
-        <ScenePreview blocks={draft.blocks} selectedId={blockId} onSelect={pickBlock} refs={refs} className="mx-auto max-w-sm bg-white shadow-md" />
-      </section>
+      {/* What is picked decides what the middle shows: a handout (or a block on one) is shown as the sheet it prints on; everything else as the phone. */}
+      {pickedHandout
+        ? (
+            <section aria-label={t('scene.ws.handoutPreview')} data-tour="scene-preview" className="min-w-0 flex-1 overflow-auto bg-slate-100 p-6" onClick={(e) => { if (e.target === e.currentTarget) setPicked({ kind: 'setup', id: pickedHandout.id }) }}>
+              <HandoutPreview handout={pickedHandout} blocks={draft.setupBlocks} selectedId={picked.kind === 'setup' ? picked.id : null} onSelect={(id) => setPicked({ kind: 'setup', id })} />
+            </section>
+          )
+        : (
+            <section aria-label={t('scene.ws.preview')} data-tour="scene-preview" className="min-w-0 flex-1 overflow-y-auto bg-slate-100 p-6" onClick={(e) => { if (e.target === e.currentTarget) setPicked({ kind: 'details' }) }}>
+              <ScenePreview blocks={draft.blocks} selectedId={blockId} onSelect={pickBlock} refs={refs} className="mx-auto max-w-sm bg-white shadow-md" />
+            </section>
+          )}
 
       <aside data-tour="scene-panel" className="flex w-96 shrink-0 flex-col gap-3 overflow-y-auto border-l border-slate-200 bg-white p-3">
         {error && error.blockIndex === null && <ErrorBanner error={error} />}
@@ -186,6 +205,11 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
             error={aboutSetup ? null : error}
             refs={refs}
             flags={flags}
+            blockForm={(block, setConfig) => (
+              block.type === 'chess-diagram' ? <ChessDiagramForm config={block.config} onChange={setConfig} />
+                : block.type === 'cipher' ? <CipherForm config={block.config} onChange={setConfig} language={plan.language ?? 'da'} />
+                  : null
+            )}
             blockExtra={(block) => block.type === 'morse-lamp' && (
               <div className="flex flex-col gap-1">
                 <Button onClick={addMorseChart} disabled={hasMorseChart}>{t('morse.addChart')}</Button>
@@ -222,12 +246,12 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
                   {sections.filter((s) => s === 'handout' || !handoutOnlyTypes.includes(block.type)).map((s) => <option key={s} value={s}>{t(`setup.section.${s}`)}</option>)}
                 </Select>
               )}
-              {block.type === 'columns' && (
+              {areasOf(block.type).length > 0 && (
                 <div className="flex flex-col gap-2">
-                  <p className="text-xs text-slate-500">{t('setup.columns.help')}</p>
-                  {SETUP_AREAS.map((area) => (
+                  <p className="text-xs text-slate-500">{t(block.type === 'handout' ? 'setup.handout.help' : block.type === 'box' ? 'setup.box.help' : 'setup.columns.help')}</p>
+                  {areasOf(block.type).map((area) => (
                     <Button key={area} onClick={() => setPalette({ section: block.section, parent: { id: block.id, area } })}>
-                      {t(`setup.columns.add.${area}`)}
+                      {t(area === 'left' ? 'setup.columns.add.left' : area === 'right' ? 'setup.columns.add.right' : 'setup.add.inside')}
                     </Button>
                   ))}
                 </div>
@@ -250,16 +274,24 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
 
       <Dialog open={palette !== null} onClose={() => setPalette(null)} title={t('scene.ws.palette')}>
         <div className="grid grid-cols-2 gap-2">
-          {blockTypes.filter((b) => (typeof palette === 'object' && palette
-            // Columns do not nest, so a column offers everything but columns.
-            ? setupBlockTypes.filter((type) => (palette.section === 'handout' || !handoutOnlyTypes.includes(type)) && !(palette.parent && type === 'columns'))
-            : playerTypes).includes(b.type)).map((b) => (
+          {blockTypes.filter((b) => (typeof palette === 'object' && palette ? setupPaletteTypes(palette, draft.setupBlocks) : playerTypes).includes(b.type)).map((b) => (
             <Button key={b.type} onClick={() => (typeof palette === 'object' && palette ? addSetupBlock(b.type, palette.section, palette.parent) : addPlayerBlock(b.type))}>{t(b.label)}</Button>
           ))}
         </div>
       </Dialog>
     </div>
   )
+}
+
+/**
+ * What the palette offers for a step. The top of the handout section holds only handouts (a page each); inside a block, everything
+ * the server allows there: a handout is never inside anything, and neither columns inside columns nor a box inside a box, however deep.
+ */
+function setupPaletteTypes(palette: { section: SetupSection; parent?: { id: string; area: string } }, blocks: SetupBlock[]): string[] {
+  if (palette.section !== 'handout') return setupBlockTypes.filter((type) => !handoutOnlyTypes.includes(type))
+  if (!palette.parent) return ['handout']
+  const around = [...ancestorTypes(blocks, palette.parent.id), findSetup(blocks, palette.parent.id)?.type]
+  return setupBlockTypes.filter((type) => type !== 'handout' && !(type === 'columns' && around.includes('columns')) && !(type === 'box' && around.includes('box')))
 }
 
 function TreeSection({ title, action, actionTour, onAction, extra, tour, children }: {
@@ -291,7 +323,7 @@ function SetupNode({ block, depth, selectedId, onSelect }: { block: SetupBlock; 
       >
         <span className="block truncate">{blockLabel(block, t)}</span>
       </button>
-      {SETUP_AREAS.flatMap((area) => (block.children?.[area] ?? []).map((child) => (
+      {areasOf(block.type).flatMap((area) => (block.children?.[area] ?? []).map((child) => (
         <SetupNode key={child.id} block={child} depth={depth + 1} selectedId={selectedId} onSelect={onSelect} />
       )))}
     </>

@@ -1,13 +1,51 @@
 import type { Block, SetupBlock } from '../../api/types'
 import { addBlock, removeBlock, updateBlock } from '../blocks/blockTree'
 
-// A setup block is a block with a section, and its children (inside a `columns` block) are laid out like the children of a
+// A setup block is a block with a section, and its children (inside a `handout`, `columns` or `box` block) are laid out like the children of a
 // player's container, so the tree helpers of the players' blocks do the work. The section rides along untouched.
 const asBlocks = (blocks: SetupBlock[]) => blocks as unknown as Block[]
 const asSetup = (blocks: Block[]) => blocks as unknown as SetupBlock[]
 
-/** The areas of a setup `columns` block, in the order they print (the same as the server's `columns`). */
-export const SETUP_AREAS = ['left', 'right'] as const
+/**
+ * The areas of a setup block that holds others, in the order they print: the two columns, or the one area of a handout and of a
+ * box (the box's `output` area is for the players, so a handout does not use it). Empty for a block that holds nothing.
+ */
+export const areasOf = (type: string): string[] => (type === 'columns' ? ['left', 'right'] : type === 'handout' || type === 'box' ? ['default'] : [])
+
+/** The types of the blocks around a block, outermost first (empty at the top level, or when there is no such block). */
+export function ancestorTypes(blocks: SetupBlock[], id: string): string[] {
+  for (const b of blocks) {
+    if (b.id === id) return []
+    const inside = Object.values(b.children ?? {}).flat()
+    if (flattenSetup(inside).some((x) => x.id === id)) return [b.type, ...ancestorTypes(inside, id)]
+  }
+  return []
+}
+
+/**
+ * The pages of the handout section, in order. A `handout` block is one page holding its blocks; blocks loose in the section
+ * (from before handouts existed) that follow each other share one page. Two pages never go on the same sheet.
+ */
+export function handoutPages(blocks: SetupBlock[]): { key: string; blocks: SetupBlock[] }[] {
+  const pages: { key: string; blocks: SetupBlock[] }[] = []
+  let loose: { key: string; blocks: SetupBlock[] } | null = null
+  for (const b of blocks.filter((x) => x.section === 'handout')) {
+    if (b.type === 'handout') {
+      loose = null
+      pages.push({ key: b.id, blocks: b.children?.default ?? [] })
+    } else if (loose) {
+      loose.blocks.push(b)
+    } else {
+      loose = { key: b.id, blocks: [b] }
+      pages.push(loose)
+    }
+  }
+  return pages
+}
+
+/** The top-level block of the handout section that holds the block with this id (or is it), if it is in that section. */
+export const handoutOf = (blocks: SetupBlock[], id: string): SetupBlock | undefined =>
+  blocks.find((b) => b.section === 'handout' && flattenSetup([b]).some((x) => x.id === id))
 
 /** Every block of a list, containers and what they hold, depth first. */
 export function flattenSetup(blocks: SetupBlock[]): SetupBlock[] {

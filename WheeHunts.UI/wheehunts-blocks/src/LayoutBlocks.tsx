@@ -4,6 +4,8 @@ import { str, type BlockProps } from './types'
 const boxStyles: Record<string, string> = {
   plain: 'gap-4',
   card: 'gap-4 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200',
+  // "Cut along the line": made for the printed handouts, where it has scissors; on a phone it is just a dashed frame.
+  cut: 'gap-4 rounded-xl border-2 border-dashed border-slate-500 p-4',
   // The grey "machine" with the slit the reward slides out of (design.md, theme).
   machine: 'gap-4 rounded-2xl bg-slate-300 p-4 pb-6 shadow-inner ring-1 ring-slate-400',
 }

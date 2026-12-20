@@ -149,9 +149,9 @@ public class SetupColumnsTests
     {
         var (hunt, scene) = HuntWithScene();
 
-        // A player's columns block accepts only player blocks.
+        // A player's columns block accepts only player blocks: the QR pieces are for the printed sheets.
         Assert.Throws<RuleParseException>(() => hunt.SetSceneBlocks(
-            scene.Id, J("""[ { "id": "c", "type": "columns", "config": {}, "children": { "left": [ { "id": "b", "type": "chess-diagram", "config": { "pieces": [], "highlights": [] } } ] } } ]"""), T0));
+            scene.Id, J("""[ { "id": "c", "type": "columns", "config": {}, "children": { "left": [ { "id": "b", "type": "qr-pieces", "config": {} } ] } } ]"""), T0));
     }
 
     // ---- What a hunt still has to do ----

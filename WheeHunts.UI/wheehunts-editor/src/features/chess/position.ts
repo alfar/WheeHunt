@@ -1,8 +1,7 @@
-import { PIECE_SVG } from './pieceSvg'
+import { FILES, PIECE_SVG, type PlacedPiece } from 'wheehunts-blocks'
 
-export interface PlacedPiece { square: string; piece: string }
-
-export const FILES = 'abcdefgh'
+// The board itself is drawn by the blocks package, which the phone uses too.
+export { FILES, type PlacedPiece }
 /** What one side starts with: the most it may hold while the limit is on (the same numbers as the server). */
 export const STARTING_COUNTS: Record<string, number> = { K: 1, Q: 1, R: 2, B: 2, N: 2, P: 8 }
 export const PIECE_KINDS = ['K', 'Q', 'R', 'B', 'N', 'P'] as const

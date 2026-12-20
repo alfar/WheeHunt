@@ -31,7 +31,8 @@ internal abstract class LayoutBlock : IBlockType
 /// </summary>
 internal sealed class BoxBlock : LayoutBlock
 {
-    private static readonly string[] Styles = ["plain", "card", "machine"];
+    // `cut` is for handouts: a dashed border with a pair of scissors on it, for a part of the sheet to cut out.
+    private static readonly string[] Styles = ["plain", "card", "machine", "cut"];
 
     public override string Id => "box";
 

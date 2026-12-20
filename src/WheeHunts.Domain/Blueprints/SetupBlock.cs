@@ -56,9 +56,19 @@ public static class SetupBlockParser
     public const int MaxBlocksPerScene = 100;
 
     /// <summary>The block types a parent document can hold.</summary>
-    public static IReadOnlyList<string> AllowedTypes { get; } = ["text", "image", "columns", QrPieces.Type, .. HandoutTypes.All.Select(h => h.Type)];
+    public static IReadOnlyList<string> AllowedTypes { get; } =
+        ["text", "image", "columns", "box", Handout, QrPieces.Type, .. HandoutTypes.All.Select(h => h.Type)];
 
     private const string Columns = "columns";
+
+    // The player's box block, used in a handout with the `cut` style: a dashed border with scissors, for a part to cut out.
+    private const string Box = "box";
+
+    /// <summary>One printed page (or more, when its content is long) for the children: its blocks go one under the other. It has no title; the author adds a text block.</summary>
+    public const string Handout = "handout";
+
+    // The one container of the handout section that is not a player block, and its only area.
+    private static readonly string[] DefaultArea = ["default"];
 
     public static IReadOnlyList<SetupBlock> Parse(string json)
     {
@@ -67,7 +77,7 @@ public static class SetupBlockParser
     }
 
     public static IReadOnlyList<SetupBlock> Parse(JsonElement array, string path = "$") =>
-        ParseList(array, path, null, new Totals());
+        ParseList(array, path, null, [], new Totals());
 
     // The count and the ids seen are shared by the whole tree: an id is unique within the scene, wherever the block sits.
     private sealed class Totals
@@ -108,19 +118,20 @@ public static class SetupBlockParser
         return array;
     }
 
-    private static List<SetupBlock> ParseList(JsonElement array, string path, SetupBlock? parent, Totals totals)
+    // `ancestors` are the types of the blocks around this list, outermost first, so "columns do not nest" holds through a cut box too.
+    private static List<SetupBlock> ParseList(JsonElement array, string path, SetupBlock? parent, string[] ancestors, Totals totals)
     {
         var items = Obj.Array(array, path);
         var blocks = new List<SetupBlock>();
         for (var i = 0; i < items.Count; i++)
         {
-            blocks.Add(ParseBlock(items[i], $"{path}[{i}]", parent, totals));
+            blocks.Add(ParseBlock(items[i], $"{path}[{i}]", parent, ancestors, totals));
         }
 
         return blocks;
     }
 
-    private static SetupBlock ParseBlock(JsonElement element, string path, SetupBlock? parent, Totals totals)
+    private static SetupBlock ParseBlock(JsonElement element, string path, SetupBlock? parent, string[] ancestors, Totals totals)
     {
         if (++totals.Blocks > MaxBlocksPerScene)
         {
@@ -152,7 +163,8 @@ public static class SetupBlockParser
 
         var typeName = o.String("type");
         var handout = HandoutTypes.Find(typeName);
-        var type = typeName == QrPieces.Type || handout is not null ? null : BlockTypes.Find(typeName)
+        var container = typeName == Handout;
+        var type = typeName == QrPieces.Type || handout is not null || container ? null : BlockTypes.Find(typeName)
             ?? throw new RuleParseException("rules.unknown-type", $"{path}.type", $"Unknown block type '{typeName}'.");
         if (!AllowedTypes.Contains(typeName))
         {
@@ -160,19 +172,34 @@ public static class SetupBlockParser
         }
 
         // The pieces of a QR code, a chess diagram, a code and the columns that hold them are sheets to hand out, so they only make sense there.
-        var handoutOnly = type is null || typeName == Columns;
+        var handoutOnly = type is null || typeName is Columns or Box;
         if (handoutOnly && section != SetupSections.Handout)
         {
             throw new RuleParseException("rules.not-allowed", $"{path}.section", $"A {typeName} block belongs in the {SetupSections.Handout} section.");
         }
 
-        if (parent is not null && typeName == Columns)
+        if (typeName == Columns && ancestors.Contains(Columns))
         {
             throw new RuleParseException("rules.not-allowed", $"{path}.type", "Columns do not nest.");
         }
 
+        if (typeName == Box && ancestors.Contains(Box))
+        {
+            throw new RuleParseException("rules.not-allowed", $"{path}.type", "Boxes do not nest in a handout.");
+        }
+
+        // A handout is a page of its own, so it sits at the top of the handout section and nothing else holds it.
+        if (typeName == Handout && parent is not null)
+        {
+            throw new RuleParseException("rules.not-allowed", $"{path}.type", "A handout cannot be inside another block.");
+        }
+
         var config = o.Required("config");
-        if (handout is not null)
+        if (container)
+        {
+            Obj.Of(config, $"{path}.config").Finish();
+        }
+        else if (handout is not null)
         {
             handout.Validate(config, $"{path}.config");
         }
@@ -189,20 +216,22 @@ public static class SetupBlockParser
         var children = SetupBlock.NoChildren;
         if (o.Get("children") is { } childrenElement)
         {
-            if (type is null || type.Areas.Count == 0)
+            IReadOnlyList<string> areas = container ? DefaultArea : type?.Areas ?? [];
+            if (areas.Count == 0)
             {
                 throw new RuleParseException("rules.not-allowed", $"{path}.children", $"A '{typeName}' block cannot hold other blocks.");
             }
 
             var byArea = new Dictionary<string, IReadOnlyList<SetupBlock>>(StringComparer.Ordinal);
+            string[] inside = [.. ancestors, typeName];
             foreach (var area in Obj.Of(childrenElement, $"{path}.children").Properties())
             {
-                if (!type.Areas.Contains(area.Name))
+                if (!areas.Contains(area.Name))
                 {
-                    throw new RuleParseException("rules.invalid-value", $"{path}.children.{area.Name}", $"Unknown area '{area.Name}'. Use one of: {string.Join(", ", type.Areas)}.");
+                    throw new RuleParseException("rules.invalid-value", $"{path}.children.{area.Name}", $"Unknown area '{area.Name}'. Use one of: {string.Join(", ", areas)}.");
                 }
 
-                byArea[area.Name] = ParseList(area.Value, $"{path}.children.{area.Name}", block, totals);
+                byArea[area.Name] = ParseList(area.Value, $"{path}.children.{area.Name}", block, inside, totals);
             }
 
             children = byArea;
