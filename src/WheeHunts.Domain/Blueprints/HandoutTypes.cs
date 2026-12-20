@@ -21,7 +21,7 @@ public interface IHandoutType
 
 public static class HandoutTypes
 {
-    public static IReadOnlyList<IHandoutType> All { get; } = [new ChessDiagram(), new CipherHandout(), new CoordinateGrid(), new LetterGrid()];
+    public static IReadOnlyList<IHandoutType> All { get; } = [new ChessDiagram(), new CipherHandout(), new CoordinateGrid(), new LetterGrid(), new WireManual()];
 
     public static IHandoutType? Find(string type) => All.FirstOrDefault(h => h.Type == type);
 }

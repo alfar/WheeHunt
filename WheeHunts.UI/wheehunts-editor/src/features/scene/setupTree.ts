@@ -1,5 +1,5 @@
 import type { Block, SetupBlock } from '../../api/types'
-import { addBlock, removeBlock, updateBlock } from '../blocks/blockTree'
+import { addBlock, heightOf, maxDepth, removeBlock, updateBlock, type Destination, moveBlock } from '../blocks/blockTree'
 
 // A setup block is a block with a section, and its children (inside a `handout`, `columns` or `box` block) are laid out like the children of a
 // player's container, so the tree helpers of the players' blocks do the work. The section rides along untouched.
@@ -43,6 +43,36 @@ export function handoutPages(blocks: SetupBlock[]): { key: string; blocks: Setup
   return pages
 }
 
+/**
+ * Where a block of a handout may be moved to: another page, or a column or box on any page, other than where it is. Not the top level
+ * (only handouts go there), never into itself, and the same rules as adding: no handout inside anything, no columns inside columns and
+ * no box inside a box, however deep, and no deeper than the server allows.
+ */
+export function setupDestinations(blocks: SetupBlock[], id: string): Destination[] {
+  const moving = findSetup(blocks, id)
+  if (!moving || moving.section !== 'handout' || moving.type === 'handout') return []
+  const movingBlock = moving as unknown as Block
+  const held = new Set(flattenSetup([moving]).map((b) => b.type))
+  const height = heightOf(movingBlock)
+  const inside = new Set(flattenSetup([moving]).map((b) => b.id))
+  const result: Destination[] = []
+  const visit = (list: SetupBlock[], depth: number, around: string[]) => {
+    for (const container of list) {
+      const areas = areasOf(container.type)
+      if (areas.length === 0 || inside.has(container.id)) continue
+      const types = [...around, container.type]
+      const allowed = depth + height <= maxDepth && !(['columns', 'box'] as const).some((type) => held.has(type) && types.includes(type))
+      for (const area of areas) {
+        const kids = container.children?.[area] ?? []
+        if (allowed && !kids.some((k) => k.id === id)) result.push({ parentId: container.id, area, parent: container as unknown as Block })
+        visit(kids, depth + 1, types)
+      }
+    }
+  }
+  visit(blocks.filter((b) => b.section === 'handout'), 1, [])
+  return result
+}
+
 /** The top-level block of the handout section that holds the block with this id (or is it), if it is in that section. */
 export const handoutOf = (blocks: SetupBlock[], id: string): SetupBlock | undefined =>
   blocks.find((b) => b.section === 'handout' && flattenSetup([b]).some((x) => x.id === id))
@@ -67,3 +97,7 @@ export const removeSetup = (blocks: SetupBlock[], id: string): SetupBlock[] => a
 /** Adds a block at the end of an area of a columns block. Returns a new list. */
 export const addSetupChild = (blocks: SetupBlock[], parentId: string, area: string, child: SetupBlock): SetupBlock[] =>
   asSetup(addBlock(asBlocks(blocks), parentId, area, child as unknown as Block))
+
+/** Moves a block to the end of an area of a handout, a columns or a box block. Returns a new list. */
+export const moveSetup = (blocks: SetupBlock[], id: string, to: Pick<Destination, 'parentId' | 'area'>): SetupBlock[] =>
+  asSetup(moveBlock(asBlocks(blocks), id, to))

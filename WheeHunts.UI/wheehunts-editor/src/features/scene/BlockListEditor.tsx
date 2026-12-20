@@ -4,7 +4,7 @@ import type { ApiError } from '../../api/ApiError'
 import type { Block, Condition } from '../../api/types'
 import { Button, Card, ErrorBanner, Select } from '../../components/ui'
 import { useT } from '../../i18n/I18n'
-import { destinationKey, destinationsFor, maxDepth, moveBlock } from '../blocks/blockTree'
+import { destinationKey, destinationsFor, maxDepth, moveBlock, type Destination } from '../blocks/blockTree'
 import { blockTypes, findBlockType, newBlock } from '../blocks/blockTypes'
 import { ConfigForm } from '../blocks/ConfigForm'
 import { ConditionEditor } from '../rules/ConditionEditor'
@@ -195,9 +195,18 @@ export function VisibleWhenEditor({ condition, refs, flags, onChange }: {
 }
 
 /** "Move to": the other places in the scene a block may go (the top level, or an area of a container). Nothing when there is none. */
-export function MoveToSelect({ root, block, onChange }: { root: Block[]; block: Block; onChange: (root: Block[]) => void }) {
+export function MoveToSelect({ root, block, onChange, destinations: given, describe, move = moveBlock }: {
+  root: Block[]
+  block: Block
+  onChange: (root: Block[]) => void
+  /** The places to offer, when not every container area of the tree (a handout has stricter rules). */
+  destinations?: Destination[]
+  /** Words for a place, when the default (container and area) does not fit. */
+  describe?: (d: Destination) => string
+  move?: (root: Block[], blockId: string, to: Pick<Destination, 'parentId' | 'area'>) => Block[]
+}) {
   const t = useT()
-  const destinations = destinationsFor(root, block.id)
+  const destinations = given ?? destinationsFor(root, block.id)
   if (destinations.length === 0) return null
   return (
     <Select
@@ -205,13 +214,13 @@ export function MoveToSelect({ root, block, onChange }: { root: Block[]; block: 
       value=""
       onChange={(e) => {
         const to = destinations.find((d) => destinationKey(d) === e.target.value)
-        if (to) onChange(moveBlock(root, block.id, to))
+        if (to) onChange(move(root, block.id, to))
       }}
     >
       <option value="" />
       {destinations.map((d) => (
         <option key={destinationKey(d)} value={destinationKey(d)}>
-          {d.parent
+          {describe ? describe(d) : d.parent
             ? t('block.moveTo.in', {
               container: containerName(d.parent),
               area: t(findBlockType(d.parent.type)?.areas?.find((a) => a.name === d.area)?.label ?? 'block.area.default'),

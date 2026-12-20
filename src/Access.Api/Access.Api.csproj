@@ -1,9 +1,10 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>b2920398-3999-444a-8e12-440e65a3f985</UserSecretsId>
   </PropertyGroup>
 
   <!-- A library, not a host: the application that mounts it (WheeHunts.Api) owns Program.cs. -->

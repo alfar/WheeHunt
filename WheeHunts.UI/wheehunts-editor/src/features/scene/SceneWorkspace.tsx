@@ -5,7 +5,7 @@ import { Button, Card, ErrorBanner, Select, TextArea, TextInput } from '../../co
 import { Dialog } from '../../components/Dialog'
 import { useT } from '../../i18n/I18n'
 import { Link } from '../../router'
-import { addBlock } from '../blocks/blockTree'
+import { addBlock, type Destination } from '../blocks/blockTree'
 import { blockTypes, findBlockType, handoutOnlyTypes, newBlock, playerBlockTypes, setupBlockTypes } from '../blocks/blockTypes'
 import { ConfigForm } from '../blocks/ConfigForm'
 import { planPath } from '../plans/usePlan'
@@ -18,10 +18,12 @@ import { LetterGridForm } from '../letters/LetterGridForm'
 import { letterGridConfig, makeGrid } from '../letters/model'
 import { cipherConfig, defaultAlphabet, newCipher } from '../ciphers/tables'
 import { QrPiecesForm } from './QrPiecesForm'
-import { addSetupChild, ancestorTypes, areasOf, findSetup, flattenSetup, handoutOf, isTopLevel, removeSetup, updateSetup } from './setupTree'
+import { addSetupChild, ancestorTypes, areasOf, findSetup, flattenSetup, handoutOf, isTopLevel, moveSetup, removeSetup, setupDestinations, updateSetup } from './setupTree'
 import { HandoutPreview } from './HandoutPreview'
+import { handoutSolution } from './handoutSolution'
 import type { SceneDraft } from './SceneEditor'
 import { BlockPanels, ScenePreview, blockLabel } from './SceneBlocksView'
+import { MoveToSelect } from './BlockListEditor'
 import { EyeIcon, XMarkIcon } from '@heroicons/react/24/outline'
 
 type Picked = { kind: 'details' } | { kind: 'block'; id: string } | { kind: 'setup'; id: string }
@@ -246,6 +248,16 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
                   {sections.filter((s) => s === 'handout' || !handoutOnlyTypes.includes(block.type)).map((s) => <option key={s} value={s}>{t(`setup.section.${s}`)}</option>)}
                 </Select>
               )}
+              {block.section === 'handout' && (
+                <MoveToSelect
+                  root={draft.setupBlocks as unknown as Block[]}
+                  block={block as unknown as Block}
+                  destinations={setupDestinations(draft.setupBlocks, block.id)}
+                  describe={(d) => describeHandoutDestination(d, draft.setupBlocks, t)}
+                  move={(root, id, to) => moveSetup(root as unknown as SetupBlock[], id, to) as unknown as Block[]}
+                  onChange={(next) => set({ setupBlocks: next as unknown as SetupBlock[] })}
+                />
+              )}
               {areasOf(block.type).length > 0 && (
                 <div className="flex flex-col gap-2">
                   <p className="text-xs text-slate-500">{t(block.type === 'handout' ? 'setup.handout.help' : block.type === 'box' ? 'setup.box.help' : 'setup.columns.help')}</p>
@@ -266,6 +278,27 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
                   {info && info.fields.length > 0 && <ConfigForm fields={info.fields} config={block.config} onChange={(config) => replace({ ...block, config })} />}
                 </div>
               )}
+              {block.section === 'handout' && (() => {
+                const text = handoutSolution(block, t)
+                if (!text) return null
+                // The solution goes to the run book as a text block, once: the button rests when that text is already there.
+                const there = draft.setupBlocks.some((b) => b.section === 'runbook' && b.type === 'text' && b.config.text === text)
+                return (
+                  <div className="flex flex-col gap-1">
+                    <Button
+                      variant="secondary"
+                      disabled={there}
+                      onClick={() => {
+                        const note = newBlock('text')
+                        set({ setupBlocks: [...draft.setupBlocks, { id: note.id, section: 'runbook', type: 'text', config: { ...note.config, text } }] })
+                      }}
+                    >
+                      {t('handout.solution.add')}
+                    </Button>
+                    {there && <p className="text-xs text-slate-500">{t('handout.solution.added')}</p>}
+                  </div>
+                )
+              })()}
               {aboutSetup && error && error.blockIndexIn('$') === index && <ErrorBanner error={error} />}
             </Card>
           )
@@ -281,6 +314,16 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
       </Dialog>
     </div>
   )
+}
+
+/** Words for a place to move a handout block to: the page by its number, and the column or box on it. */
+function describeHandoutDestination(d: Destination, blocks: SetupBlock[], t: ReturnType<typeof useT>): string {
+  const container = d.parent as unknown as SetupBlock
+  const page = handoutOf(blocks, container.id)
+  const n = String(Math.max(1, blocks.filter((b) => b.section === 'handout' && b.type === 'handout').findIndex((b) => b.id === page?.id) + 1))
+  if (container.type === 'handout') return t('handout.moveTo.page', { n })
+  if (container.type === 'box') return t('handout.moveTo.box', { n })
+  return t('handout.moveTo.columns', { n, area: t(d.area === 'left' ? 'block.area.left' : 'block.area.right') })
 }
 
 /**

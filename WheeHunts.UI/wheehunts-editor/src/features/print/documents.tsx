@@ -1,22 +1,19 @@
 import { useContext, useMemo, useState, type ReactNode } from 'react'
 import { HandoutSelection } from './handoutSelection'
-import { ScissorsIcon } from '@heroicons/react/24/outline'
+import { CutScissors } from './CutScissors'
 import { useApi } from '../../api/ApiContext'
 import type { MediaReference, MediaSource, Scene, SetupBlock, SetupSection } from '../../api/types'
-import { useT, type MessageKey } from '../../i18n/I18n'
+import { useT } from '../../i18n/I18n'
 import { startLink } from '../../playerUrl'
 import { cardLink, cardOf, companionsOf, formatCode, gameOrder, kidsSee, solutionOf, wireManual } from './derive'
 import { Paper, type PrintData } from './Paper'
 import { ChessBoard } from 'wheehunts-blocks'
 import { flattenSetup, handoutPages } from '../scene/setupTree'
 import { CipherHandout } from '../ciphers/CipherSheet'
-import { plainMessage } from '../ciphers/encode'
-import { readCipher, shiftedAlphabet } from '../ciphers/tables'
 import { readDiagram } from '../chess/position'
 import { CoordinateGridSheet } from '../grid/CoordinateGridSheet'
-import { readGrid } from '../grid/model'
+import { WireManualSheet } from '../wires/WireManualSheet'
 import { LetterGridHandout } from '../letters/LetterGridSheet'
-import { readLetterGrid } from '../letters/model'
 import { cutIntoPieces, PIECE_COUNTS, QrPiece, qrModules, QrSvg, shuffled, type PieceCount } from './qr'
 
 // The printed documents. Every one is laid out for A4 with 10 mm of paper margin; sizes are in mm.
@@ -60,13 +57,15 @@ export function SetupBlockView({ block, data }: { block: SetupBlock; data?: Prin
 function HandoutBox({ block, data }: { block: SetupBlock; data?: PrintData }) {
   const style = block.config.style
   const title = typeof block.config.title === 'string' ? block.config.title : ''
-  const look = style === 'cut' ? 'border-2 border-dashed border-slate-500 p-[5mm]'
-    : style === 'card' ? 'border border-slate-400 p-[4mm]'
-      : style === 'machine' ? 'border border-slate-500 bg-slate-200 p-[4mm]'
-        : ''
+  // A part to cut out has square corners (nothing to cut round), and its scissors sit above the dashed line, in the paper that is cut
+  // away, so they are not on the finished piece. The margin above keeps them clear of what comes before.
+  const look = style === 'cut' ? 'mt-[7mm] rounded-none border-2 border-dashed border-slate-500 p-[5mm]'
+    : style === 'card' ? 'rounded-md border border-slate-400 p-[4mm]'
+      : style === 'machine' ? 'rounded-md border border-slate-500 bg-slate-200 p-[4mm]'
+        : 'rounded-md'
   return (
-    <div className={`relative break-inside-avoid rounded-md ${look}`}>
-      {style === 'cut' && <ScissorsIcon aria-hidden className="absolute -top-[3.2mm] left-[8mm] size-[6mm] -rotate-90 bg-white text-slate-600" />}
+    <div className={`relative break-inside-avoid ${look}`}>
+      {style === 'cut' && <CutScissors className="absolute bottom-full left-[8mm] mb-[0.5mm] h-[6mm] w-[9mm]" />}
       {title && <p className="mb-1 font-semibold">{title}</p>}
       <div className="flex flex-col gap-3">
         {(block.children?.default ?? []).map((child) => <SetupBlockView key={child.id} block={child} data={data} />)}
@@ -99,9 +98,10 @@ function SetupBlockBody({ block, data }: { block: SetupBlock; data?: PrintData }
   if (block.type === 'cipher') return <CipherHandout config={c} />
   if (block.type === 'coordinate-grid') return <CoordinateGridSheet config={c} />
   if (block.type === 'letter-grid') return <LetterGridHandout config={c} />
+  if (block.type === 'wire-manual') return <WireManualSheet config={c} />
   if (block.type === 'chess-diagram') {
     const d = readDiagram(c)
-    return <ChessBoard pieces={d.pieces} highlights={d.highlights} coordinates={d.coordinates} className="w-[100mm] break-inside-avoid" />
+    return <ChessBoard pieces={d.pieces} highlights={d.highlights} coordinates={d.coordinates} className="w-[100mm] max-w-full break-inside-avoid" />
   }
   if (block.type === 'text' && typeof c.text === 'string') return <p className="whitespace-pre-line">{c.text}</p>
   if (block.type === 'image') {
@@ -230,73 +230,6 @@ function PiecesHandout({ data, block }: { data: PrintData; block: SetupBlock }) 
         </figure>
       ))}
     </div>
-  )
-}
-
-/** For the parent: what each message in code says, which code it is in and, for a shift, the alphabet it uses. */
-function CiphersForYou({ ciphers }: { ciphers: { scene: Scene; block: SetupBlock }[] }) {
-  const t = useT()
-  const untitled = t('print.sceneUntitled')
-  return (
-    <section className="mt-6 break-before-page">
-      <h2 className="text-lg font-semibold">{t('print.companions.ciphers')}</h2>
-      <dl className="mt-3 flex flex-col gap-3">
-        {ciphers.map(({ scene, block }) => {
-          const c = readCipher(block.config)
-          return (
-            <div key={block.id} className="break-inside-avoid border-b border-slate-300 pb-2">
-              <dt className="text-sm text-slate-600">{sceneTitle(scene, untitled)}: {t(`cipher.type.${c.cipher}` as MessageKey)}</dt>
-              <dd className="whitespace-pre-line text-lg font-semibold">{plainMessage(c) || t('print.companions.ciphers.empty')}</dd>
-              {c.cipher === 'shift' && (
-                <dd className="font-mono text-sm">{c.alphabet.toUpperCase()}<br />{shiftedAlphabet(c.alphabet, c.keyword, c.shift).toUpperCase()}</dd>
-              )}
-            </div>
-          )
-        })}
-      </dl>
-    </section>
-  )
-}
-
-/** For the parent: the word each letter grid hides, which is the password for the text box. */
-function WordsForYou({ grids }: { grids: { scene: Scene; block: SetupBlock }[] }) {
-  const t = useT()
-  const untitled = t('print.sceneUntitled')
-  return (
-    <section className="mt-6 break-before-page">
-      <h2 className="text-lg font-semibold">{t('print.companions.words')}</h2>
-      <dl className="mt-3 flex flex-col gap-3">
-        {grids.map(({ scene, block }) => (
-          <div key={block.id} className="break-inside-avoid border-b border-slate-300 pb-2">
-            <dt className="text-sm text-slate-600">{sceneTitle(scene, untitled)}</dt>
-            <dd className="text-lg font-semibold">{readLetterGrid(block.config).word || t('print.companions.words.empty')}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  )
-}
-
-/** For the parent: where each chained grid starts and the path the hints take. */
-function GridsForYou({ grids }: { grids: { scene: Scene; block: SetupBlock }[] }) {
-  const t = useT()
-  const untitled = t('print.sceneUntitled')
-  return (
-    <section className="mt-6 break-before-page">
-      <h2 className="text-lg font-semibold">{t('print.companions.grids')}</h2>
-      <dl className="mt-3 flex flex-col gap-3">
-        {grids.map(({ scene, block }) => {
-          const { chain } = readGrid(block.config)
-          return (
-            <div key={block.id} className="break-inside-avoid border-b border-slate-300 pb-2">
-              <dt className="text-sm text-slate-600">{sceneTitle(scene, untitled)}: {t('print.companions.grids.start')}</dt>
-              <dd className="text-lg font-semibold">{chain[0]}</dd>
-              <dd className="font-mono text-sm">{chain.join(' → ')}</dd>
-            </div>
-          )
-        })}
-      </dl>
-    </section>
   )
 }
 
@@ -534,10 +467,6 @@ export function CompanionsDocument({ data }: { data: PrintData }) {
   const t = useT()
   const untitled = t('print.sceneUntitled')
   const { wireCuts, handouts } = companionsOf(data.hunt, gameOrder(data.hunt))
-  // The blocks inside a columns block count as well.
-  const ciphers = handouts.flatMap(({ scene, blocks }) => flattenSetup(blocks).filter((b) => b.type === 'cipher').map((block) => ({ scene, block })))
-  const grids = handouts.flatMap(({ scene, blocks }) => flattenSetup(blocks).filter((b) => b.type === 'coordinate-grid' && readGrid(b.config).chain.length > 0).map((block) => ({ scene, block })))
-  const words = handouts.flatMap(({ scene, blocks }) => flattenSetup(blocks).filter((b) => b.type === 'letter-grid').map((block) => ({ scene, block })))
   // Each scene whose code is cut up, once, with the number of pieces of its first handout.
   const cutCodes = [...new Map(handouts.flatMap(({ blocks }) => flattenSetup(blocks).flatMap((b) => piecesOf(b) ?? [])).map((c) => [c.scene, c])).values()]
   const manuals = wireCuts.flatMap(({ scene, block }) => {
@@ -545,9 +474,12 @@ export function CompanionsDocument({ data }: { data: PrintData }) {
     return rules ? [{ scene, block, rules }] : []
   })
 
+  const firstPage = handouts.flatMap(({ blocks }) => handoutPages(blocks))[0]
+
   return (
     <Paper huntId={data.hunt.id}>
-      <h1 className="text-2xl font-bold">{t('print.companions.title', { name: data.hunt.title })}</h1>
+      {/* The title only heads a page that has something else on it (a wire manual); otherwise it would print as a nearly empty page of its own. */}
+      <h1 className={`text-2xl font-bold ${manuals.length === 0 ? 'print:hidden' : ''}`}>{t('print.companions.title', { name: data.hunt.title })}</h1>
       {manuals.length === 0 && handouts.length === 0 && <p className="mt-4">{t('print.companions.none')}</p>}
 
       {manuals.map(({ scene, block, rules }) => (
@@ -560,7 +492,8 @@ export function CompanionsDocument({ data }: { data: PrintData }) {
 
       {/* Sheets the author made, in game order: every handout starts a new page, and only runs onto the next when it is long. It has no title of its own. */}
       {handouts.flatMap(({ scene, blocks }) => handoutPages(blocks).map((page) => (
-        <section key={`${scene.id}/${page.key}`} className="mt-6 break-before-page">
+        // The first sheet needs no page break when nothing comes before it on paper.
+        <section key={`${scene.id}/${page.key}`} className={`mt-6 ${manuals.length === 0 && page.key === firstPage?.key ? 'print:mt-0' : 'break-before-page'}`}>
           <p className="mb-2 text-xs text-slate-500 print:hidden">{t('print.companions.handoutFor', { scene: sceneTitle(scene, untitled) })}</p>
           <div className="flex flex-col gap-3">
             {page.blocks.map((block) => <SetupBlockView key={block.id} block={block} data={data} />)}
@@ -570,11 +503,6 @@ export function CompanionsDocument({ data }: { data: PrintData }) {
 
       {/* The pieces are for the children; what the parent needs to assemble and check them is one page per code. */}
       {cutCodes.map(({ scene, pieces }) => <PiecesForYou key={scene} data={data} sceneId={scene} pieces={pieces} />)}
-
-      {/* The messages in code are for the children; the parent gets what they say and how to read them, on one page. */}
-      {ciphers.length > 0 && <CiphersForYou ciphers={ciphers} />}
-      {grids.length > 0 && <GridsForYou grids={grids} />}
-      {words.length > 0 && <WordsForYou grids={words} />}
     </Paper>
   )
 }
