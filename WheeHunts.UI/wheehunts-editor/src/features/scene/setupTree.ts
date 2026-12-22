@@ -1,5 +1,5 @@
 import type { Block, SetupBlock } from '../../api/types'
-import { addBlock, heightOf, maxDepth, removeBlock, updateBlock, type Destination, moveBlock } from '../blocks/blockTree'
+import { addBlock, duplicateBlock, heightOf, maxDepth, removeBlock, updateBlock, type Destination, moveBlock } from '../blocks/blockTree'
 
 // A setup block is a block with a section, and its children (inside a `handout`, `columns` or `box` block) are laid out like the children of a
 // player's container, so the tree helpers of the players' blocks do the work. The section rides along untouched.
@@ -93,6 +93,12 @@ export const updateSetup = (blocks: SetupBlock[], id: string, replace: (block: S
 
 /** Removes one block and what it holds. Returns a new list. */
 export const removeSetup = (blocks: SetupBlock[], id: string): SetupBlock[] => asSetup(removeBlock(asBlocks(blocks), id))
+
+/** Puts a copy of a block, with all it holds and new ids, right after it. Returns a new list and the copy's id. */
+export function duplicateSetup(blocks: SetupBlock[], id: string): { blocks: SetupBlock[]; copyId: string | null } {
+  const { root, copyId } = duplicateBlock(asBlocks(blocks), id)
+  return { blocks: asSetup(root), copyId }
+}
 
 /** Adds a block at the end of an area of a columns block. Returns a new list. */
 export const addSetupChild = (blocks: SetupBlock[], parentId: string, area: string, child: SetupBlock): SetupBlock[] =>

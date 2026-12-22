@@ -1,4 +1,4 @@
-import { ArrowDownIcon, ArrowUpIcon, XMarkIcon } from '@heroicons/react/24/outline'
+import { ArrowDownIcon, ArrowUpIcon, DocumentDuplicateIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import { useState, type MouseEvent, type ReactNode } from 'react'
 import { BlockRenderer, type BlockView } from 'wheehunts-blocks'
 import { useApi } from '../../api/ApiContext'
@@ -7,7 +7,7 @@ import type { Block, Condition } from '../../api/types'
 import { Dialog } from '../../components/Dialog'
 import { Button, Card, ErrorBanner } from '../../components/ui'
 import { useT } from '../../i18n/I18n'
-import { addBlock, chainTo, maxDepth, removeBlock, shiftBlock, updateBlock, type Placement } from '../blocks/blockTree'
+import { addBlock, chainTo, duplicateBlock, maxDepth, removeBlock, shiftBlock, updateBlock, type Placement } from '../blocks/blockTree'
 import { blockTypes, findBlockType, newBlock } from '../blocks/blockTypes'
 import { ConfigForm } from '../blocks/ConfigForm'
 import { toBlockView, type PreviewContext } from '../blocks/previewView'
@@ -141,6 +141,12 @@ export function BlockPanels({ blocks, onChange, selectedId, onSelect, allowedTyp
     onSelect(p.parent?.id ?? null)
   }
 
+  const duplicate = (p: Placement) => {
+    const { root, copyId } = duplicateBlock(blocks, p.block.id)
+    onChange(root)
+    if (copyId) onSelect(copyId)
+  }
+
   return (
     <>
       {!chain && (empty ?? <p className="rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-500">{t('scene.preview.pick')}</p>)}
@@ -155,6 +161,7 @@ export function BlockPanels({ blocks, onChange, selectedId, onSelect, allowedTyp
           onSelect={onSelect}
           onAdd={addTo}
           onRemove={() => remove(p)}
+          onDuplicate={() => duplicate(p)}
           allowedTypes={allowedTypes}
           error={error && error.blockIndexIn(listPaths[i]) === p.index ? error : null}
           refs={refs}
@@ -198,7 +205,7 @@ function AddBlock({ label, title = label, types, onAdd }: { label: string; title
 }
 
 /** The settings of one block: what the block card of the list view has, for a block picked in the preview. */
-function BlockPanel({ placement, depth, selected, root, onChange, onSelect, onAdd, onRemove, allowedTypes, error, refs, flags, extra }: {
+function BlockPanel({ placement, depth, selected, root, onChange, onSelect, onAdd, onRemove, onDuplicate, allowedTypes, error, refs, flags, extra }: {
   placement: Placement
   /** How many levels down the block is (a top-level block is level 1). */
   depth: number
@@ -209,6 +216,7 @@ function BlockPanel({ placement, depth, selected, root, onChange, onSelect, onAd
   onSelect: (id: string) => void
   onAdd: (parentId: string, area: string, type: string) => void
   onRemove: () => void
+  onDuplicate: () => void
   allowedTypes: string[]
   error: ApiError | null
   refs?: PlanRefs
@@ -236,6 +244,7 @@ function BlockPanel({ placement, depth, selected, root, onChange, onSelect, onAd
         <div className="flex gap-1">
           <Button variant="ghost" onClick={() => onChange(shiftBlock(root, block.id, -1))} disabled={index === 0} aria-label={t('common.moveUp')}><ArrowUpIcon className="size-4" aria-hidden="true" /></Button>
           <Button variant="ghost" onClick={() => onChange(shiftBlock(root, block.id, 1))} disabled={index === siblings.length - 1} aria-label={t('common.moveDown')}><ArrowDownIcon className="size-4" aria-hidden="true" /></Button>
+          <Button variant="ghost" onClick={onDuplicate} aria-label={t('common.duplicate')}><DocumentDuplicateIcon className="size-4" aria-hidden="true" /></Button>
           <Button variant="ghost" onClick={onRemove} aria-label={t('common.delete')}><XMarkIcon className="size-4" aria-hidden="true" /></Button>
         </div>
       </div>

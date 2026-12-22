@@ -24,6 +24,7 @@ export const da = {
   'common.help': 'Hjælp',
   'common.help.about': 'Hjælp: {topic}',
   'common.delete': 'Slet',
+  'common.duplicate': 'Duplikér',
   'common.loading': 'Henter...',
   'common.loadFailed': 'Kunne ikke hente data',
   'common.retry': 'Prøv igen',

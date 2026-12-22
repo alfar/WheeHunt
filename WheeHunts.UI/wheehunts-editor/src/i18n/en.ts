@@ -24,6 +24,7 @@ export const en: Record<keyof typeof da, string> = {
   'common.help': 'Help',
   'common.help.about': 'Help: {topic}',
   'common.delete': 'Delete',
+  'common.duplicate': 'Duplicate',
   'common.loading': 'Loading...',
   'common.loadFailed': 'Could not load data',
   'common.retry': 'Try again',

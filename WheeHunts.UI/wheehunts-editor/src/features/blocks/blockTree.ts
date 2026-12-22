@@ -129,6 +129,35 @@ export const updateBlock = (root: Block[], blockId: string, replace: (block: Blo
 export const removeBlock = (root: Block[], blockId: string): Block[] =>
   mapTree(root, (list) => list.filter((b) => b.id !== blockId))
 
+interface Cloneable { id: string; type: string; children?: Record<string, Cloneable[]> }
+
+/**
+ * A deep copy of a block with a new id for it and for every block inside it (ids are unique across the plan, and rules and locks
+ * point at them). Everything else, the configuration and the condition, is copied as it is.
+ */
+export function cloneBlock<T extends Cloneable>(block: T): T {
+  const copy = structuredClone(block)
+  const renew = (b: Cloneable) => {
+    b.id = `${b.type}-${crypto.randomUUID().slice(0, 8)}`
+    for (const list of Object.values(b.children ?? {})) list.forEach(renew)
+  }
+  renew(copy)
+  return copy
+}
+
+/** Puts a copy of a block (see `cloneBlock`) right after it, in the same list. Returns a new tree and the copy's id; the input is not changed. */
+export function duplicateBlock(root: Block[], blockId: string): { root: Block[]; copyId: string | null } {
+  let copyId: string | null = null
+  const next = mapTree(root, (list) => {
+    const at = list.findIndex((b) => b.id === blockId)
+    if (at < 0) return list
+    const copy = cloneBlock(list[at])
+    copyId = copy.id
+    return [...list.slice(0, at + 1), copy, ...list.slice(at + 1)]
+  })
+  return { root: next, copyId }
+}
+
 /** Moves a block one place earlier or later in its own list. Returns a new tree. */
 export const shiftBlock = (root: Block[], blockId: string, by: -1 | 1): Block[] =>
   mapTree(root, (list) => {

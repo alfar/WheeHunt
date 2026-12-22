@@ -1,10 +1,10 @@
-import { ArrowDownIcon, ArrowUpIcon, XMarkIcon } from '@heroicons/react/24/outline'
+import { ArrowDownIcon, ArrowUpIcon, DocumentDuplicateIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import { useState, type ReactNode } from 'react'
 import type { ApiError } from '../../api/ApiError'
 import type { Block, Condition } from '../../api/types'
 import { Button, Card, ErrorBanner, Select } from '../../components/ui'
 import { useT } from '../../i18n/I18n'
-import { destinationKey, destinationsFor, maxDepth, moveBlock, type Destination } from '../blocks/blockTree'
+import { cloneBlock, destinationKey, destinationsFor, maxDepth, moveBlock, type Destination } from '../blocks/blockTree'
 import { blockTypes, findBlockType, newBlock } from '../blocks/blockTypes'
 import { ConfigForm } from '../blocks/ConfigForm'
 import { ConditionEditor } from '../rules/ConditionEditor'
@@ -61,6 +61,7 @@ export function BlockListEditor<T extends BlockLike>({
 
   const replace = (index: number, item: T) => onChange(items.map((b, i) => (i === index ? item : b)))
   const remove = (index: number) => onChange(items.filter((_, i) => i !== index))
+  const duplicate = (index: number) => onChange([...items.slice(0, index + 1), cloneBlock(items[index]), ...items.slice(index + 1)])
   const move = (index: number, by: -1 | 1) => {
     const target = index + by
     if (target < 0 || target >= items.length) return
@@ -86,6 +87,7 @@ export function BlockListEditor<T extends BlockLike>({
               <div className="flex gap-1">
                 <Button variant="ghost" onClick={() => move(index, -1)} disabled={index === 0} aria-label={t('common.moveUp')}><ArrowUpIcon className="size-4" aria-hidden="true" /></Button>
                 <Button variant="ghost" onClick={() => move(index, 1)} disabled={index === items.length - 1} aria-label={t('common.moveDown')}><ArrowDownIcon className="size-4" aria-hidden="true" /></Button>
+                <Button variant="ghost" onClick={() => duplicate(index)} aria-label={t('common.duplicate')}><DocumentDuplicateIcon className="size-4" aria-hidden="true" /></Button>
                 <Button variant="ghost" onClick={() => remove(index)} aria-label={t('common.delete')}><XMarkIcon className="size-4" aria-hidden="true" /></Button>
               </div>
             </div>

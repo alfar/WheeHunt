@@ -18,13 +18,13 @@ import { LetterGridForm } from '../letters/LetterGridForm'
 import { letterGridConfig, makeGrid } from '../letters/model'
 import { cipherConfig, defaultAlphabet, newCipher } from '../ciphers/tables'
 import { QrPiecesForm } from './QrPiecesForm'
-import { addSetupChild, ancestorTypes, areasOf, findSetup, flattenSetup, handoutOf, isTopLevel, moveSetup, removeSetup, setupDestinations, updateSetup } from './setupTree'
+import { addSetupChild, ancestorTypes, areasOf, findSetup, duplicateSetup, flattenSetup, handoutOf, isTopLevel, moveSetup, removeSetup, setupDestinations, updateSetup } from './setupTree'
 import { HandoutPreview } from './HandoutPreview'
 import { handoutSolution } from './handoutSolution'
 import type { SceneDraft } from './SceneEditor'
 import { BlockPanels, ScenePreview, blockLabel } from './SceneBlocksView'
 import { MoveToSelect } from './BlockListEditor'
-import { EyeIcon, XMarkIcon } from '@heroicons/react/24/outline'
+import { DocumentDuplicateIcon, EyeIcon, XMarkIcon } from '@heroicons/react/24/outline'
 
 type Picked = { kind: 'details' } | { kind: 'block'; id: string } | { kind: 'setup'; id: string }
 
@@ -233,6 +233,18 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
             <Card className="flex flex-col gap-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-slate-700">{info ? t(info.label) : block.type}</span>
+                <div className="flex gap-1">
+                <Button
+                  variant="ghost"
+                  aria-label={t('common.duplicate')}
+                  onClick={() => {
+                    const { blocks, copyId } = duplicateSetup(draft.setupBlocks, block.id)
+                    set({ setupBlocks: blocks })
+                    if (copyId) setPicked({ kind: 'setup', id: copyId })
+                  }}
+                >
+                  <DocumentDuplicateIcon className="size-4" aria-hidden="true" />
+                </Button>
                 <Button
                   data-tour="panel-setup-delete"
                   variant="ghost"
@@ -241,6 +253,7 @@ export function SceneWorkspace({ plan, sceneId, draft, onChange, error, refs, fl
                 >
                   <XMarkIcon className="size-4" aria-hidden="true" />
                 </Button>
+                </div>
               </div>
               {/* A block inside columns is in the section of the columns block. */}
               {top && (
