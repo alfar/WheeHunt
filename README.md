@@ -56,7 +56,7 @@ lift/add endpoints further down.
 
 ```
 # Author the content (each call replaces the whole document and is validated; errors name the path)
-PUT  /api/blueprints/{id}/scenes/{sceneId}/blocks    [ {id, type, config, visibleWhen?, children?}, ... ]   types: text, image, hint-card, morse-lamp (display); code-word, sequence-memory, wire-cut, colour-match (interactive); box, columns, divider (layout; box and columns hold `children` by area, at most 6 levels, 50 blocks in all; a box has areas `default` and `output`); current-character, character-picker, inventory, room-items (status: show the game for the phone, no settings)
+PUT  /api/blueprints/{id}/scenes/{sceneId}/blocks    [ {id, type, config, visibleWhen?, children?}, ... ]   types: text, image, hint-card, morse-lamp (display); code-word, sequence-memory, wire-cut, colour-match, button (interactive; a `button` is pressed once, with input `true`, and solves, so a `puzzleSolved` rule or a `visibleWhen` can react); box, columns, divider (layout; box and columns hold `children` by area, at most 6 levels, 50 blocks in all; a box has areas `default` and `output`); current-character, character-picker, inventory, room-items (status: show the game for the phone, no settings)
 PUT  /api/blueprints/{id}/scenes/{sceneId}/setup-blocks   [ {id, section, type, config}, ... ]   for the parent only; section: setup | runbook | reset; types: text, image
 PUT  /api/blueprints/{id}/characters                 [ {id, name, attributes?, startScene?}, ... ]
 PUT  /api/blueprints/{id}/items                      [ {id, name, description?, icon?, start?}, ... ]   icon is a MediaReference (a public image only)

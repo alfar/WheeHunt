@@ -149,6 +149,16 @@ export const blockTypes: BlockTypeInfo[] = [
     ],
   },
   {
+    type: 'button',
+    label: 'block.type.button',
+    interactive: true,
+    create: () => ({ label: '' }),
+    fields: [
+      { kind: 'text', name: 'label', label: 'block.button.label', required: true, maxLength: 60 },
+      { kind: 'text', name: 'text', label: 'block.button.text', multiline: true, maxLength: 500 },
+    ],
+  },
+  {
     type: 'box',
     label: 'block.type.box',
     interactive: false,

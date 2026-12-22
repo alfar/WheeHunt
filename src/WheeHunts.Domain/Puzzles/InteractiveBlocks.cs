@@ -6,6 +6,39 @@ using WheeHunts.Domain.Rules;
 namespace WheeHunts.Domain.Puzzles;
 
 /// <summary>
+/// A button the player presses once, for example "I have downloaded it". Pressing it solves the block, which raises
+/// <c>puzzleSolved</c> for the block's id, so a rule can set State (or the block's solved flag can be used directly in a
+/// <c>visibleWhen</c> elsewhere). Nothing on the server depends on what was pressed, so the only accepted input is
+/// <c>true</c>. Pressing it again changes nothing (the Session answers "already-solved"). It has no answer to keep secret.
+/// </summary>
+internal sealed class ButtonBlock : IBlockType
+{
+    public string Id => "button";
+
+    public bool Interactive => true;
+
+    public void ValidateConfig(JsonElement config, string path)
+    {
+        var o = Obj.Of(config, path);
+        ConfigChecks.DraftText(o, "label", 60); // may be empty while the plan is unfinished; see Missing
+        ConfigChecks.OptionalText(o, "text", 500);
+        o.Finish();
+    }
+
+    public IReadOnlyList<string> Missing(JsonElement config) =>
+        config.GetProperty("label").GetString()!.Length == 0 ? ["label"] : [];
+
+    public JsonObject View(JsonElement config, BlockStatus status) => new()
+    {
+        ["label"] = config.GetProperty("label").GetString(),
+        ["text"] = config.TryGetProperty("text", out var text) ? text.GetString() : null,
+    };
+
+    public AttemptResult Attempt(JsonElement config, JsonElement input, BlockStatus status) =>
+        input.ValueKind == JsonValueKind.True ? new AttemptResult(AttemptStatus.Solved) : throw AttemptInput.Invalid();
+}
+
+/// <summary>
 /// Repeat a growing sequence of pads (Simon). The author fixes the whole sequence. The Session keeps the
 /// round; the view only ever shows the part for the current round, and a mistake sends the player back to
 /// the first round.

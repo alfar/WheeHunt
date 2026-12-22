@@ -71,6 +71,7 @@ public static class BlockTypes
         new SequenceMemory(),
         new WireCut(),
         new ColourMatch(),
+        new ButtonBlock(),
         new BoxBlock(),
         new ColumnsBlock(),
         new DividerBlock(),

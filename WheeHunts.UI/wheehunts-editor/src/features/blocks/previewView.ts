@@ -136,6 +136,8 @@ export function toBlockView(block: Block, ctx: PreviewContext): BlockView {
       return view({ prompt: str(c.prompt), wires: Array.isArray(c.wires) ? c.wires : [], cut: [] })
     case 'colour-match':
       return view({ prompt: str(c.prompt), ...(c.showTarget === true && str(c.target) ? { targetImage: pixelPng(str(c.target)!) } : {}) })
+    case 'button':
+      return view({ label: str(c.label) ?? '', text: str(c.text) })
     case 'box':
       return { ...view({ title: str(c.title), style: str(c.style) ?? 'plain' }), children: { default: area('default'), output: area('output') } }
     case 'columns':

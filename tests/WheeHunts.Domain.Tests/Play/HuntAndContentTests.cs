@@ -354,7 +354,7 @@ public class PuzzleTypeTests
     {
         Assert.Equal(
             [
-                "box", "character-picker", "chess-diagram", "cipher", "code-word", "colour-match", "columns", "current-character", "divider",
+                "box", "button", "character-picker", "chess-diagram", "cipher", "code-word", "colour-match", "columns", "current-character", "divider",
                 "hint-card", "image", "inventory", "morse-lamp", "room-items", "sequence-memory", "text", "wire-cut",
             ],
             BlockTypes.Ids.Order());

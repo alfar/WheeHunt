@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from 'react'
 import { useT } from './i18n/I18n'
+import { ButtonBlock } from './ButtonBlock'
 import { ChessDiagramBlock } from './ChessDiagramBlock'
 import { CipherBlock } from './CipherBlock'
 import { CodeWordBlock } from './CodeWordBlock'
@@ -26,6 +27,7 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   'sequence-memory': SequenceMemoryBlock,
   'wire-cut': WireCutBlock,
   'colour-match': ColourMatchBlock,
+  button: ButtonBlock,
   box: BoxBlock,
   columns: ColumnsBlock,
   divider: DividerBlock,
