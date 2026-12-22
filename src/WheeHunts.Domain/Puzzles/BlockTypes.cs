@@ -72,7 +72,9 @@ public static class BlockTypes
         new WireCut(),
         new ColourMatch(),
         new ButtonBlock(),
+        new DragMatch(),
         new BoxBlock(),
+        new BackdropBlock(),
         new ColumnsBlock(),
         new DividerBlock(),
         new ChessDiagramBlock(),
@@ -90,6 +92,16 @@ public static class BlockTypes
 
 internal static class ConfigChecks
 {
+    /// <summary>
+    /// Lets a puzzle config carry <c>showSolved</c>: whether the phone shows the "Solved!" badge once the puzzle is solved
+    /// (default off; the puzzle is still drawn, dimmed and inert). Every interactive type calls this and puts
+    /// <see cref="ShowSolved"/> in its view.
+    /// </summary>
+    public static void AllowShowSolved(Obj o) => o.OptionalBool("showSolved", false);
+
+    public static bool ShowSolved(JsonElement config) =>
+        config.TryGetProperty("showSolved", out var v) && v.ValueKind == JsonValueKind.True;
+
     public static string Text(Obj o, string name, int maxLength)
     {
         var value = o.String(name);
@@ -280,6 +292,7 @@ internal sealed class CodeWordPuzzle : IBlockType
     {
         var o = Obj.Of(config, path);
         ConfigChecks.DraftText(o, "answer", 100); // may be empty while the plan is unfinished; see Missing
+        ConfigChecks.AllowShowSolved(o);
         ConfigChecks.OptionalText(o, "prompt", 500);
         o.Finish();
     }
@@ -289,6 +302,7 @@ internal sealed class CodeWordPuzzle : IBlockType
 
     public JsonObject View(JsonElement config, BlockStatus status) => new()
     {
+        ["showSolved"] = ConfigChecks.ShowSolved(config),
         ["prompt"] = config.TryGetProperty("prompt", out var prompt) ? prompt.GetString() : null,
     };
 

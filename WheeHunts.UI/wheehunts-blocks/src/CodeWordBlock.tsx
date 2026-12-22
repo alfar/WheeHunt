@@ -20,7 +20,7 @@ export function CodeWordBlock({ block, onAttempt }: BlockProps) {
   }
 
   return (
-    <PuzzleCard prompt={str(block.content, 'prompt')} solved={solved} result={result}>
+    <PuzzleCard prompt={str(block.content, 'prompt')} solved={solved} showSolved={block.content.showSolved === true} result={result}>
       <form onSubmit={(e) => { e.preventDefault(); void submit() }} className="flex flex-col gap-3">
         <input
           aria-label={t('puzzle.answer')}

@@ -138,6 +138,30 @@ export function toBlockView(block: Block, ctx: PreviewContext): BlockView {
       return view({ prompt: str(c.prompt), ...(c.showTarget === true && str(c.target) ? { targetImage: pixelPng(str(c.target)!) } : {}) })
     case 'button':
       return view({ label: str(c.label) ?? '', text: str(c.text) })
+    case 'drag-match': {
+      // Areas are turned against the pieces by one place, as the server does (it turns them by a secret amount).
+      const pairs = Array.isArray(c.pairs) ? (c.pairs as { image?: unknown; alt?: unknown; target?: unknown }[]) : []
+      const pieces = pairs.map((p, id) => ({ id, image: picture(p.image), alt: str(p.alt) ?? '' }))
+      const targets = pairs.map((_, id) => {
+        const piece = (id + pairs.length - 1) % pairs.length
+        return { id, image: picture(pairs[piece].target ?? pairs[piece].image), piece: null }
+      })
+      return view({ prompt: str(c.prompt), pieces, targets })
+    }
+    case 'backdrop': {
+      // The same defaults as the server: all four sides always, a padding of 16 when none is given, no slice for a draft.
+      const sides = (value: unknown, whenAbsent: number) => {
+        const given = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null
+        return Object.fromEntries(['top', 'right', 'bottom', 'left'].map((side) => [side, !given ? whenAbsent : typeof given[side] === 'number' ? given[side] : 0]))
+      }
+      return {
+        ...view({
+          image: picture(c.image), mode: str(c.mode) ?? 'cover',
+          slice: c.slice ? sides(c.slice, 0) : null, padding: sides(c.padding, 16), margin: sides(c.margin, 0),
+        }),
+        children: { default: area('default') },
+      }
+    }
     case 'box':
       return { ...view({ title: str(c.title), style: str(c.style) ?? 'plain' }), children: { default: area('default'), output: area('output') } }
     case 'columns':

@@ -5,10 +5,11 @@ import { ChessDiagramBlock } from './ChessDiagramBlock'
 import { CipherBlock } from './CipherBlock'
 import { CodeWordBlock } from './CodeWordBlock'
 import { ColourMatchBlock } from './ColourMatchBlock'
+import { DragMatchBlock } from './DragMatchBlock'
 import { HintCardBlock } from './HintCardBlock'
 import type { AttemptResult, BlockView } from './types'
 import { ImageBlock } from './ImageBlock'
-import { BoxBlock, ColumnsBlock, DividerBlock } from './LayoutBlocks'
+import { BackdropBlock, BoxBlock, ColumnsBlock, DividerBlock } from './LayoutBlocks'
 import { MorseLampBlock } from './MorseLampBlock'
 import { SequenceMemoryBlock } from './SequenceMemoryBlock'
 import { CharacterPickerBlock, CurrentCharacterBlock, InventoryBlock, RoomItemsBlock } from './StatusBlocks'
@@ -28,7 +29,9 @@ const blocks: Record<string, ComponentType<BlockProps>> = {
   'wire-cut': WireCutBlock,
   'colour-match': ColourMatchBlock,
   button: ButtonBlock,
+  'drag-match': DragMatchBlock,
   box: BoxBlock,
+  backdrop: BackdropBlock,
   columns: ColumnsBlock,
   divider: DividerBlock,
   'chess-diagram': ChessDiagramBlock,

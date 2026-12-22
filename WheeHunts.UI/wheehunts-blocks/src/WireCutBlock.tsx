@@ -30,7 +30,7 @@ export function WireCutBlock({ block, onAttempt }: BlockProps) {
   }
 
   return (
-    <PuzzleCard prompt={str(block.content, 'prompt')} solved={solved} result={result}>
+    <PuzzleCard prompt={str(block.content, 'prompt')} solved={solved} showSolved={block.content.showSolved === true} result={result}>
       <ul className="flex flex-col gap-2">
         {wires.map((colour, index) => {
           const style = wireColours[colour] ?? wireColours.black

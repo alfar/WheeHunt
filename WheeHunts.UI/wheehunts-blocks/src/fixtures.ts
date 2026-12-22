@@ -47,6 +47,16 @@ export const wireCutBlock = (cut: number[] = [], solved = false): BlockView => (
   content: { prompt: 'Cut the wires in the order the manual says.', wires: ['red', 'blue', 'yellow', 'green', 'white'], cut },
 })
 
+/** Four pictures to drag to four areas; `placed` lists the pieces already in their area. Area ids are turned against the piece ids, as the server does. */
+export const dragMatchBlock = (placed: number[] = [], solved = false): BlockView => {
+  const pieces = ['A', 'B', 'C', 'D'].map((letter, id) => ({ id, image: { url: `https://placehold.co/120x120?text=${letter}` }, alt: `Specimen ${letter}` }))
+  const targets = pieces.map((_, id) => {
+    const piece = (id + pieces.length - 1) % pieces.length
+    return { id, image: pieces[piece].image, piece: solved || placed.includes(piece) ? piece : null }
+  })
+  return { id: 'drag-1', type: 'drag-match', interactive: true, solved, content: { prompt: 'Drag each specimen to its place.', pieces, targets } }
+}
+
 export const colourMatchBlock = (solved = false): BlockView => ({
   id: 'colour-1', type: 'colour-match', interactive: true, solved,
   content: { prompt: 'Mix the colour of the garden gate.' },
@@ -78,6 +88,29 @@ export const boxBlock = (
   style: 'plain' | 'card' | 'machine', title: string | null, children: BlockView[], id = 'box-1', output: BlockView[] = [],
 ): BlockView => ({
   id, type: 'box', interactive: false, solved: false, content: { title, style }, children: { default: children, output },
+})
+
+/** A 48 x 48 picture for the backdrop stories: 16-pixel corners (a circle each), edges of stripes, a plain middle. */
+const frameSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="#fef3c7"/>`
+  + `<rect x="16" width="16" height="16" fill="#f59e0b"/><rect x="16" y="32" width="16" height="16" fill="#f59e0b"/>`
+  + `<rect y="16" width="16" height="16" fill="#f59e0b"/><rect x="32" y="16" width="16" height="16" fill="#f59e0b"/>`
+  + `<circle cx="8" cy="8" r="7" fill="#b45309"/><circle cx="40" cy="8" r="7" fill="#b45309"/>`
+  + `<circle cx="8" cy="40" r="7" fill="#b45309"/><circle cx="40" cy="40" r="7" fill="#b45309"/></svg>`
+const frameUrl = `data:image/svg+xml,${encodeURIComponent(frameSvg)}`
+
+/** A backdrop with blocks in its one area. `slice` and the spaces are in pixels; the server always sends all four sides. */
+export const backdropBlock = (
+  mode: 'cover' | 'tile' | 'nine-slice', children: BlockView[], id = 'backdrop-1',
+): BlockView => ({
+  id, type: 'backdrop', interactive: false, solved: false,
+  content: {
+    image: { url: frameUrl },
+    mode,
+    slice: mode === 'nine-slice' ? { top: 16, right: 16, bottom: 16, left: 16 } : null,
+    padding: { top: 8, right: 8, bottom: 8, left: 8 },
+    margin: { top: 0, right: 0, bottom: 0, left: 0 },
+  },
+  children: { default: children },
 })
 
 export const columnsBlock = (left: BlockView[], right: BlockView[], id = 'columns-1'): BlockView => ({

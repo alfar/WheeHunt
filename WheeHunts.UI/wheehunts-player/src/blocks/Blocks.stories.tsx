@@ -3,9 +3,9 @@ import preview from '../../.storybook/preview'
 import type { AttemptResult } from '../api/types'
 import { BlockRenderer, PlayActionsContext } from 'wheehunts-blocks'
 import {
-  boxBlock, characterPickerBlock, coins, columnsBlock, currentCharacterBlock, dividerBlock, inventoryBlock, roomItemsBlock, rope,
+  backdropBlock, boxBlock, characterPickerBlock, coins, columnsBlock, currentCharacterBlock, dividerBlock, inventoryBlock, roomItemsBlock, rope,
   spriteTorch, undefinedItem, codeWordBlock, colourMatchBlock, colourMatchWithTargetBlock, emptyImageBlock, hintCardBlock, imageBlock, morseLampBlock, sequenceMemoryBlock,
-  spriteImageBlock, textBlock, unknownBlock, wireCutBlock,
+  spriteImageBlock, textBlock, unknownBlock, wireCutBlock, dragMatchBlock,
 } from 'wheehunts-blocks/fixtures'
 
 // One story per block type, drawn from static data. No server and no engine: an interactive block gets a canned
@@ -36,6 +36,17 @@ export const HintCard = meta.story({ args: { block: hintCardBlock } })
 export const MorseLamp = meta.story({ args: { block: morseLampBlock } })
 
 /** A card around a few blocks, with a title. */
+/** The corners keep their size, the edges repeat along the sides and the middle repeats both ways. */
+export const BackdropNineSlice = meta.story({
+  args: { block: backdropBlock('nine-slice', [textBlock('A frame that grows with what is inside it.', 'body', 'bd1'), hintCardBlock]) },
+})
+export const BackdropTile = meta.story({ args: { block: backdropBlock('tile', [textBlock('Tiled at its own size.', 'body', 'bd2')]) } })
+export const BackdropCover = meta.story({ args: { block: backdropBlock('cover', [textBlock('Scaled to fill.', 'body', 'bd3')]) } })
+/** The use it was made for: a frame behind a puzzle. */
+export const BackdropBehindDragMatch = meta.story({
+  args: { block: backdropBlock('nine-slice', [dragMatchBlock([1])], 'backdrop-2'), attemptChild: answerWithLater('wrong') },
+})
+
 export const BoxCard = meta.story({
   args: { block: boxBlock('card', 'In the shed', [textBlock('Two things are in here.', 'body', 'bt1'), hintCardBlock]) },
 })
@@ -154,6 +165,10 @@ export const CodeWordOffline = meta.story({ args: { block: codeWordBlock(), onAt
 
 /** A reload after solving: the view says it is solved, so the form stays but is disabled, with a check mark. */
 export const CodeWordAlreadySolved = meta.story({ args: { block: codeWordBlock(true) } })
+/** The author turned on "show Solved!": a solved puzzle also says so. */
+export const CodeWordSolvedWithBadge = meta.story({
+  args: { block: { ...codeWordBlock(true), content: { ...codeWordBlock(true).content, showSolved: true } } },
+})
 
 /** Round 3 of 5: the pads flash the three-step sequence, then you tap it back. This one says "next round". */
 export const SequenceMemory = meta.story({
@@ -168,6 +183,10 @@ export const SequenceMemorySolved = meta.story({ args: { block: sequenceMemoryBl
 /** Two wires are already cut; tapping another says "wrong", as if it were the wrong one. */
 export const WireCut = meta.story({ args: { block: wireCutBlock([0, 1]), onAttempt: answerWith('wrong') } })
 export const WireCutSolved = meta.story({ args: { block: wireCutBlock([0, 1, 2], true) } })
+
+/** One piece is placed; dropping another says "wrong", as if it were the wrong area. */
+export const DragMatch = meta.story({ args: { block: dragMatchBlock([1]), onAttempt: answerWith('wrong') } })
+export const DragMatchSolved = meta.story({ args: { block: dragMatchBlock([], true) } })
 
 export const ColourMatch = meta.story({ args: { block: colourMatchBlock(), onAttempt: answerWith('wrong') } })
 /** The author turned on "show the target": the colour field is split, target on the left and your mix on the right. */

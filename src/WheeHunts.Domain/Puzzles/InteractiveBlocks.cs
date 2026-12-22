@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -22,6 +24,7 @@ internal sealed class ButtonBlock : IBlockType
         var o = Obj.Of(config, path);
         ConfigChecks.DraftText(o, "label", 60); // may be empty while the plan is unfinished; see Missing
         ConfigChecks.OptionalText(o, "text", 500);
+        ConfigChecks.AllowShowSolved(o);
         o.Finish();
     }
 
@@ -30,6 +33,7 @@ internal sealed class ButtonBlock : IBlockType
 
     public JsonObject View(JsonElement config, BlockStatus status) => new()
     {
+        ["showSolved"] = ConfigChecks.ShowSolved(config),
         ["label"] = config.GetProperty("label").GetString(),
         ["text"] = config.TryGetProperty("text", out var text) ? text.GetString() : null,
     };
@@ -58,6 +62,7 @@ internal sealed class SequenceMemory : IBlockType
         var sequence = ConfigChecks.IntList(o, "sequence", 1, MaxLength, 0, pads - 1);
         ConfigChecks.OptionalInt(o, "startLength", 1, sequence.Count, 1);
         ConfigChecks.OptionalInt(o, "speedMs", 200, 3000, 600);
+        ConfigChecks.AllowShowSolved(o);
         ConfigChecks.OptionalText(o, "prompt", 500);
         o.Finish();
     }
@@ -73,6 +78,7 @@ internal sealed class SequenceMemory : IBlockType
             ["speedMs"] = config.TryGetProperty("speedMs", out var speed) ? speed.GetInt32() : 600,
             ["round"] = round,
             ["rounds"] = sequence.Count,
+            ["showSolved"] = ConfigChecks.ShowSolved(config),
             ["show"] = new JsonArray(sequence.Take(round).Select(p => (JsonNode)p).ToArray()),
         };
     }
@@ -145,6 +151,7 @@ internal sealed class WireCut : IBlockType
             }
         }
 
+        ConfigChecks.AllowShowSolved(o);
         var order = ConfigChecks.IntList(o, "cutOrder", 1, wires.Count, 0, wires.Count - 1);
         if (order.Distinct().Count() != order.Count)
         {
@@ -160,6 +167,7 @@ internal sealed class WireCut : IBlockType
         ["prompt"] = config.TryGetProperty("prompt", out var prompt) ? prompt.GetString() : null,
         ["wires"] = new JsonArray(config.GetProperty("wires").EnumerateArray().Select(w => (JsonNode?)w.GetString()).ToArray()),
         ["cut"] = new JsonArray(Cut(config, status).Select(i => (JsonNode)i).ToArray()),
+        ["showSolved"] = ConfigChecks.ShowSolved(config),
     };
 
     public AttemptResult Attempt(JsonElement config, JsonElement input, BlockStatus status)
@@ -227,6 +235,7 @@ internal sealed partial class ColourMatch : IBlockType
         }
 
         o.OptionalBool("showTarget", false);
+        ConfigChecks.AllowShowSolved(o);
         ConfigChecks.OptionalText(o, "prompt", 500);
         o.Finish();
     }
@@ -249,6 +258,7 @@ internal sealed partial class ColourMatch : IBlockType
             view["targetImage"] = SinglePixelPng.DataUri(Hex(target, 1), Hex(target, 3), Hex(target, 5));
         }
 
+        view["showSolved"] = ConfigChecks.ShowSolved(config);
         return view;
     }
 
@@ -279,4 +289,159 @@ internal sealed partial class ColourMatch : IBlockType
 
     [GeneratedRegex("^#[0-9a-fA-F]{6}$")]
     private static partial Regex HexColour();
+}
+
+/// <summary>
+/// Drag each picture to its own area (a specimen to its outline, a photo to the place it was taken). The author lists
+/// the <c>pairs</c>: the picture to drag (<c>image</c>), a description (<c>alt</c>) and optionally a different picture
+/// for the area (<c>target</c>; without one the area shows the same picture, faded). The phone sends
+/// <c>{ piece, target }</c> and the server answers right or wrong, so the answer never reaches the phone: a piece is
+/// numbered by its place in the list, and an area by that number turned by a secret amount (see <see cref="Shift"/>).
+/// The Session keeps which pieces are placed. A wrong drop changes nothing (the piece goes back).
+/// </summary>
+internal sealed class DragMatch : IBlockType
+{
+    private const int MinPairs = 2;
+    private const int MaxPairs = 12;
+
+    public string Id => "drag-match";
+
+    public bool Interactive => true;
+
+    public void ValidateConfig(JsonElement config, string path)
+    {
+        var o = Obj.Of(config, path);
+        var pairs = Obj.Array(o.Required("pairs"), $"{path}.pairs");
+        ConfigChecks.AllowShowSolved(o);
+        if (pairs.Count is < MinPairs or > MaxPairs)
+        {
+            throw new RuleParseException("rules.invalid-value", $"{path}.pairs", $"Expected {MinPairs} to {MaxPairs} pairs.");
+        }
+
+        for (var i = 0; i < pairs.Count; i++)
+        {
+            var pair = Obj.Of(pairs[i], $"{path}.pairs[{i}]");
+            MediaReference.Validate(pair, "image");
+            ConfigChecks.DraftText(pair, "alt", 100); // may be empty while the plan is unfinished; see Missing
+            if (pair.Has("target"))
+            {
+                MediaReference.Validate(pair, "target");
+            }
+
+            pair.Finish();
+        }
+
+        ConfigChecks.OptionalText(o, "prompt", 500);
+        o.Finish();
+    }
+
+    public IReadOnlyList<string> Missing(JsonElement config)
+    {
+        var missing = new List<string>();
+        var i = 0;
+        foreach (var pair in config.GetProperty("pairs").EnumerateArray())
+        {
+            if (MediaReference.IsEmpty(pair.GetProperty("image"))) missing.Add($"pairs[{i}].image");
+            if (pair.GetProperty("alt").GetString()!.Length == 0) missing.Add($"pairs[{i}].alt");
+            if (pair.TryGetProperty("target", out var target) && MediaReference.IsEmpty(target)) missing.Add($"pairs[{i}].target");
+            i++;
+        }
+
+        return missing;
+    }
+
+    /// <summary>
+    /// <c>pieces</c> in the author's order and <c>targets</c> in the area order; each target says which piece sits on it
+    /// (<c>piece</c>, or null while empty), which a phone may know because that piece was placed correctly.
+    /// </summary>
+    public JsonObject View(JsonElement config, BlockStatus status)
+    {
+        var pairs = config.GetProperty("pairs").EnumerateArray().ToList();
+        var n = pairs.Count;
+        var shift = Shift(config, n);
+        var placed = status.Solved ? Enumerable.Range(0, n).ToList() : Placed(config, status);
+
+        var pieces = new JsonArray();
+        var targets = new JsonArray();
+        for (var i = 0; i < n; i++)
+        {
+            pieces.Add(new JsonObject
+            {
+                ["id"] = i,
+                ["image"] = MediaReference.ToView(pairs[i].GetProperty("image")),
+                ["alt"] = pairs[i].GetProperty("alt").GetString(),
+            });
+        }
+
+        for (var t = 0; t < n; t++)
+        {
+            var piece = (t - shift + n) % n;
+            var pair = pairs[piece];
+            var image = pair.TryGetProperty("target", out var own) ? own : pair.GetProperty("image");
+            targets.Add(new JsonObject
+            {
+                ["id"] = t,
+                ["image"] = MediaReference.ToView(image),
+                ["piece"] = placed.Contains(piece) ? piece : null,
+            });
+        }
+
+        return new JsonObject
+        {
+            ["prompt"] = config.TryGetProperty("prompt", out var prompt) ? prompt.GetString() : null,
+            ["pieces"] = pieces,
+            ["targets"] = targets,
+            ["showSolved"] = ConfigChecks.ShowSolved(config),
+        };
+    }
+
+    public AttemptResult Attempt(JsonElement config, JsonElement input, BlockStatus status)
+    {
+        var n = config.GetProperty("pairs").GetArrayLength();
+        if (input.ValueKind != JsonValueKind.Object || input.EnumerateObject().Count() != 2)
+        {
+            throw AttemptInput.Invalid();
+        }
+
+        var piece = Read(input, "piece", n);
+        var target = Read(input, "target", n);
+        var placed = Placed(config, status);
+
+        if (placed.Contains(piece))
+        {
+            return new AttemptResult(AttemptStatus.Progress, "already-placed"); // a repeated drop changes nothing
+        }
+
+        if ((piece + Shift(config, n)) % n != target)
+        {
+            return new AttemptResult(AttemptStatus.Wrong, "wrong");
+        }
+
+        return placed.Count + 1 == n
+            ? new AttemptResult(AttemptStatus.Solved)
+            : new AttemptResult(AttemptStatus.Progress, "placed", PlacedState([.. placed, piece]));
+    }
+
+    /// <summary>
+    /// How far the areas are turned against the pieces: 1 to n-1, so no area shares its number with its piece. It
+    /// comes from the pairs themselves, so it is the same on every call and changes only when the author edits them.
+    /// </summary>
+    private static int Shift(JsonElement config, int n) =>
+        1 + (int)(BitConverter.ToUInt32(SHA256.HashData(Encoding.UTF8.GetBytes(config.GetProperty("pairs").GetRawText()))) % (uint)(n - 1));
+
+    private static int Read(JsonElement input, string name, int n) =>
+        input.TryGetProperty(name, out var v) ? AttemptInput.Int(v, 0, n - 1) : throw AttemptInput.Invalid();
+
+    private static List<int> Placed(JsonElement config, BlockStatus status)
+    {
+        var n = config.GetProperty("pairs").GetArrayLength();
+        return status.State is { ValueKind: JsonValueKind.Object } state
+            && state.TryGetProperty("placed", out var placed)
+            && placed.ValueKind == JsonValueKind.Array
+            && placed.EnumerateArray().All(e => e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out var i) && i >= 0 && i < n)
+                ? placed.EnumerateArray().Select(e => e.GetInt32()).Distinct().ToList()
+                : [];
+    }
+
+    private static JsonElement PlacedState(IEnumerable<int> placed) => JsonSerializer.SerializeToElement(new { placed });
 }

@@ -7,14 +7,13 @@ namespace WheeHunts.Domain.Puzzles;
 /// A generated handout used as a hint on a phone: the same config, the same checks and the same "still to do" as the printed
 /// sheet (the handout type of the same name does them), and nothing to play. The view carries only what the phone draws.
 /// </summary>
-internal abstract class GeneratedHintBlock : LayoutBlock, IBlockType
+internal abstract class GeneratedHintBlock : LayoutBlock
 {
-    // Declaring the interface again is what makes `Missing` (an interface default) reach callers that hold an IBlockType.
     private IHandoutType Handout => HandoutTypes.Find(Id)!;
 
     public override void ValidateConfig(JsonElement config, string path) => Handout.Validate(config, path);
 
-    public IReadOnlyList<string> Missing(JsonElement config) => Handout.Missing(config);
+    public override IReadOnlyList<string> Missing(JsonElement config) => Handout.Missing(config);
 }
 
 /// <summary>An 8 x 8 chess board with pieces and highlighted squares, for a hint. Nothing in it is secret: the board is the hint.</summary>

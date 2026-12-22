@@ -7,27 +7,32 @@ const feedbackKeys: Record<string, MessageKey> = {
   'next-round': 'puzzle.feedback.next-round',
   'already-cut': 'puzzle.feedback.already-cut',
   cut: 'puzzle.feedback.cut',
+  placed: 'puzzle.feedback.placed',
+  'already-placed': 'puzzle.feedback.already-placed',
 }
 
 /**
- * The frame every interactive block shares: the author's prompt, the puzzle itself, then the outcome of the last
+ * The wrapper every interactive block shares (it draws no box of its own): the author's prompt, the puzzle itself, then the outcome of the last
  * attempt. The server's feedback is a stable code; this turns it into words. A solved puzzle stays on screen but
  * inert (a disabled fieldset disables every control inside), with a check mark, so the kids still see which
  * puzzle they did.
  */
-export function PuzzleCard({ prompt, solved, result, children }: {
+export function PuzzleCard({ prompt, solved, showSolved = false, result, children }: {
   prompt: string | null
   solved: boolean
+  /** Whether a solved puzzle says "Solved!" (the author's `showSolved`). The puzzle is dimmed and inert either way. */
+  showSolved?: boolean
   result: AttemptResult | null
   children: ReactNode
 }) {
   const t = useT()
   return (
-    <div className={`rounded-xl p-4 shadow-sm ring-1 ${solved ? 'bg-teal-50 ring-teal-600' : 'bg-white ring-slate-200'}`}>
-      {(prompt || solved) && (
+    // No background, border or padding of its own: a `backdrop` block around the puzzle (or a `box`) gives it a look.
+    <div>
+      {(prompt || (solved && showSolved)) && (
         <div className="mb-3 flex items-start justify-between gap-3">
           <p className="text-lg font-medium text-slate-900">{prompt}</p>
-          {solved && (
+          {solved && showSolved && (
             <span role="status" className="shrink-0 rounded-full bg-teal-700 px-3 py-1 text-sm font-semibold text-white">✓ {t('puzzle.solved')}</span>
           )}
         </div>

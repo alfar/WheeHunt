@@ -33,6 +33,14 @@ internal static class MediaReference
     /// <summary>The same, for the object property <paramref name="name"/> of <paramref name="parent"/>.</summary>
     public static void Validate(Obj parent, string name) => Validate(parent.Object(name), AllKinds);
 
+    /// <summary>
+    /// Like <see cref="Validate(Obj, string)"/>, but without sprite cells: for a picture that is used as a whole
+    /// (a background, a border image), where one cell of a sheet cannot be drawn.
+    /// </summary>
+    public static void ValidateWhole(Obj parent, string name) => Validate(parent.Object(name), WholeKinds);
+
+    private static readonly string[] WholeKinds = ["asset", "url", "none"];
+
     private static void Validate(Obj o, string[] allowed)
     {
         var kind = o.String("kind");

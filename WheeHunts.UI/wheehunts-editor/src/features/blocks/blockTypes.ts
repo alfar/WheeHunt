@@ -8,10 +8,19 @@ export type Field =
   | { kind: 'text'; name: string; label: MessageKey; multiline?: boolean; required?: boolean; maxLength?: number; showWhen?: string }
   | { kind: 'number'; name: string; label: MessageKey; min: number; max: number; required?: boolean }
   | { kind: 'select'; name: string; label: MessageKey; options: { value: string; label: MessageKey }[]; defaultValue: string }
-  | { kind: 'media'; name: string; label: MessageKey; required?: boolean }
+  /** `wholeOnly`: the picture is used as a whole, so a cell of a sprite sheet is not offered. */
+  | { kind: 'media'; name: string; label: MessageKey; required?: boolean; wholeOnly?: boolean }
   | { kind: 'intList'; name: string; label: MessageKey; hint: MessageKey }
   | { kind: 'choiceList'; name: string; label: MessageKey; options: { value: string; label: MessageKey }[]; min: number; max: number }
   | { kind: 'colour'; name: string; label: MessageKey }
+  /**
+   * Four pixel sizes, one per side (`{ top, right, bottom, left }`). A side left empty is left out of the config, or is 0
+   * with `all` (the server wants every side). `max` is the largest the server takes. With `showIf`, the field is shown only
+   * while another field has that value, and leaves the config when it does not.
+   */
+  | { kind: 'sides'; name: string; label: MessageKey; max: number; all?: boolean; hint?: MessageKey; showIf?: { name: string; equals: string } }
+  /** Pictures that belong together with an area: each `{ image, alt, target? }` (`drag-match`). */
+  | { kind: 'pairList'; name: string; label: MessageKey; min: number; max: number }
   /** A yes/no option. Unchecked leaves the config, so the server's default (off) applies. */
   | { kind: 'checkbox'; name: string; label: MessageKey; hint?: MessageKey }
 
@@ -37,6 +46,9 @@ export interface BlockTypeInfo {
 }
 
 const prompt: Field = { kind: 'text', name: 'prompt', label: 'block.prompt', multiline: true, maxLength: 500 }
+
+/** For every puzzle: say "Solved!" once it is solved. Off leaves it out of the config, so the badge is not shown. */
+const showSolved: Field = { kind: 'checkbox', name: 'showSolved', label: 'block.showSolved', hint: 'block.showSolved.hint' }
 
 const wireColours: { value: string; label: MessageKey }[] = [
   { value: 'red', label: 'colour.red' },
@@ -110,6 +122,7 @@ export const blockTypes: BlockTypeInfo[] = [
     fields: [
       { kind: 'text', name: 'answer', label: 'block.answer', required: true, maxLength: 100 },
       prompt,
+      showSolved,
     ],
   },
   {
@@ -123,6 +136,7 @@ export const blockTypes: BlockTypeInfo[] = [
       { kind: 'number', name: 'startLength', label: 'block.sequence.start', min: 1, max: 30 },
       { kind: 'number', name: 'speedMs', label: 'block.sequence.speed', min: 200, max: 3000 },
       prompt,
+      showSolved,
     ],
   },
   {
@@ -134,6 +148,7 @@ export const blockTypes: BlockTypeInfo[] = [
       { kind: 'choiceList', name: 'wires', label: 'block.wire.wires', options: wireColours, min: 2, max: 8 },
       { kind: 'intList', name: 'cutOrder', label: 'block.wire.order', hint: 'block.wire.order.hint' },
       prompt,
+      showSolved,
     ],
   },
   {
@@ -146,6 +161,7 @@ export const blockTypes: BlockTypeInfo[] = [
       { kind: 'number', name: 'tolerance', label: 'block.colour.tolerance', min: 0, max: 441 },
       { kind: 'checkbox', name: 'showTarget', label: 'block.colour.showTarget', hint: 'block.colour.showTarget.hint' },
       prompt,
+      showSolved,
     ],
   },
   {
@@ -156,6 +172,18 @@ export const blockTypes: BlockTypeInfo[] = [
     fields: [
       { kind: 'text', name: 'label', label: 'block.button.label', required: true, maxLength: 60 },
       { kind: 'text', name: 'text', label: 'block.button.text', multiline: true, maxLength: 500 },
+      showSolved,
+    ],
+  },
+  {
+    type: 'drag-match',
+    label: 'block.type.drag-match',
+    interactive: true,
+    create: () => ({ pairs: [0, 1].map(() => ({ image: emptyUpload, alt: '' })) }),
+    fields: [
+      { kind: 'pairList', name: 'pairs', label: 'block.drag.pairs', min: 2, max: 12 },
+      prompt,
+      showSolved,
     ],
   },
   {
@@ -175,6 +203,27 @@ export const blockTypes: BlockTypeInfo[] = [
           { value: 'cut', label: 'block.style.cut' },
         ],
       },
+    ],
+  },
+  {
+    type: 'backdrop',
+    label: 'block.type.backdrop',
+    interactive: false,
+    create: () => ({ image: emptyUpload, mode: 'cover' }),
+    areas: [{ name: 'default', label: 'block.area.default' }],
+    fields: [
+      { kind: 'media', name: 'image', label: 'block.backdrop.image', required: true, wholeOnly: true },
+      {
+        kind: 'select', name: 'mode', label: 'block.backdrop.mode', defaultValue: 'cover',
+        options: [
+          { value: 'cover', label: 'block.backdrop.mode.cover' },
+          { value: 'tile', label: 'block.backdrop.mode.tile' },
+          { value: 'nine-slice', label: 'block.backdrop.mode.nine-slice' },
+        ],
+      },
+      { kind: 'sides', name: 'slice', label: 'block.backdrop.slice', hint: 'block.backdrop.slice.hint', max: 4000, all: true, showIf: { name: 'mode', equals: 'nine-slice' } },
+      { kind: 'sides', name: 'padding', label: 'block.backdrop.padding', hint: 'block.backdrop.padding.hint', max: 200 },
+      { kind: 'sides', name: 'margin', label: 'block.backdrop.margin', max: 200 },
     ],
   },
   {

@@ -55,7 +55,7 @@ export function SequenceMemoryBlock({ block, onAttempt }: BlockProps) {
   }
 
   return (
-    <PuzzleCard prompt={str(block.content, 'prompt')} solved={solved} result={result}>
+    <PuzzleCard prompt={str(block.content, 'prompt')} solved={solved} showSolved={block.content.showSolved === true} result={result}>
       <p className="mb-2 text-sm text-slate-600">{t('puzzle.round', { round, rounds })}</p>
       <div className="grid grid-cols-3 gap-3">
         {Array.from({ length: pads }, (_, pad) => (

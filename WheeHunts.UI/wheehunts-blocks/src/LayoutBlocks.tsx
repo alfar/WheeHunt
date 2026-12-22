@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { str, type BlockProps } from './types'
 
 const boxStyles: Record<string, string> = {
@@ -44,6 +44,51 @@ export function BoxBlock({ block, areas }: BlockProps) {
       </div>
     </div>
   )
+}
+
+interface Sides { top: number; right: number; bottom: number; left: number }
+
+const sidesOf = (value: unknown): Sides | null => {
+  const v = value as Partial<Sides> | null
+  return v && typeof v.top === 'number' && typeof v.right === 'number' && typeof v.bottom === 'number' && typeof v.left === 'number' ? (v as Sides) : null
+}
+const px = (s: Sides) => `${s.top}px ${s.right}px ${s.bottom}px ${s.left}px`
+
+/**
+ * A picture behind the blocks in its area. `cover` fills and crops, `tile` repeats at the picture's own size, and
+ * `nine-slice` is a CSS border image: the picture is cut by `slice` (pixels of the picture), the corners keep their
+ * size, the sides repeat along the edges and the middle repeats both ways (`fill`). The edge widths also push the
+ * content in, on top of the `padding`.
+ */
+export function BackdropBlock({ block, areas }: BlockProps) {
+  const image = block.content.image as { url?: string | null } | null
+  // A quote or backslash would end the CSS string early. Our own addresses have none; escape them anyway.
+  const source = image?.url ? `url("${image.url.replace(/["\\\n]/g, encodeURIComponent)}")` : null
+  const mode = str(block.content, 'mode') ?? 'cover'
+  const slice = sidesOf(block.content.slice)
+  const padding = sidesOf(block.content.padding)
+  const margin = sidesOf(block.content.margin)
+
+  const style: CSSProperties = {
+    padding: padding ? px(padding) : '16px',
+    margin: margin ? px(margin) : undefined,
+  }
+  if (source && mode === 'nine-slice' && slice) {
+    style.borderStyle = 'solid'
+    style.borderWidth = px(slice)
+    style.borderImageSource = source
+    style.borderImageSlice = `${slice.top} ${slice.right} ${slice.bottom} ${slice.left} fill`
+    style.borderImageRepeat = 'repeat'
+  } else if (source && mode === 'tile') {
+    style.backgroundImage = source
+    style.backgroundRepeat = 'repeat'
+  } else if (source) {
+    style.backgroundImage = source
+    style.backgroundSize = 'cover'
+    style.backgroundPosition = 'center'
+  }
+
+  return <div style={style} className="flex flex-col gap-4">{areas?.default}</div>
 }
 
 /** Two columns on a wide screen, stacked on a phone. */

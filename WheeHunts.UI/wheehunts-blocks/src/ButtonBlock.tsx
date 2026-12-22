@@ -18,7 +18,7 @@ export function ButtonBlock({ block, onAttempt }: BlockProps) {
   }
 
   return (
-    <PuzzleCard prompt={str(block.content, 'text')} solved={solved} result={result}>
+    <PuzzleCard prompt={str(block.content, 'text')} solved={solved} showSolved={block.content.showSolved === true} result={result}>
       <button
         type="button"
         onClick={() => void press()}

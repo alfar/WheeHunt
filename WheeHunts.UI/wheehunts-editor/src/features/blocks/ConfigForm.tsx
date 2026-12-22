@@ -7,6 +7,7 @@ import type { Field } from './blockTypes'
 import { MediaReferenceField } from './MediaReferenceField'
 
 type Config = Record<string, unknown>
+interface Pair { image: MediaReference; alt: string; target?: MediaReference }
 
 interface Props {
   fields: Field[]
@@ -28,6 +29,8 @@ export function ConfigForm({ fields, config, onChange }: Props) {
     } else {
       next[name] = value
     }
+    // A field that is only shown for one value of another (the slice of a nine-slice) must not stay when that value goes.
+    for (const f of fields) if (f.kind === 'sides' && f.showIf && (next[f.showIf.name] ?? defaultOf(fields, f.showIf.name)) !== f.showIf.equals) delete next[f.name]
     onChange(next)
   }
 
@@ -35,6 +38,7 @@ export function ConfigForm({ fields, config, onChange }: Props) {
     <div className="flex flex-col gap-3">
       {fields.map((field) => {
         if ('showWhen' in field && field.showWhen && config[field.showWhen] === undefined) return null
+        if (field.kind === 'sides' && field.showIf && (config[field.showIf.name] ?? defaultOf(fields, field.showIf.name)) !== field.showIf.equals) return null
         return <FieldInput key={field.name} field={field} value={config[field.name]} set={(v) => set(field.name, v)} />
       })}
     </div>
@@ -69,7 +73,17 @@ function FieldInput({ field, value, set }: { field: Field; value: unknown; set: 
         </Select>
       )
     case 'media':
-      return <MediaReferenceField label={t(field.label)} optional={!field.required} value={value as MediaReference | undefined} onChange={set} />
+      return (
+        <MediaReferenceField
+          label={t(field.label)}
+          optional={!field.required}
+          kinds={field.wholeOnly ? (field.required ? ['asset', 'url', 'none'] : ['asset', 'url']) : undefined}
+          value={value as MediaReference | undefined}
+          onChange={set}
+        />
+      )
+    case 'sides':
+      return <SidesInput field={field} value={value as Partial<Record<Side, number>> | undefined} set={set} />
     case 'colour':
       return (
         <FormField label={t(field.label)}>
@@ -86,6 +100,35 @@ function FieldInput({ field, value, set }: { field: Field; value: unknown; set: 
           </span>
         </label>
       )
+    case 'pairList': {
+      const pairs = Array.isArray(value) ? (value as Pair[]) : []
+      const change = (i: number, patch: Partial<Pair>) => set(pairs.map((p, j) => (j === i ? { ...p, ...patch } : p)))
+      return (
+        <fieldset className="flex flex-col gap-3">
+          <legend className="text-sm font-medium text-slate-700">{t(field.label)}</legend>
+          {pairs.map((pair, i) => (
+            <div key={i} className="flex flex-col gap-2 rounded-md border border-slate-200 p-3">
+              <div className="flex items-end gap-2">
+                <div className="flex-1">
+                  <TextInput label={t('block.drag.alt', { n: i + 1 })} maxLength={100} value={pair.alt ?? ''} onChange={(e) => change(i, { alt: e.target.value })} />
+                </div>
+                <Button variant="ghost" disabled={pairs.length <= field.min} aria-label={t('common.delete')} onClick={() => set(pairs.filter((_, j) => j !== i))}><XMarkIcon className="size-4" aria-hidden="true" /></Button>
+              </div>
+              <MediaReferenceField label={t('block.drag.image')} value={pair.image} onChange={(image) => change(i, { image: image ?? { kind: 'none' } })} />
+              <MediaReferenceField
+                label={t('block.drag.target')}
+                optional
+                value={pair.target}
+                onChange={(target) => set(pairs.map((p, j) => { if (j !== i) return p; const { target: _old, ...rest } = p; return target ? { ...rest, target } : rest }))}
+              />
+            </div>
+          ))}
+          <div>
+            <Button disabled={pairs.length >= field.max} onClick={() => set([...pairs, { image: { kind: 'none' }, alt: '' }])}>+ {t('block.item.add')}</Button>
+          </div>
+        </fieldset>
+      )
+    }
     case 'intList':
       return <IntListInput label={t(field.label)} hint={t(field.hint)} value={Array.isArray(value) ? (value as number[]) : []} onChange={set} />
     case 'choiceList': {
@@ -110,6 +153,47 @@ function FieldInput({ field, value, set }: { field: Field; value: unknown; set: 
       )
     }
   }
+}
+
+const sideNames = ['top', 'right', 'bottom', 'left'] as const
+type Side = (typeof sideNames)[number]
+
+/** What a select field shows while the config has no value for it. */
+const defaultOf = (fields: Field[], name: string) => {
+  const f = fields.find((x) => x.name === name)
+  return f?.kind === 'select' ? f.defaultValue : undefined
+}
+
+/** Four pixel sizes in a row. Empty means "not set" (or 0 for a field that needs every side). */
+function SidesInput({ field, value, set }: { field: Extract<Field, { kind: 'sides' }>; value: Partial<Record<Side, number>> | undefined; set: (value: unknown) => void }) {
+  const t = useT()
+  const change = (side: Side, text: string) => {
+    const next: Partial<Record<Side, number>> = { ...value }
+    if (text === '') delete next[side]
+    else next[side] = Math.min(field.max, Math.max(0, Math.round(Number(text))))
+    if (Object.keys(next).length === 0) return set(undefined)
+    if (field.all) for (const s of sideNames) next[s] ??= 0
+    set(next)
+  }
+  return (
+    <fieldset className="flex flex-col gap-1">
+      <legend className="text-sm font-medium text-slate-700">{t(field.label)}</legend>
+      {field.hint && <p className="text-xs text-slate-500">{t(field.hint)}</p>}
+      <div className="grid grid-cols-4 gap-2">
+        {sideNames.map((side) => (
+          <TextInput
+            key={side}
+            label={t(`block.side.${side}`)}
+            type="number"
+            min={0}
+            max={field.max}
+            value={value?.[side] ?? ''}
+            onChange={(e) => change(side, e.target.value)}
+          />
+        ))}
+      </div>
+    </fieldset>
+  )
 }
 
 /** "0, 2, 1": a list of whole numbers typed as text. It only reaches the config while it parses. */

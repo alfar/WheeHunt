@@ -28,7 +28,7 @@ export function ColourMatchBlock({ block, onAttempt }: BlockProps) {
   }
 
   return (
-    <PuzzleCard prompt={str(block.content, 'prompt')} solved={solved} result={result}>
+    <PuzzleCard prompt={str(block.content, 'prompt')} solved={solved} showSolved={block.content.showSolved === true} result={result}>
       {/* With a target (the author asked for it) the field is split: the target on the left, the mix on the right. */}
       <div className="mb-3 flex h-20 w-full overflow-hidden rounded-lg ring-1 ring-slate-300">
         {targetImage && (
